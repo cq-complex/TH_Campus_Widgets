@@ -1,0 +1,486 @@
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
+from .timetable import Timetable
+
+WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
+         "school": "学校活动", "other": "其他"}
+LEADS = {300: "5 分钟", 600: "10 分钟", 900: "15 分钟", 1800: "30 分钟",
+         3600: "1 小时", 86400: "1 天", 172800: "2 天"}
+MAX_LEAD = 3650 * 86400 + 86399
+DEMO = (
+    (0, "线性代数", "08:30", "10:00", "理科楼 201"),
+    (0, "学术英语", "14:00", "15:30", "外语楼 305"),
+    (1, "计算机基础", "10:15", "11:45", "实验楼 102"),
+    (2, "概率论", "09:00", "10:30", "理科楼 203"),
+    (3, "大学物理", "13:30", "15:00", "实验楼 404"),
+    (4, "设计导论", "10:00", "11:30", "艺术楼 210"),
+    (5, "阅读讨论", "10:00", "11:00", "图书馆 302"),
+    (6, "学习小组", "15:00", "16:00", "图书馆 202"),
+)
+
+
+def clean_record(group, record, version=2):
+    if not isinstance(record, dict):
+        raise ValueError("每条记录必须是 JSON 对象。")
+    try:
+        record_id = str(UUID(str(record["id"]))) if "id" in record else str(uuid4())
+        name = record["name"]
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            raise ValueError
+        name = name.strip()
+        if group == "courses":
+            weekday, start, end, room = (record[key] for key in ("weekday", "start", "end", "room"))
+            start_time, end_time = time.fromisoformat(start), time.fromisoformat(end)
+            if (type(weekday) is not int or weekday not in range(7)
+                    or not isinstance(room, str) or len(room.strip()) > 120
+                    or not start_time < end_time or start_time.tzinfo or end_time.tzinfo
+                    or any((start_time.second, start_time.microsecond, end_time.second, end_time.microsecond))):
+                raise ValueError
+            course = dict(id=record_id, name=name, weekday=weekday, start=start_time.isoformat(timespec="minutes"),
+                          end=end_time.isoformat(timespec="minutes"), room=room.strip())
+            attendance = checked_attendance(record)
+            if attendance != DEFAULT_ATTENDANCE:
+                course["attendance"] = attendance
+            return course
+        kind, due, leads = (record[key] for key in ("kind", "due", "leads"))
+        due = datetime.fromisoformat(due)
+        if (kind not in KINDS or due.tzinfo is not None or due.microsecond or due.year < 1900
+                or not isinstance(leads, list)):
+            raise ValueError
+        if version == 1:
+            if any(type(lead) is not int or lead not in (1440, 60, 30, 10) for lead in leads):
+                raise ValueError
+            leads = [lead * 60 for lead in leads]
+        if any(type(lead) is not int or not 0 < lead <= MAX_LEAD for lead in leads):
+            raise ValueError
+        event = dict(id=record_id, name=name, kind=kind, due=due.isoformat(timespec="seconds"),
+                     leads=sorted(set(leads), reverse=True))
+        location = record.get("location", "")
+        if not isinstance(location, str) or len(location.strip()) > 160:
+            raise ValueError
+        if location.strip():
+            event["location"] = location.strip()
+        for option in ("delete_on_final", "countdown"):
+            enabled = record.get(option, False)
+            if type(enabled) is not bool:
+                raise ValueError
+            if option == "countdown" and enabled and not leads:
+                raise ValueError
+            if enabled:
+                event[option] = True
+        if record.get("completed", False) is True:
+            event["completed"] = True
+        return event
+    except (KeyError, TypeError, ValueError) as error:
+        message = "请检查名称、星期、教室与上课时间，结束时间须晚于开始时间。"
+        if group == "events":
+            message = "请检查事件信息。启用「倒计时提醒」时，至少需要设置一个提前提醒。"
+        raise ValueError(message) from error
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS courses (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, weekday INTEGER NOT NULL,
+                start TEXT NOT NULL, end TEXT NOT NULL, room TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+                due TEXT NOT NULL, leads TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS events_due ON events(due);
+            CREATE TABLE IF NOT EXISTS dispatched (
+                event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+                due TEXT NOT NULL, lead INTEGER NOT NULL,
+                PRIMARY KEY(event_id, due, lead)
+            );
+            CREATE TABLE IF NOT EXISTS event_auto_delete (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS event_countdowns (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS countdown_snapshots (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, due TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS event_completions (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, due TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS event_locations (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, location TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS countdown_locations (
+                snapshot_id TEXT PRIMARY KEY REFERENCES countdown_snapshots(id) ON DELETE CASCADE, location TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS recycle_bin (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL,
+                deleted_at TEXT NOT NULL, payload TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS restored_event_deadlines (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, due TEXT NOT NULL
+            );
+        """)
+        self._upgrade_reminder_units()
+        self.timetable = Timetable(self.db)
+
+    def _upgrade_reminder_units(self):
+        if self.db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+            return
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+                return
+            for row in self.db.execute("SELECT id, due, leads FROM events").fetchall():
+                due = datetime.fromisoformat(row["due"]).isoformat(timespec="seconds")
+                leads = [lead * 60 for lead in json.loads(row["leads"])]
+                self.db.execute("UPDATE events SET due = ?, leads = ? WHERE id = ?",
+                                (due, json.dumps(leads), row["id"]))
+            history = self.db.execute("SELECT event_id, due, lead FROM dispatched").fetchall()
+            self.db.execute("DELETE FROM dispatched")
+            self.db.executemany("INSERT INTO dispatched VALUES (?, ?, ?)", (
+                (row["event_id"], datetime.fromisoformat(row["due"]).isoformat(timespec="seconds"), row["lead"] * 60)
+                for row in history
+            ))
+            self.db.execute("PRAGMA user_version = 2")
+
+    def courses(self, weekday=None):
+        query = """SELECT c.*, a.attendance FROM courses c LEFT JOIN course_attendance a
+                   ON a.scope = 'legacy' AND a.course_id = c.id"""
+        params = ()
+        if weekday is not None:
+            query += " WHERE weekday = ?"
+            params = (weekday,)
+        return [attendance_fields(row) for row in self.db.execute(query + " ORDER BY weekday, start, name, id", params)]
+
+    def events(self, after=None, *, event_id=None):
+        query = """
+            SELECT events.*, locations.location,
+                EXISTS(SELECT 1 FROM event_auto_delete WHERE event_id = events.id) AS delete_on_final,
+                EXISTS(SELECT 1 FROM event_countdowns WHERE event_id = events.id) AS countdown,
+                EXISTS(SELECT 1 FROM event_completions WHERE event_id = events.id AND due = events.due) AS completed
+            FROM events LEFT JOIN event_locations locations ON locations.event_id = events.id
+        """
+        params = ()
+        if after is not None:
+            query += " WHERE due > ?"
+            params = (after.isoformat(timespec="seconds"),)
+        elif event_id is not None:
+            query += " WHERE events.id = ?"
+            params = (event_id,)
+        results = []
+        for row in self.db.execute(query + " ORDER BY due, name, id", params):
+            event = dict(row, leads=json.loads(row["leads"]))
+            if event["location"] is None:
+                event.pop("location")
+            for option in ("delete_on_final", "countdown", "completed"):
+                if event.pop(option):
+                    event[option] = True
+            results.append(event)
+        return results
+
+    def _upsert(self, group, record):
+        if group == "courses":
+            self.db.execute("""
+                INSERT INTO courses VALUES (:id, :name, :weekday, :start, :end, :room)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name, weekday=excluded.weekday,
+                    start=excluded.start, end=excluded.end, room=excluded.room
+            """, record)
+            self.timetable.set_attendance("legacy", (record["id"],), checked_attendance(record))
+        elif group == "events":
+            self.db.execute("""
+                INSERT INTO events VALUES (:id, :name, :kind, :due, :leads)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind,
+                    due=excluded.due, leads=excluded.leads
+            """, dict(record, leads=json.dumps(record["leads"])))
+            if record.get("location"):
+                self.db.execute("INSERT OR REPLACE INTO event_locations VALUES (?, ?)",
+                                (record["id"], record["location"]))
+            else:
+                self.db.execute("DELETE FROM event_locations WHERE event_id = ?", (record["id"],))
+            for option, table in (("delete_on_final", "event_auto_delete"), ("countdown", "event_countdowns")):
+                if record.get(option):
+                    self.db.execute(f"INSERT OR IGNORE INTO {table} VALUES (?)", (record["id"],))
+                else:
+                    self.db.execute(f"DELETE FROM {table} WHERE event_id = ?", (record["id"],))
+            self.db.execute("DELETE FROM countdown_snapshots WHERE id = ?", (record["id"],))
+            if record.get("delete_on_final"):
+                self.db.execute("DELETE FROM restored_event_deadlines WHERE event_id = ? AND due != ?",
+                                (record["id"], record["due"]))
+            else:
+                self.db.execute("DELETE FROM restored_event_deadlines WHERE event_id = ?", (record["id"],))
+            if record.get("completed"):
+                self.db.execute("INSERT OR REPLACE INTO event_completions VALUES (?, ?)", (record["id"], record["due"]))
+            else:
+                self.db.execute("DELETE FROM event_completions WHERE event_id = ?", (record["id"],))
+        else:
+            raise ValueError("未知记录类型。")
+
+    def save(self, group, record, related_ids=()):
+        validated = clean_record(group, record)
+        with self.db:
+            self._upsert(group, validated)
+            if group == "courses" and related_ids:
+                self.timetable.set_attendance("legacy", related_ids, checked_attendance(validated))
+
+    def delete(self, group, record_id, now=None):
+        if group not in ("courses", "events", "term_courses"):
+            raise ValueError("未知记录类型。")
+        if group == "events":
+            with self._write_transaction():
+                records = self.events(event_id=record_id)
+                if records:
+                    self._trash_event(records[0], now or datetime.now())
+        else:
+            with self.db:
+                self.db.execute(f"DELETE FROM {group} WHERE id = ?", (record_id,))
+
+    @contextmanager
+    def _write_transaction(self):
+        if not self.db.in_transaction:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                yield
+            return
+        self.db.execute("SAVEPOINT recycle_write")
+        try:
+            yield
+        except BaseException:
+            self.db.execute("ROLLBACK TO recycle_write")
+            raise
+        finally:
+            self.db.execute("RELEASE recycle_write")
+
+    def _archive(self, kind, name, payload, now):
+        self.db.execute("INSERT INTO recycle_bin (kind, name, deleted_at, payload) VALUES (?, ?, ?, ?)",
+                        (kind, name, now.isoformat(timespec="seconds"), json.dumps(payload, ensure_ascii=False)))
+
+    def _trash_event(self, event, now):
+        history = [row["lead"] for row in self.db.execute(
+            "SELECT lead FROM dispatched WHERE event_id = ? AND due = ?", (event["id"], event["due"])
+        )]
+        self._archive("event", event["name"], dict(record=event, history=history), now)
+        self.db.execute("DELETE FROM events WHERE id = ?", (event["id"],))
+
+    def delete_term(self, term_id, now=None):
+        with self._write_transaction():
+            term = next((item for item in self.timetable.terms() if item["id"] == term_id), None)
+            if term is None:
+                return
+            courses = self.timetable.records(term_id)
+            offsets = [tuple(row) for row in self.db.execute("""
+                SELECT course_id, starts, offset FROM course_notice_offsets WHERE scope = 'term'
+                    AND course_id IN (SELECT id FROM term_courses WHERE term_id = ?)
+            """, (term_id,))]
+            notices = [tuple(row) for row in self.db.execute("""
+                SELECT course_id, day FROM course_notices
+                    WHERE course_id IN (SELECT id FROM term_courses WHERE term_id = ?)
+            """, (term_id,))]
+            self._archive("term", term["name"], dict(record=term, courses=courses, offsets=offsets, notices=notices),
+                          now or datetime.now())
+            self.timetable.remove_term(term_id)
+
+    def recycle_items(self, retention, now):
+        items = []
+        expired = []
+        for row in self.db.execute("SELECT id, kind, name, deleted_at FROM recycle_bin ORDER BY deleted_at DESC, id DESC"):
+            expires = retention.expires(datetime.fromisoformat(row["deleted_at"]))
+            if expires <= now:
+                expired.append((row["id"],))
+            else:
+                items.append(dict(row, expires_at=expires.isoformat(timespec="seconds")))
+        if expired:
+            with self.db:
+                self.db.executemany("DELETE FROM recycle_bin WHERE id = ?", expired)
+        return items
+
+    def restore_recycled(self, item_id, retention, now):
+        with self._write_transaction():
+            row = self.db.execute("SELECT * FROM recycle_bin WHERE id = ?", (item_id,)).fetchone()
+            if row is None or retention.expires(datetime.fromisoformat(row["deleted_at"])) <= now:
+                raise ValueError("该回收站项目已过期或已恢复。")
+            payload = json.loads(row["payload"])
+            record, kind = payload["record"], row["kind"]
+            if kind == "term":
+                existing_courses = {course["id"] for course in self.timetable.records()}
+                if any(term["id"] == record["id"] for term in self.timetable.terms()) or any(
+                    course["id"] in existing_courses for course in payload["courses"]
+                ):
+                    raise ValueError("已有课程或学期使用了相同的标识，回收站项目仍保留。")
+                self.timetable.save_term(record)
+                for course in payload["courses"]:
+                    self.timetable.save_course(course)
+                self.db.executemany("INSERT INTO course_notices VALUES (?, ?)", payload["notices"])
+                self.db.executemany("INSERT INTO course_notice_offsets VALUES ('term', ?, ?, ?)", payload["offsets"])
+            else:
+                if self.events(event_id=record["id"]):
+                    raise ValueError("已有事件使用了相同的标识，回收站项目仍保留。")
+                self._upsert("events", clean_record("events", record))
+                self.db.executemany("INSERT INTO dispatched VALUES (?, ?, ?)", (
+                    (record["id"], record["due"], lead) for lead in payload["history"]
+                ))
+                if record.get("delete_on_final") and datetime.fromisoformat(record["due"]) <= now:
+                    self.db.execute("INSERT INTO restored_event_deadlines VALUES (?, ?)", (record["id"], record["due"]))
+            self.db.execute("DELETE FROM recycle_bin WHERE id = ?", (item_id,))
+
+    def discard_recycled(self, item_id):
+        with self.db:
+            self.db.execute("DELETE FROM recycle_bin WHERE id = ?", (item_id,))
+
+    def add_demo(self):
+        with self.db:
+            for weekday, name, start, end, room in DEMO:
+                record = dict(id=str(UUID(int=weekday * 24 * 60 + int(start[:2]) * 60 + int(start[3:]))),
+                              weekday=weekday, name=name, start=start, end=end, room=room)
+                self.db.execute("""
+                    INSERT OR IGNORE INTO courses VALUES (:id, :name, :weekday, :start, :end, :room)
+                """, record)
+
+    def import_json(self, path):
+        payload = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if not isinstance(payload, dict) or type(payload.get("version")) is not int or payload["version"] not in (1, 2, 3):
+            raise ValueError("需要 version 为 1、2 或 3 的 CampusWidgets JSON 文件。")
+        records = {}
+        for group in ("courses", "events"):
+            rows = payload.get(group)
+            if not isinstance(rows, list):
+                raise ValueError(f"缺少 {group} 数组。")
+            records[group] = [clean_record(group, row, payload["version"]) for row in rows]
+            if len({row["id"] for row in records[group]}) != len(rows):
+                raise ValueError(f"{group} 中有重复的记录 ID。")
+        with self.db:
+            for group, rows in records.items():
+                for row in rows:
+                    self._upsert(group, row)
+            if payload["version"] == 3:
+                self.timetable.import_data(payload.get("timetable"))
+        return len(records["courses"]), len(records["events"])
+
+    def export_json(self, path):
+        payload = dict(version=3, courses=self.courses(), events=self.events(), timetable=self.timetable.export_data())
+        Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def claim_reminders(self, now):
+        reminders = []
+        with self.db:
+            for event in self.events(after=now):
+                if event.get("completed"):
+                    continue
+                due = datetime.fromisoformat(event["due"])
+                elapsed = [lead for lead in event["leads"] if due - now <= timedelta(seconds=lead)]
+                if not elapsed:
+                    continue
+                current = min(elapsed)
+                handled = {row["lead"] for row in self.db.execute(
+                    "SELECT lead FROM dispatched WHERE event_id = ? AND due = ?", (event["id"], event["due"])
+                )}
+                for lead in set(elapsed) - handled:
+                    result = self.db.execute("INSERT OR IGNORE INTO dispatched VALUES (?, ?, ?)",
+                                             (event["id"], event["due"], lead))
+                    if result.rowcount and lead == current:
+                        reminders.append(event)
+        return reminders
+
+    def delete_due_events(self, now):
+        cutoff = now.isoformat(timespec="seconds")
+        due_query = """
+            SELECT id FROM events WHERE due <= ?
+                AND id IN (SELECT event_id FROM event_auto_delete)
+                AND id NOT IN (SELECT event_id FROM restored_event_deadlines)
+        """
+        if not (self.db.execute(due_query + " LIMIT 1", (cutoff,)).fetchone()
+                or self.db.execute("SELECT 1 FROM countdown_snapshots WHERE due <= ? LIMIT 1", (cutoff,)).fetchone()):
+            return 0
+        with self._write_transaction():
+            due_ids = self.db.execute(due_query, (cutoff,)).fetchall()
+            legacy = self._legacy_snapshots("snapshots.due <= ?", (cutoff,))
+            for row in due_ids:
+                event, = self.events(event_id=row["id"])
+                self._trash_event(event, now)
+            for row in legacy:
+                self._trash_legacy(row, now)
+        return len(due_ids) + len(legacy)
+
+    def _trash_legacy(self, row, now):
+        record = dict(id=row["id"], name=row["name"], due=row["due"], location=row["location"] or "",
+                      kind="other", leads=[])
+        self._archive("legacy", row["name"], dict(record=record, history=[]), now)
+        self.db.execute("DELETE FROM countdown_snapshots WHERE id = ?", (row["id"],))
+
+    def recover_legacy_event(self, record, now=None):
+        validated = clean_record("events", record)
+        now = now or datetime.now()
+        with self._write_transaction():
+            rows = self._legacy_snapshots("snapshots.id = ?", (validated["id"],))
+            if self.events(event_id=validated["id"]):
+                raise ValueError("该事件已恢复，请重新打开编辑窗口。")
+            self._upsert("events", validated)
+            self.db.execute("DELETE FROM recycle_bin WHERE kind = 'legacy' AND json_extract(payload, '$.record.id') = ?",
+                            (validated["id"],))
+            if validated.get("delete_on_final") and datetime.fromisoformat(validated["due"]) <= now:
+                self.db.execute("INSERT INTO restored_event_deadlines VALUES (?, ?)", (validated["id"], validated["due"]))
+            if rows and rows[0]["due"] == validated["due"] and validated.get("countdown"):
+                remaining = (datetime.fromisoformat(validated["due"]) - now).total_seconds()
+                self.db.executemany("INSERT OR IGNORE INTO dispatched VALUES (?, ?, ?)", (
+                    (validated["id"], validated["due"], lead) for lead in validated["leads"] if lead >= remaining
+                ))
+
+    def legacy_countdown_events(self, now):
+        rows = self._legacy_snapshots("snapshots.due > ?", (now.isoformat(timespec="seconds"),))
+        return [dict(row, legacy_countdown=True, location=row["location"] or "") for row in rows]
+
+    def _legacy_snapshots(self, condition, params):
+        return self.db.execute("""
+            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location FROM countdown_snapshots snapshots
+            LEFT JOIN countdown_locations locations ON locations.snapshot_id = snapshots.id
+            WHERE """ + condition, params).fetchall()
+
+    def active_countdowns(self, now):
+        cutoff = now.isoformat(timespec="seconds")
+        rows = self.db.execute("""
+            SELECT events.id, events.name, events.due, locations.location FROM event_countdowns
+            JOIN events ON events.id = event_countdowns.event_id
+            LEFT JOIN event_locations locations ON locations.event_id = events.id
+            WHERE events.due > ? AND NOT EXISTS (
+                SELECT 1 FROM event_completions WHERE event_id = events.id AND due = events.due
+            ) AND EXISTS (
+                SELECT 1 FROM dispatched
+                JOIN json_each(events.leads) configured ON configured.value = dispatched.lead
+                WHERE event_id = events.id AND dispatched.due = events.due
+            )
+            UNION ALL
+            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location FROM countdown_snapshots snapshots
+            LEFT JOIN countdown_locations locations ON locations.snapshot_id = snapshots.id
+            WHERE snapshots.due > ?
+            ORDER BY due, name, id
+        """, (cutoff, cutoff))
+        return [{key: row[key] for key in row.keys() if row[key] is not None} for row in rows]
+
+    def complete_countdown(self, event_id, due, now=None):
+        with self._write_transaction():
+            now = now or datetime.now()
+            for row in self._legacy_snapshots("snapshots.id = ? AND snapshots.due = ?", (event_id, due)):
+                self._trash_legacy(row, now)
+            events = self.events(event_id=event_id)
+            if events and events[0]["due"] == due and events[0].get("delete_on_final"):
+                self._trash_event(events[0], now)
+            else:
+                self.db.execute("""
+                    INSERT OR REPLACE INTO event_completions
+                    SELECT id, due FROM events WHERE id = ? AND due = ?
+                """, (event_id, due))
+
+
+def next_course(courses, now):
+    return next((course for course in courses
+                 if time.fromisoformat(course["start"]) > now.time()), None)

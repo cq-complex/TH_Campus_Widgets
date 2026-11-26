@@ -1,0 +1,120 @@
+import sys
+import unittest
+from datetime import datetime, time, timedelta
+from unittest.mock import patch
+
+from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
+
+from campuswidgets.appearance import AVATAR_FILES, PRESETS, THEME_GROUPS, TONES
+from campuswidgets.quota import QuotaReader, QuotaWindow, parse_quota, quota_level
+from campuswidgets.routine import next_bedtime, pending_bedtime_reminder
+from campuswidgets.widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
+
+
+class WidgetTests(unittest.TestCase):
+    def test_bedtime_and_advance_window_cross_midnight(self):
+        bedtime = time(0, 0, 10)
+        target = datetime(2030, 1, 8, 0, 0, 10)
+        self.assertEqual(next_bedtime(target - timedelta(seconds=31), bedtime), target)
+        self.assertIsNone(pending_bedtime_reminder(target - timedelta(seconds=31), bedtime, 30))
+        self.assertEqual(pending_bedtime_reminder(target - timedelta(seconds=30), bedtime, 30), target)
+        self.assertIsNone(pending_bedtime_reminder(target, bedtime, 30))
+        self.assertEqual(pending_bedtime_reminder(target + timedelta(seconds=59), bedtime, 0), target)
+        self.assertIsNone(pending_bedtime_reminder(target + timedelta(minutes=1), bedtime, 0))
+
+    def test_quota_prefers_codex_bucket_and_returns_only_reported_windows(self):
+        result = {"rateLimitsByLimitId": {"codex": {
+            "primary": {"usedPercent": 25.25, "windowDurationMins": 300, "resetsAt": 1900000000},
+            "secondary": None,
+            "individualLimit": {"remainingPercent": 42},
+        }}, "rateLimits": {"secondary": {"usedPercent": 100, "windowDurationMins": 10080}}}
+        rows = parse_quota(result)
+        self.assertEqual([(row.label, row.remaining) for row in rows], [("5 小时", 74.75), ("个人上限", 42)])
+        self.assertEqual(rows[0].reset, datetime.fromtimestamp(1900000000))
+        self.assertIsNone(rows[1].reset)
+
+    def test_quota_legacy_response_and_invalid_windows(self):
+        result = {"rateLimits": {"primary": {"usedPercent": True}, "secondary": {
+            "usedPercent": 100, "windowDurationMins": 10080, "resetsAt": 99**99,
+        }}}
+        row, = parse_quota(result)
+        self.assertEqual((row.label, row.remaining, row.reset), ("每周", 0, None))
+        self.assertEqual(parse_quota({}), [])
+
+    def test_quota_reader_performs_read_only_rpc_and_accepts_split_output(self):
+        fixture = """
+import json, sys
+initial = json.loads(sys.stdin.readline())
+assert initial["method"] == "initialize"
+print(json.dumps({"id": initial["id"], "result": {}}), flush=True)
+assert json.loads(sys.stdin.readline()) == {"method": "initialized"}
+query = json.loads(sys.stdin.readline())
+assert query["method"] == "account/rateLimits/read"
+response = json.dumps({"id": query["id"], "result": {"rateLimits": {
+    "primary": {"usedPercent": 28, "windowDurationMins": 300}
+}}})
+sys.stdout.write(response[:10])
+sys.stdout.flush()
+print(response[10:], flush=True)
+"""
+        app = QCoreApplication.instance() or QCoreApplication([])
+        loop = QEventLoop()
+        reader = QuotaReader(app)
+        reader.changed.connect(lambda: loop.quit() if not reader.pending else None)
+        timer = QTimer(singleShot=True, interval=5000)
+        timer.timeout.connect(loop.quit)
+        start = reader.process.start
+        with patch("campuswidgets.quota.codex_executable", return_value=sys.executable), patch.object(
+            reader.process, "start", side_effect=lambda executable, _: start(executable, ["-u", "-c", fixture])
+        ):
+            timer.start()
+            QTimer.singleShot(0, reader.refresh)
+            loop.exec()
+        timer.stop()
+        try:
+            self.assertEqual([row.remaining for row in reader.windows], [72])
+            self.assertIsNotNone(reader.updated)
+        finally:
+            reader.clear()
+            reader.process.waitForFinished(3000)
+            reader.deleteLater()
+
+    def test_all_themes_have_distinct_quota_status_and_bedtime_copy(self):
+        self.assertEqual(set(TONES), set(WIDGET_COPY))
+        self.assertEqual(set(TONES), set(QUOTA_VOICES))
+        self.assertEqual(set(TONES), set(QUOTA_RESET_VOICES))
+        self.assertEqual(len(set(QUOTA_RESET_VOICES.values())), len(TONES))
+        self.assertEqual(len({copy[2] for copy in WIDGET_COPY.values()}), len(TONES))
+        self.assertTrue(all(len(notes) == 5 and len(set(notes)) == 5 for notes in QUOTA_VOICES.values()))
+        for level in range(5):
+            self.assertEqual(len({notes[level] for notes in QUOTA_VOICES.values()}), len(TONES))
+        for copy in WIDGET_COPY.values():
+            self.assertIn("23:45:10", copy[0].format(time="23:45:10"))
+        self.assertEqual({key: PRESETS[key][1] for key in ("archetto", "ling", "necrass", "reed")},
+                         {"archetto": "orange", "ling": "blue", "necrass": "purple", "reed": "yellow"})
+
+    def test_quota_tiers_and_seconds(self):
+        for value, level in ((100, 0), (75, 0), (74.9, 1), (40, 1), (39, 2), (15, 2), (14, 3), (0.1, 3), (0, 4)):
+            self.assertEqual(quota_level(value), level)
+        self.assertIn("16:30:07", QuotaWindow("每周", 75, datetime(2030, 1, 1, 16, 30, 7)).text())
+        self.assertIn("16:30:00", QuotaWindow("每周", 75, datetime(2030, 1, 1, 16, 30)).text())
+
+    def test_new_theme_groups_keep_identically_named_avatars_separate(self):
+        self.assertEqual(list(THEME_GROUPS)[-3:], ["星塔旅人", "崩坏：星穹铁道", "异环"])
+        self.assertEqual(AVATAR_FILES["stellasora_firefly"], "stellasora/firefly.png")
+        self.assertEqual(AVATAR_FILES["starrail_firefly"], "starrail/firefly.png")
+        self.assertEqual(PRESETS["stellasora_firefly"][1], "orange")
+        self.assertEqual(PRESETS["starrail_firefly"][1], "teal")
+        self.assertEqual(PRESETS["eyjafjalla"], ("艾雅法拉/纯烬艾雅法拉", "pink", "eyjafjalla"))
+        self.assertEqual(PRESETS["chen"], ("陈/假日威龙陈/赤刃明霄陈", "deep_blue", "chen"))
+        self.assertEqual(PRESETS["talulah"], ("塔露拉", "gray", "talulah"))
+
+    def test_quota_reset_green_thresholds(self):
+        reset = datetime(2030, 1, 1, 16, 30)
+        for label, seconds in (("5 小时", 180), ("每周", 10800)):
+            quota = QuotaWindow(label, 80, reset)
+            self.assertFalse(quota.nearing_reset(reset - timedelta(seconds=seconds + 1)))
+            self.assertTrue(quota.nearing_reset(reset - timedelta(seconds=seconds)))
+            self.assertTrue(quota.nearing_reset(reset - timedelta(seconds=1)))
+            self.assertFalse(quota.nearing_reset(reset))
+        self.assertFalse(QuotaWindow("每日", 80, reset).nearing_reset(reset - timedelta(seconds=1)))

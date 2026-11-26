@@ -1,0 +1,306 @@
+from dataclasses import asdict
+
+from PySide6.QtCore import Qt, QTime
+from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
+    QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+    QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
+)
+
+from . import __version__
+from .appearance import ACCENTS, PRESETS, TONES
+from .interface_copy import rephrase_widgets
+from .retention import RETENTION_FIELDS, Retention
+from .reset_dialog import ResetWarningDialog
+from .term_manager import TermManagerDialog
+from .theme_dialog import ThemeDialog
+from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
+from .course_options import DurationInput
+from .widgets import WidgetOptions
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window_owner = window
+        self.setWindowTitle("CampusWidgets 设置")
+        self.setMinimumWidth(485)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs, 1)
+
+        appearance = self.page("外观")
+        self.theme_button = self.command("浏览主题…", self.show_themes)
+        appearance.addRow("更改主题", self.theme_button)
+        self.colors = self.choice(appearance, "更改主题颜色", {key: item.label for key, item in ACCENTS.items()},
+                                  window.theme_color, self.set_color)
+        for index, color in enumerate(ACCENTS.values()):
+            swatch = QPixmap(12, 12)
+            swatch.fill(QColor(color.light))
+            self.colors.setItemIcon(index, QIcon(swatch))
+        self.tones = self.choice(appearance, "更改语气风格", TONES, window.tone, self.set_tone)
+        self.choice(appearance, "明暗模式", {"system": "跟随系统", "light": "浅色", "dark": "深色"},
+                    window.theme_mode, window.set_theme_mode)
+        font_controls = QWidget()
+        font_row = QHBoxLayout(font_controls)
+        font_row.setContentsMargins(0, 0, 0, 0)
+        self.font_size = QSpinBox()
+        self.font_size.setRange(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        self.font_size.setSuffix(" 像素")
+        self.font_size.setValue(window.font_size)
+        self.font_size.valueChanged.connect(window.set_font_size)
+        font_row.addWidget(self.font_size)
+        self.reset_font_button = self.command("恢复默认字号", lambda: self.font_size.setValue(DEFAULT_FONT_SIZE))
+        font_row.addWidget(self.reset_font_button)
+        font_row.addStretch(1)
+        appearance.addRow("字号", font_controls)
+        self.preview = QLabel()
+        self.preview.setWordWrap(True)
+        appearance.addRow("语气预览", self.preview)
+        self.sync_appearance()
+
+        reminders = self.page("提醒")
+        self.toggle(reminders, window.reminder_action)
+        self.toggle(reminders, window.app_reminder_action)
+        self.button(reminders, "设置课前提醒…", window.edit_course_notices)
+        self.button(reminders, "测试提醒", window.test_reminder)
+
+        countdown = self.page("倒计时")
+        self.choice(countdown, "显示方式", {"switch": "切换显示", "row": "横向并排", "column": "竖向排列"},
+                    window.countdown_overlay.mode, window.countdown_overlay.set_mode)
+        self.move_countdown_range = QCheckBox("支持移动显示区间")
+        self.move_countdown_range.setChecked(window.countdown_overlay.move_range)
+        self.move_countdown_range.toggled.connect(window.countdown_overlay.set_move_range)
+        countdown.addRow(self.move_countdown_range)
+        self.toggle(countdown, window.course_countdown_action)
+        for phase, label in (("start", "上课前变红"), ("end", "下课前变天蓝")):
+            duration = DurationInput(window.course_color_seconds[phase])
+            for _, spin in duration.parts:
+                spin.valueChanged.connect(lambda _, phase=phase, field=duration:
+                                          window.set_course_color_seconds(phase, field.seconds()))
+            countdown.addRow(label, duration)
+        countdown.addRow(QLabel("变色时间设为 00:00:00 时，课程倒计时保持原色。"))
+        self.button(countdown, "还原倒计时窗口位置", window.countdown_overlay.restore_position)
+
+        behavior = self.page("窗口与启动")
+        self.toggle(behavior, window.startup_action)
+        self.toggle(behavior, window.top_action)
+        self.toggle(behavior, window.auto_topmost_action)
+        self.toggle(behavior, window.lock_action)
+        self.button(behavior, "隐藏到托盘", lambda: (self.accept(), window.hide_to_tray()))
+        self.exit_button = self.command("退出 CampusWidgets", window.close_application)
+        behavior.addRow(self.exit_button)
+        behavior.addRow(QLabel(f"CampusWidgets {__version__}"))
+
+        data = self.page("课表与数据")
+        self.command_grid(data, "学期", (
+            ("学期管理…", self.manage_terms),
+            ("默认节次和时间…", lambda: window.edit_term(defaults=True, parent=self)),
+        ))
+        self.command_grid(data, "导入、导出与示例", (
+            ("导入 JSON…", window.import_json),
+            ("导出 JSON…", window.export_json), ("添加示例课程", window.add_demo),
+        ))
+        self.button(data, "回收站…", lambda: window.show_recycle_bin(self))
+        retention = QWidget()
+        fields = QHBoxLayout(retention)
+        fields.setContentsMargins(0, 0, 0, 0)
+        self.retention_parts = {}
+        for key, unit, maximum in RETENTION_FIELDS:
+            spin = QSpinBox()
+            spin.setRange(0, maximum)
+            spin.setValue(getattr(window.retention, key))
+            spin.setSuffix(" " + unit)
+            spin.setAccessibleName(unit)
+            spin.setWrapping(False)
+            fields.addWidget(spin)
+            self.retention_parts[key] = spin
+        data.addRow("回收站保留时间", retention)
+        retention.setToolTip("月份按日历计算。全部为 0 时，删除的项目无保留时间。")
+        self.button(data, "应用保留时间", self.save_retention)
+        self.button(data, "清除全部数据…", self.confirm_data_reset)
+        widgets = self.page("小部件")
+        self.widget_settings(widgets, window.widgets.options)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
+        buttons.rejected.connect(self.reject)
+        outer.addWidget(buttons)
+        rephrase_widgets(self, window.tone)
+        self.resize(540, min(530, self.screen().availableGeometry().height() - 40))
+
+    def manage_terms(self):
+        dialog = TermManagerDialog(self.window_owner, self)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def widget_settings(self, form, options):
+        self.sleep_enabled = QCheckBox("启用作息")
+        self.sleep_enabled.setChecked(options.sleep_enabled)
+        form.addRow(self.sleep_enabled)
+        self.bedtime = QTimeEdit(QTime.fromString(options.bedtime, "HH:mm:ss"))
+        self.bedtime.setDisplayFormat("HH:mm:ss")
+        self.sleep_lead = DurationInput(options.sleep_lead)
+        self.sleep_lead.parts[0][1].setMaximum(23)
+        self.sleep_alert = QCheckBox("发送睡前提醒")
+        self.sleep_alert.setChecked(options.sleep_alert)
+        self.sleep_overlay = QCheckBox("在右下角显示睡眠倒计时")
+        self.sleep_overlay.setChecked(options.sleep_overlay)
+        form.addRow("每日预定睡眠时间", self.bedtime)
+        form.addRow("睡前提前时间", self.sleep_lead)
+        self.sleep_lead.setToolTip("设为 0 时，到点发送通知，倒计时提前 1 分钟显示。")
+        form.addRow(self.sleep_alert)
+        form.addRow(self.sleep_overlay)
+
+        self.quota_enabled = QCheckBox("启用 Codex / ChatGPT Work 额度查询")
+        self.quota_enabled.setChecked(options.quota_enabled)
+        self.quota_overlay = QCheckBox("在右下角显示额度")
+        self.quota_overlay.setChecked(options.quota_overlay)
+        self.quota_interval = QSpinBox()
+        self.quota_interval.setRange(30, 3600)
+        self.quota_interval.setSuffix(" 秒")
+        self.quota_interval.setValue(options.quota_interval)
+        self.codex_path = QLineEdit(options.codex_path)
+        self.codex_path.setPlaceholderText("留空自动查找")
+        executable = QWidget()
+        path_layout = QHBoxLayout(executable)
+        path_layout.setContentsMargins(0, 0, 0, 0)
+        path_layout.addWidget(self.codex_path)
+        path_layout.addWidget(self.command("浏览…", self.find_codex))
+        form.addRow(self.quota_enabled)
+        form.addRow(self.quota_overlay)
+        form.addRow("自动查询间隔", self.quota_interval)
+        form.addRow("Codex 程序", executable)
+        for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay):
+            widget.setEnabled(options.sleep_enabled)
+            self.sleep_enabled.toggled.connect(widget.setEnabled)
+        for widget in (self.quota_overlay, self.quota_interval, executable):
+            widget.setEnabled(options.quota_enabled)
+            self.quota_enabled.toggled.connect(widget.setEnabled)
+        self.button(form, "应用小部件设置", self.save_widgets)
+
+    def find_codex(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择 Codex 程序", filter="Codex (codex.exe)")
+        if path:
+            self.codex_path.setText(path)
+
+    def save_widgets(self):
+        self.window_owner.widgets.configure(WidgetOptions(
+            sleep_enabled=self.sleep_enabled.isChecked(), bedtime=self.bedtime.time().toString("HH:mm:ss"),
+            sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
+            sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
+            quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
+            codex_path=self.codex_path.text().strip(),
+        ))
+
+    def show_themes(self):
+        dialog = ThemeDialog(self.window_owner, self)
+        dialog.theme_selected.connect(self.apply_preset)
+        dialog.theme_selected.connect(dialog.refresh_selection)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def confirm_data_reset(self):
+        for step in range(3):
+            dialog = ResetWarningDialog(self, self.window_owner.tone, step)
+            accepted = self.window_owner.exec_dialog(dialog) == QDialog.DialogCode.Accepted
+            dialog.deleteLater()
+            if not accepted:
+                return
+        self.window_owner.request_data_reset()
+
+    def save_retention(self):
+        window = self.window_owner
+        value = Retention(**{key: field.value() for key, field in self.retention_parts.items()})
+        if value == window.retention:
+            return
+        dialog = QMessageBox(
+            QMessageBox.Icon.Question, "更改回收站保留时间", "新规则也适用于回收站中的现有项目。达到新期限的项目将永久移除。确定应用？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self,
+        )
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        answer = window.exec_dialog(dialog)
+        if answer == QMessageBox.StandardButton.Yes:
+            window.retention = value
+            for key, amount in asdict(value).items():
+                window.settings.setValue(f"recycle_retention/{key}", amount)
+            window.settings.sync()
+            window.last_event_expiry = None
+            window.tick()
+
+    def page(self, name):
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 13, 14, 13)
+        form.setVerticalSpacing(8)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(page)
+        self.tabs.addTab(scroll, name)
+        return form
+
+    @staticmethod
+    def command_grid(form, title, commands):
+        box = QGroupBox(title)
+        layout = QGridLayout(box)
+        for index, (label, callback) in enumerate(commands):
+            layout.addWidget(SettingsDialog.command(label, callback), index // 2, index % 2)
+        form.addRow(box)
+
+    @staticmethod
+    def choice(form, label, entries, current, callback):
+        box = QComboBox()
+        box.setProperty("tone_options", True)
+        for key, name in entries.items():
+            box.addItem(name, key)
+        box.setCurrentIndex(max(0, box.findData(current)))
+        box.activated.connect(lambda index: callback(box.itemData(index)))
+        form.addRow(label, box)
+        return box
+
+    @staticmethod
+    def toggle(form, action):
+        checkbox = QCheckBox(action.property("tone_source_text") or action.text())
+        checkbox.setChecked(action.isChecked())
+        checkbox.clicked.connect(lambda: action.trigger())
+        action.toggled.connect(checkbox.setChecked)
+        form.addRow(checkbox)
+
+    @staticmethod
+    def button(form, label, callback):
+        form.addRow(SettingsDialog.command(label, callback))
+
+    @staticmethod
+    def command(label, callback):
+        button = QPushButton(label)
+        button.setAutoDefault(False)
+        button.clicked.connect(callback)
+        return button
+
+    def apply_preset(self, preset):
+        if preset in PRESETS:
+            _, color, tone = PRESETS[preset]
+            self.window_owner.set_appearance(color, tone)
+            self.sync_appearance()
+
+    def set_color(self, color):
+        self.window_owner.set_appearance(color, self.window_owner.tone)
+        self.sync_appearance()
+
+    def set_tone(self, tone):
+        self.window_owner.set_appearance(self.window_owner.theme_color, tone)
+        self.sync_appearance()
+
+    def sync_appearance(self):
+        window = self.window_owner
+        self.colors.setCurrentIndex(self.colors.findData(window.theme_color))
+        self.tones.setCurrentIndex(self.tones.findData(window.tone))
+        self.preview.setText(window.copy_text("test_message"))
