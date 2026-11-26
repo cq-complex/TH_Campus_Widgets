@@ -1,13 +1,16 @@
 from datetime import datetime
 from math import ceil
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .appearance import course_attendance_text, phrasing
 from .interface_copy import rephrase_widgets
+from .quota import QUOTA_LEVEL_COLORS, quota_level
 from .typography import DEFAULT_FONT_SIZE, scaled_size
 
 URGENT_SECONDS = 60
@@ -21,13 +24,21 @@ def countdown_sort_key(event):
     return event.get("sort_due", event["due"]) or datetime.max.isoformat()
 
 
-def remaining_text(now, target, limit=URGENT_SECONDS):
-    seconds = max(0, ceil((target - now).total_seconds()))
+def seconds_left(now, target):
+    return max(0, ceil((target - now).total_seconds()))
+
+
+def duration_text(seconds):
     days, rest = divmod(seconds, 86400)
     hours, rest = divmod(rest, 3600)
     minutes, seconds_part = divmod(rest, 60)
     clock = f"{hours:02d}:{minutes:02d}:{seconds_part:02d}"
-    return (f"{days} 天 {clock}" if days else clock), 0 < seconds <= limit
+    return f"{days} 天 {clock}" if days else clock
+
+
+def remaining_text(now, target, limit=URGENT_SECONDS):
+    seconds = seconds_left(now, target)
+    return duration_text(seconds), 0 < seconds <= limit
 
 
 def course_details(event):
@@ -36,6 +47,104 @@ def course_details(event):
     if event.get("attendance_label"):
         details.append(event["attendance_label"])
     return " · ".join(details)
+
+
+class DeadlineProgress(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 3)
+        layout.setSpacing(2)
+        labels = QHBoxLayout()
+        self.remaining = QLabel(objectName="timing")
+        self.total = QLabel(objectName="timing")
+        for label in (self.remaining, self.total):
+            label.setProperty("fontRole", "countdownDate")
+        labels.addWidget(self.remaining)
+        labels.addStretch()
+        labels.addWidget(self.total)
+        layout.addLayout(labels)
+        self.bar = QProgressBar(textVisible=False)
+        self.bar.setAccessibleName("变色区间剩余时间")
+        self.bar.setFixedHeight(5)
+        layout.addWidget(self.bar)
+        self.color = None
+        self.hide()
+
+    def update_time(self, remaining, total, color):
+        active = bool(color and 0 < remaining <= total)
+        self.setVisible(active)
+        if not active:
+            return
+        self.remaining.setText(duration_text(remaining))
+        self.total.setText(duration_text(total))
+        self.bar.setRange(0, total)
+        self.bar.setValue(remaining)
+        if color != self.color:
+            self.bar.setStyleSheet(
+                "QProgressBar {background: palette(mid); border: 0; border-radius: 2px;}"
+                f"QProgressBar::chunk {{background: {color}; border-radius: 2px;}}"
+            )
+            self.color = color
+
+
+class QuotaRing(QWidget):
+    def __init__(self, label):
+        super().__init__()
+        self.value = None
+        self.setAccessibleName(f"{label}剩余额度未知")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.label = QLabel(label, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
+        layout.addWidget(self.label)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self):
+        side = max(56, self.fontMetrics().horizontalAdvance("100.0%") + 18)
+        return QSize(side, side + self.label.sizeHint().height())
+
+    def set_remaining(self, value):
+        if value != self.value:
+            self.value = value
+            self.setAccessibleName(f"{self.label.text()}剩余 {value:g}%" if value is not None
+                                   else f"{self.label.text()}剩余额度未知")
+            self.setToolTip(self.accessibleName())
+            self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = min(self.width(), self.height() - self.label.height())
+        bounds = QRectF((self.width() - side) / 2 + 4, 4, side - 8, side - 8)
+        palette = self.palette()
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 5))
+        painter.drawEllipse(bounds)
+        if self.value:
+            painter.setPen(QPen(QColor(QUOTA_LEVEL_COLORS[quota_level(self.value)]), 5, Qt.PenStyle.SolidLine,
+                                Qt.PenCapStyle.RoundCap))
+            painter.drawArc(bounds, 90 * 16, round(-360 * 16 * self.value / 100))
+        painter.setPen(palette.color(QPalette.ColorRole.WindowText))
+        percent = "—" if self.value is None else f"{self.value:.1f}".removesuffix(".0") + "%"
+        painter.drawText(bounds, Qt.AlignmentFlag.AlignCenter, percent)
+
+
+class QuotaRings(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 3, 0, 3)
+        layout.setSpacing(12)
+        self.rings = {label: QuotaRing(label) for label in ("5 小时", "每周")}
+        layout.addStretch()
+        for ring in self.rings.values():
+            layout.addWidget(ring)
+        layout.addStretch()
+        self.update_values({})
+
+    def update_values(self, values):
+        for label, ring in self.rings.items():
+            ring.set_remaining(values.get(label))
 
 
 class CountdownCard(QFrame):
@@ -49,18 +158,23 @@ class CountdownCard(QFrame):
         self.title.setProperty("tone_dynamic", True)
         self.title.setWordWrap(True)
         self.remaining = QLabel(objectName="remaining", wordWrap=True)
+        self.progress = DeadlineProgress()
         self.current = QLabel(objectName="timing")
         self.target = QLabel(objectName="timing")
         self.current.setProperty("fontRole", "countdownDate")
         self.target.setProperty("fontRole", "countdownDate")
         self.details = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
         self.quota_countdown = QuotaCountdownDisplay()
-        for label in (self.title, self.remaining, self.current, self.target):
+        self.quota_rings = QuotaRings()
+        for label in (self.title, self.remaining, self.progress, self.current, self.target):
             layout.addWidget(label)
         layout.addWidget(self.details)
+        layout.addWidget(self.quota_rings)
         layout.addWidget(self.quota_countdown)
         self.next_course = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True)
         layout.addWidget(self.next_course)
+        self.other_progress = DeadlineProgress()
+        layout.addWidget(self.other_progress)
         self.other_note = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
         layout.addWidget(self.other_note)
         self.note = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
@@ -84,17 +198,21 @@ class CountdownCard(QFrame):
         self.event = event
         self.title.setText(event["name"])
         if event["id"] == QUOTA_CARD_ID:
-            for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details):
+            for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
+                          self.progress, self.other_progress):
                 label.hide()
             self.note.setText(event["quota_text"])
             self.note.show()
             self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"])
+            self.quota_rings.update_values(event["quota_remaining"])
             return
         self.quota_countdown.hide()
+        self.quota_rings.hide()
         target = datetime.fromisoformat(event["due"])
         display, color, note = self.clock_style(event, now, target)
         self.remaining.setText(display)
         self.remaining.setStyleSheet(f"color: {color};" if color else "")
+        self.progress.update_time(seconds_left(now, target), event.get("color_seconds", URGENT_SECONDS), color)
         self.current.setText(self.copy_text("clock_now", clock=f"{now:%m-%d %H:%M:%S}"))
         self.target.setText(self.copy_text("clock_due", clock=f"{target:%m-%d %H:%M:%S}"))
         self.note.setText(note)
@@ -105,12 +223,15 @@ class CountdownCard(QFrame):
         other = event.get("other_course")
         self.next_course.setVisible(other is not None)
         self.other_note.hide()
+        self.other_progress.hide()
         if other:
             next_target = datetime.fromisoformat(other["due"])
             clock, color, note = self.clock_style(other, now, next_target)
             lines = [other["name"], f"{clock}  ·  {next_target:%m-%d %H:%M:%S}", course_details(other)]
             self.next_course.setText("\n".join(filter(None, lines)))
             self.next_course.setStyleSheet(f"color: {color};" if color else "")
+            self.other_progress.update_time(seconds_left(now, next_target), other.get("color_seconds", URGENT_SECONDS),
+                                            color)
             self.other_note.setText(note)
             self.other_note.setVisible(bool(note))
 
@@ -133,7 +254,7 @@ class QuotaCountdownDisplay(QWidget):
         self.rows = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 1, 0, 1)
-        layout.setSpacing(0)
+        layout.setSpacing(2)
 
     def update_rows(self, clocks, green):
         while len(self.rows) > len(clocks):
@@ -143,15 +264,32 @@ class QuotaCountdownDisplay(QWidget):
                 label.deleteLater()
         while len(self.rows) < len(clocks):
             heading = QLabel(textFormat=Qt.TextFormat.PlainText)
-            digits = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="quotaDigits")
-            self.rows.append((heading, digits))
+            heading.setWordWrap(True)
+            digits = QLabel(textFormat=Qt.TextFormat.PlainText, objectName="quotaDigits")
+            for label in (heading, digits):
+                label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+            progress = DeadlineProgress()
+            self.rows.append((heading, digits, progress))
             self.layout().addWidget(heading)
             self.layout().addWidget(digits)
-        for (heading, digits), (label, clock, urgent, passed) in zip(self.rows, clocks):
+            self.layout().addWidget(progress)
+        for (heading, digits, progress), (label, remaining, total, passed) in zip(self.rows, clocks):
+            color = green if 0 < remaining <= total else ""
             heading.setText(f"{label}重置倒计时" + (" · 等待刷新" if passed else ""))
-            digits.setText(clock)
-            digits.setStyleSheet(f"color: {green};" if urgent else "")
+            digits.setText(duration_text(remaining))
+            style = f"color: {color};" if color else ""
+            if style != digits.styleSheet():
+                digits.setStyleSheet(style)
+            progress.update_time(remaining, total, color)
         self.setVisible(bool(clocks))
+
+
+class ElidedHeading(QLabel):
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignVCenter,
+                         self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width()))
 
 
 class CountdownHeader(QFrame):
@@ -175,6 +313,20 @@ class CountdownHeader(QFrame):
             super().mouseReleaseEvent(event)
 
 
+class CountdownSelector(QComboBox):
+    def showPopup(self):
+        popup = self.view().window()
+        if popup is not self.window():
+            popup.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        super().showPopup()
+        if self.visible_popup():
+            popup.raise_()
+
+    def visible_popup(self):
+        popup = self.view().window()
+        return popup if popup is not self.window() and popup.isWindow() and popup.isVisible() else None
+
+
 class CountdownOverlay(QWidget):
     complete = Signal(str, str)
     availability_changed = Signal(bool)
@@ -189,7 +341,8 @@ class CountdownOverlay(QWidget):
         self.mode = settings.value("countdown_mode", "switch", type=str)
         self.move_range = settings.value("countdown_move_range", False, type=bool)
         self.range_start = 0
-        self.custom_position = settings.value("countdown_position")
+        self.custom_anchor = settings.value("countdown_anchor")
+        self.legacy_position = settings.value("countdown_position")
         self.drag_offset = None
         self.minimized = False
         self.events = []
@@ -208,10 +361,11 @@ class CountdownOverlay(QWidget):
         header.setCursor(Qt.CursorShape.SizeAllCursor)
         controls = QHBoxLayout(header)
         controls.setContentsMargins(7, 5, 7, 5)
-        self.heading = QLabel("倒计时")
+        self.heading = ElidedHeading("倒计时")
+        self.heading.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.heading.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        controls.addWidget(self.heading)
-        self.selector = QComboBox()
+        controls.addWidget(self.heading, 1)
+        self.selector = CountdownSelector()
         self.selector.setAccessibleName("选择倒计时")
         self.selector.setMinimumContentsLength(6)
         self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -226,8 +380,7 @@ class CountdownOverlay(QWidget):
             button.setToolTip(label)
             button.clicked.connect(lambda _, offset=offset: self.shift_range(offset))
             controls.addWidget(button)
-        controls.addStretch()
-        restore = QPushButton("还原窗口位置")
+        restore = QPushButton("还原位置")
         restore.clicked.connect(self.restore_position)
         controls.addWidget(restore)
         self.minimize_button = QPushButton("−")
@@ -340,13 +493,17 @@ class CountdownOverlay(QWidget):
 
     def finish_drag(self):
         self.drag_offset = None
-        self.custom_position = self.pos()
+        self.legacy_position = None
+        self.custom_anchor = self.geometry().bottomRight()
         self.render()
-        self.custom_position = self.pos()
-        self.settings.setValue("countdown_position", self.custom_position)
+        self.custom_anchor = self.geometry().bottomRight()
+        self.settings.setValue("countdown_anchor", self.custom_anchor)
+        self.settings.remove("countdown_position")
 
     def restore_position(self):
-        self.custom_position = None
+        self.custom_anchor = None
+        self.legacy_position = None
+        self.settings.remove("countdown_anchor")
         self.settings.remove("countdown_position")
         self.render()
 
@@ -354,17 +511,17 @@ class CountdownOverlay(QWidget):
         if not self.events or self.minimized:
             self.hide()
             return
-        position = self.custom_position
+        position = self.custom_anchor if isinstance(self.custom_anchor, QPoint) else self.legacy_position
         screen = (QApplication.screenAt(position) if isinstance(position, QPoint) else None) or QApplication.primaryScreen()
         if screen is None:
             self.hide()
             return
         bounds = screen.availableGeometry()
         width_limit = max(1, bounds.width() - 2 * EDGE_MARGIN)
-        height_limit = max(1, bounds.height() - 2 * EDGE_MARGIN - self.header.sizeHint().height() - self.layout().spacing())
         vertical = self.mode == "column"
         parallel = self.mode in ("row", "column")
         self.selector.setVisible(not parallel and len(self.events) > 1)
+        height_limit = max(1, bounds.height() - EDGE_MARGIN - self.header.sizeHint().height() - self.layout().spacing())
         index = self.range_start if parallel else max(0, self.selector.currentIndex())
         card_width = min(width_limit, scaled_size(272 if vertical else 245 if parallel else 295, self.font_size))
         spacing = self.cards_layout.spacing()
@@ -388,7 +545,7 @@ class CountdownOverlay(QWidget):
                 card.update_clock(event, self.now)
             card.setFixedWidth(card_width)
             card.ensurePolished()
-            height = max(card.minimumSizeHint().height(), card.layout().totalHeightForWidth(card_width) + 2)
+            height = max(card.minimumSizeHint().height(), card.layout().totalHeightForWidth(card_width))
             if vertical and cards and total_height + spacing + height > height_limit:
                 self.probe = card
                 break
@@ -396,6 +553,7 @@ class CountdownOverlay(QWidget):
                 total_height += height + (spacing if cards else 0)
             else:
                 total_height = max(total_height, height)
+            card.setFixedHeight(height)
             cards[key] = card
         overflow = len(self.events) - len(cards) if parallel else 0
         movable = parallel and self.move_range and overflow > 0
@@ -404,21 +562,25 @@ class CountdownOverlay(QWidget):
         self.previous_button.setEnabled(index > 0)
         self.next_button.setEnabled(index + len(cards) < len(self.events))
         self.cards_layout.setDirection(QBoxLayout.Direction.TopToBottom if vertical else QBoxLayout.Direction.LeftToRight)
+        self.cards_layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
         needs_scroll = total_height > height_limit
         scroll_policy = Qt.ScrollBarPolicy.ScrollBarAsNeeded if needs_scroll else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         self.scroll.setVerticalScrollBarPolicy(scroll_policy)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setLayoutDirection(Qt.LayoutDirection.RightToLeft if vertical else Qt.LayoutDirection.LeftToRight)
+        self.body.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         if movable:
             self.heading.setText(f"{index + 1}–{index + len(cards)} / {len(self.events)}")
         else:
             self.heading.setText(self.copy_text("countdown_extra", count=overflow) if overflow
                                  else self.copy_text("countdown_title"))
+        self.header.setToolTip(self.heading.text())
         order = list(cards)
         if order != self.order:
             for card in self.cards.values():
                 self.cards_layout.removeWidget(card)
             for card in cards.values():
-                self.cards_layout.addWidget(card)
+                self.cards_layout.addWidget(card, alignment=Qt.AlignmentFlag.AlignBottom)
                 card.show()
         if self.probe:
             self.probe.hide()
@@ -428,16 +590,29 @@ class CountdownOverlay(QWidget):
         self.cards, self.order = cards, order
         card_span = (card_width + spacing) * len(cards) - spacing if self.mode == "row" else card_width
         scrollbar = self.scroll.verticalScrollBar().sizeHint().width() if needs_scroll else 0
-        width = min(width_limit, max(295, self.header.sizeHint().width(), card_span + scrollbar))
+        width = min(width_limit, card_span + scrollbar if vertical else
+                    max(295, self.header.minimumSizeHint().width(), card_span + scrollbar))
+        self.header.setFixedWidth(card_width if vertical else width)
+        self.layout().setAlignment(self.header, Qt.AlignmentFlag.AlignRight)
         self.scroll.setFixedHeight(min(total_height, height_limit))
         self.setFixedWidth(width)
         self.setFixedHeight(self.layout().sizeHint().height())
-        if self.drag_offset is None:
-            corner = bounds.bottomRight() - QPoint(width - 1 + EDGE_MARGIN, self.height() - 1 + EDGE_MARGIN)
-            if isinstance(position, QPoint):
-                corner = QPoint(max(bounds.left(), min(position.x(), bounds.right() - width + 1)),
-                                max(bounds.top(), min(position.y(), bounds.bottom() - self.height() + 1)))
+        if self.drag_offset is None and not self.selector.visible_popup():
+            offset = QPoint(self.width() - 1, self.height() - 1)
+            anchor = bounds.bottomRight() - QPoint(EDGE_MARGIN, 0)
+            if isinstance(self.custom_anchor, QPoint):
+                anchor = self.custom_anchor
+            elif isinstance(self.legacy_position, QPoint):
+                anchor = self.legacy_position + offset
+            corner = anchor - offset
+            corner = QPoint(max(bounds.left(), min(corner.x(), bounds.right() - offset.x())),
+                            max(bounds.top(), min(corner.y(), bounds.bottom() - offset.y())))
             self.move(corner)
+            if isinstance(self.legacy_position, QPoint):
+                self.custom_anchor = corner + offset
+                self.legacy_position = None
+                self.settings.setValue("countdown_anchor", self.custom_anchor)
+                self.settings.remove("countdown_position")
         if not self.isVisible():
             self.show()
             self.raise_()

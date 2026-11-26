@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
-    QSizeGrip, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget,
+    QScrollArea, QSizeGrip, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget,
     QTableWidgetItem, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
 )
 
@@ -248,18 +248,23 @@ class TitleBar(QWidget):
 
 
 class CampusWindow(QWidget):
-    def __init__(self, store, settings, startup, icon):
+    def __init__(self, store, settings, startup, icon, *, compatibility=False):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.store, self.settings, self.startup = store, settings, startup
         self.exiting = False
+        self.compatibility = compatibility
         self.font_size = DEFAULT_FONT_SIZE
         appearance = settings.value("appearance", {})
         appearance = appearance if isinstance(appearance, dict) else {}
         self.theme_color = appearance.get("color", "blue")
         self.tone = appearance.get("tone", "default")
-        if self.theme_color not in ACCENTS:
+        known_color = isinstance(self.theme_color, str) and self.theme_color in ACCENTS
+        known_tone = isinstance(self.tone, str) and self.tone in TONES
+        if compatibility and (not known_color or not known_tone):
+            self.theme_color, self.tone = "blue", "default"
+        if not known_color:
             self.theme_color = "blue"
-        if self.tone not in TONES:
+        if not known_tone:
             self.tone = "default"
         self.locked = settings.value("locked", False, type=bool)
         self.legacy_course_offset = settings.value("course_notice_minutes", 0, type=int) * 60
@@ -279,7 +284,7 @@ class CampusWindow(QWidget):
         })
         self.course_countdown_hidden = False
         self.last_course_check = None
-        self.setWindowTitle(f"CampusWidgets {__version__}")
+        self.setWindowTitle(f"CampusWidgets {__version__}" + (" · 兼容模式" if compatibility else ""))
         self.setWindowIcon(icon)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(390, 320)
@@ -295,7 +300,7 @@ class CampusWindow(QWidget):
         title = TitleBar()
         title_layout = QHBoxLayout(title)
         title_layout.setContentsMargins(0, 0, 0, 0)
-        self.brand = QLabel("CampusWidgets", objectName="brand")
+        self.brand = QLabel("CampusWidgets · 兼容模式" if compatibility else "CampusWidgets", objectName="brand")
         self.brand.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         title_layout.addWidget(self.brand)
         title_layout.addStretch()
@@ -380,7 +385,12 @@ class CampusWindow(QWidget):
             self.pages.addWidget(page)
 
         self.widgets = WidgetsPanel(settings, self)
-        self.pages.addWidget(self.widgets)
+        self.widgets_scroll = QScrollArea()
+        self.widgets_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.widgets_scroll.setWidgetResizable(True)
+        self.widgets_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.widgets_scroll.setWidget(self.widgets)
+        self.pages.addWidget(self.widgets_scroll)
         footer = QHBoxLayout()
         self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
@@ -432,6 +442,7 @@ class CampusWindow(QWidget):
                                                       lambda enabled: settings.setValue("app_reminders", enabled))
         self.reminder_popup = None
         self.startup_action = self.toggle_action("登录 Windows 后自动启动", startup.enabled())
+        self.startup_action.setEnabled(not compatibility)
         self.startup_action.triggered.connect(self.set_startup)
         self.top_action = self.toggle_action("窗口置顶", settings.value("on_top", False, type=bool), self.set_on_top)
         self.lock_action = self.toggle_action("锁定位置和大小", self.locked, self.set_locked)
@@ -532,6 +543,8 @@ class CampusWindow(QWidget):
             dialog.deleteLater()
 
     def request_data_reset(self):
+        if self.compatibility:
+            return
         self.reset_requested = True
         self.close_application()
 
@@ -564,17 +577,13 @@ class CampusWindow(QWidget):
             return
         if not force and not self.auto_topmost_action.isChecked():
             return
+        target = overlay.selector.visible_popup() or overlay
         if self.window_order is None:
             if force:
-                overlay.raise_()
+                target.raise_()
             return
-        popup = QApplication.activePopupWidget()
-        owner = popup
-        while owner is not None and owner is not overlay:
-            owner = owner.parentWidget()
-        ignored = {int(popup.winId())} if owner is overlay else set()
-        handle = int(overlay.winId())
-        if force or self.window_order.needs_raise(handle, ignored):
+        handle = int(target.winId())
+        if force or self.window_order.needs_raise(handle, set()):
             self.window_order.raise_without_focus(handle)
 
     def ensure_topmost(self, force=False):
@@ -657,7 +666,7 @@ class CampusWindow(QWidget):
         for role, color in (("Window", bg), ("WindowText", text), ("Text", text), ("Base", field),
                             ("AlternateBase", alt), ("Button", field), ("ButtonText", text),
                             ("Highlight", accent), ("HighlightedText", "#101a2c" if dark else "#ffffff"),
-                            ("PlaceholderText", muted), ("ToolTipBase", field), ("ToolTipText", text)):
+                            ("PlaceholderText", muted), ("Mid", border), ("ToolTipBase", field), ("ToolTipText", text)):
             palette.setColor(getattr(QPalette.ColorRole, role), QColor(color))
         QApplication.instance().setPalette(palette)
         r, g, b, _ = QColor(bg).getRgb()
@@ -834,6 +843,8 @@ class CampusWindow(QWidget):
         return False
 
     def set_startup(self, enabled):
+        if self.compatibility:
+            return
         try:
             self.startup.set_enabled(enabled)
         except OSError:
@@ -1071,6 +1082,8 @@ class CampusWindow(QWidget):
             return dialog.term_id
 
     def export_json(self):
+        if self.compatibility:
+            return
         path, _ = QFileDialog.getSaveFileName(self, interface_text(self.tone, "导出 JSON"), "CampusWidgets.json", "JSON (*.json)")
         if path:
             self.perform(lambda: self.store.export_json(path))

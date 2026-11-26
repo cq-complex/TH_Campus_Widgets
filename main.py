@@ -21,6 +21,10 @@ from campuswidgets.course_options import CourseReminderDialog, SimilarAttendance
 from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID
 from campuswidgets.display import LoginDisplayGate, RETRY_DISPLAY, prepare_windows_display, sample_display
 from campuswidgets.quota import QuotaWindow
+from campuswidgets.profile import (
+    CompatibilityStartup, check_copied_database, copy_profile, mark_profile_version, newer_profile_version,
+    validate_copied_store,
+)
 from campuswidgets.reset_dialog import ResetWarningDialog
 from campuswidgets.recycle_dialog import RecycleDialog
 from campuswidgets.schedule_dialogs import TermCourseDialog, TermDialog
@@ -92,6 +96,38 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             return 0
         QMessageBox.information(None, "CampusWidgets", "无法开启新实例。若程序已运行，请从系统托盘打开。")
         return 1
+    try:
+        newer = None if smoke else newer_profile_version(folder, __version__)
+        if newer:
+            dialog = QMessageBox(
+                QMessageBox.Icon.Warning, "检测到新版数据",
+                f"当前数据来自 CampusWidgets {newer}，正在启动 {__version__}。建议使用新版以获得完整体验。\n\n"
+                "点击确定会尝试用一次性副本启动。原始数据、设置和开机启动项会保留，本次修改在退出后丢弃。",
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+            )
+            dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if dialog.exec() != QMessageBox.StandardButton.Ok:
+                return 0
+            try:
+                with TemporaryDirectory(prefix="campuswidgets-compat-") as temporary:
+                    copy_profile(folder, Path(temporary))
+                    return run_profile(app, Path(temporary), compatibility=True, native_display=native_display)
+            except Exception:
+                if sys.stderr is not None:
+                    logging.exception("Could not open the compatibility profile")
+                QMessageBox.critical(None, "无法安全启动",
+                                     f"当前版本无法安全读取数据副本。请使用 CampusWidgets {newer} 或更新版本。")
+                return 1
+        if not smoke:
+            mark_profile_version(folder, __version__)
+        return run_profile(app, folder, smoke=smoke, at_login=at_login,
+                           native_display=native_display, display_retried=display_retried)
+    finally:
+        lock.unlock()
+
+
+def run_profile(app, folder, smoke=False, at_login=False, native_display=False, display_retried=False,
+                compatibility=False):
     handler = RotatingFileHandler(folder / "campuswidgets.log", maxBytes=512 * 1024,
                                   backupCount=2, encoding="utf-8")
     logging.basicConfig(handlers=[handler], level=logging.INFO,
@@ -101,16 +137,24 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
     store = None
     window = None
     try:
-        store = Store(folder / "campuswidgets.sqlite3")
+        database = folder / "campuswidgets.sqlite3"
+        if compatibility:
+            settings.sync()
+            if settings.status() != QSettings.Status.NoError:
+                raise ValueError("无法读取设置副本。")
+            check_copied_database(database)
+        store = Store(database)
         if smoke:
             store.add_demo()
-        startup = WindowsStartup(__file__)
-        if not smoke and not at_login:
+        if compatibility:
+            validate_copied_store(store)
+        startup = CompatibilityStartup() if compatibility else WindowsStartup(__file__)
+        if not smoke and not at_login and not compatibility:
             try:
                 startup.repair_existing()
             except OSError:
                 logging.exception("Could not repair the startup entry")
-        window = CampusWindow(store, settings, startup, app_icon())
+        window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility)
         if smoke:
             window.show()
             for group in ("courses", "events"):
@@ -223,16 +267,18 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             store.save("events", event)
             window.update_countdowns(now, force=True)
             snapshot = store.active_countdowns(now)[0]
-            parallel_cues = [dict(snapshot, id=str(i), due=(now + timedelta(minutes=5, seconds=i)).isoformat())
+            parallel_cues = [dict(snapshot, id=str(i), due=(now + timedelta(minutes=5, seconds=i)).isoformat(),
+                                  note="多行倒计时提示\n第二行提示" if i == 1 else "提示")
                              for i in reversed(range(20))]
             overlay.update_events(parallel_cues, now)
             if window.window_order:
                 window.timer.stop()
                 overlay.selector.showPopup()
                 app.processEvents()
-                popup = QApplication.activePopupWidget()
-                window.ensure_overlay_topmost()
-                if popup is None or not popup.isVisible():
+                popup = overlay.selector.visible_popup()
+                window.ensure_overlay_topmost(force=True)
+                if (popup is None or not popup.isVisible()
+                        or int(overlay.winId()) in window.window_order.windows_above(int(popup.winId()))):
                     raise RuntimeError("Smoke test could not keep the countdown selector open")
                 overlay.selector.hidePopup()
                 window.timer.start()
@@ -245,6 +291,10 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             row_count = max(1, min(len(parallel_cues), (usable + spacing) // (245 + spacing)))
             if list(overlay.cards) != [str(index) for index in range(row_count)]:
                 raise RuntimeError("Smoke test could not fit and sort parallel countdowns horizontally")
+            app.processEvents()
+            bottom = overlay.screen().availableGeometry().bottom()
+            if any(card.mapToGlobal(card.rect().bottomLeft()).y() != bottom for card in overlay.cards.values()):
+                raise RuntimeError("Smoke test could not align horizontal countdowns to the work area bottom")
             overlay.set_move_range(True)
             overlay.next_button.click()
             if list(overlay.cards)[0] != "1":
@@ -259,9 +309,17 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
                 raise RuntimeError("Smoke test could not arrange countdowns vertically")
             if list(overlay.cards) != [str(index) for index in range(len(cards))]:
                 raise RuntimeError("Smoke test could not sort vertical countdowns")
+            overlay.set_font_size(11)
+            app.processEvents()
+            header = overlay.header
+            if any(card.width() != header.width() or card.mapTo(overlay, QPoint()).x() != header.x()
+                   for card in overlay.cards.values()):
+                raise RuntimeError("Smoke test could not align the vertical countdown header and cards")
+            overlay.set_font_size(DEFAULT_FONT_SIZE)
             latest = cards[-1]
-            if len(cards) > 1 and latest.y() + latest.height() > overlay.scroll.viewport().height():
-                raise RuntimeError("Smoke test cropped a vertical countdown card")
+            app.processEvents()
+            if latest.mapToGlobal(latest.rect().bottomLeft()).y() != bottom:
+                raise RuntimeError("Smoke test could not align the last vertical countdown to the work area bottom")
             overlay.set_move_range(False)
             overlay.minimize()
             if overlay.isVisible():
@@ -271,10 +329,10 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
                 raise RuntimeError("Smoke test could not restore the countdown")
             overlay.move(QPoint(30, 30))
             overlay.finish_drag()
-            if settings.value("countdown_position") != overlay.pos():
+            if settings.value("countdown_anchor") != overlay.geometry().bottomRight():
                 raise RuntimeError("Smoke test could not save the dragged position")
             overlay.restore_position()
-            if settings.contains("countdown_position"):
+            if settings.contains("countdown_position") or settings.contains("countdown_anchor"):
                 raise RuntimeError("Smoke test could not reset the dragged position")
             window.update_countdowns(now, force=True)
             next(iter(overlay.cards.values())).close_button.click()
@@ -340,6 +398,11 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
                     or "#e9474b" not in course_card.next_course.styleSheet()
                     or "下课" not in course_card.note.text() or "开课" not in course_card.other_note.text()):
                 raise RuntimeError("Smoke test did not distinguish upcoming and finishing courses")
+            if (course_card.progress.isHidden() or course_card.progress.bar.value() != 15
+                    or course_card.progress.color != window.course_end_color
+                    or course_card.other_progress.isHidden() or course_card.other_progress.bar.maximum() != 1800
+                    or course_card.other_progress.color != "#e9474b"):
+                raise RuntimeError("Smoke test could not show both course countdown progress bars")
             window.update_countdowns(clock - timedelta(minutes=5), force=True)
             if "专心听课" not in course_card.note.text() or "建议到课" not in course_card.details.text():
                 raise RuntimeError("Smoke test did not show an in-class note before the urgent threshold")
@@ -374,27 +437,40 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.save_widgets()
             quota_reset = datetime.now().replace(microsecond=0) + timedelta(minutes=5, seconds=7)
-            window.widgets.reader.windows = [QuotaWindow("5 小时", 72, quota_reset)]
+            window.widgets.reader.windows = [
+                QuotaWindow("5 小时", 72, quota_reset),
+                QuotaWindow("每周", 38, quota_reset + timedelta(hours=2)),
+            ]
             window.widgets.reader.updated = datetime.now()
             window.widgets.reader.status = ""
             window.widgets.update_quota()
-            if (window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=307))[0][1] != "00:05:07"
-                    or window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=306))[0][1] != "00:05:06"
-                    or window.widgets.quota_countdown_rows(quota_reset)[0] != ("5 小时", "00:00:00", False, True)):
+            if (window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=307))[0][1] != 307
+                    or window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=306))[0][1] != 306
+                    or window.widgets.quota_countdown_rows(quota_reset)[0] != ("5 小时", 0, 180, True)):
                 raise RuntimeError("Smoke test could not count down to the quota reset by the second")
             quota_urgent = quota_reset - timedelta(minutes=3)
             window.widgets.render_quota(quota_urgent)
             window.update_countdowns(quota_urgent, force=True)
             overlay.selector.setCurrentIndex(overlay.selector.findData(QUOTA_CARD_ID))
             quota_card = overlay.cards[QUOTA_CARD_ID]
-            if ("72%" not in overlay.cards[QUOTA_CARD_ID].note.text()
-                    or "72%" not in window.widgets.quota_status.text()
+            if ("5 小时 · 状态：足够" not in quota_card.note.text()
+                    or "每周 · 状态：告急" not in window.widgets.quota_status.text()
                     or f"{quota_reset:%H:%M:%S}" not in quota_card.note.text()
                     or "即将重置" not in quota_card.note.text()
                     or quota_card.quota_countdown.rows[0][1].font().pixelSize() != 22
                     or not quota_card.quota_countdown.rows[0][1].styleSheet()
                     or window.widgets.quota_countdowns.rows[0][1].text() != "00:03:00"):
                 raise RuntimeError("Smoke test could not show the same quota in both views")
+            for rings, clocks in ((window.widgets.quota_rings, window.widgets.quota_countdowns),
+                                  (quota_card.quota_rings, quota_card.quota_countdown)):
+                rings.layout().activate()
+                first, last = rings.rings.values()
+                if ([ring.value for ring in rings.rings.values()] != [72, 38]
+                        or [(row[2].bar.value(), row[2].bar.maximum(), row[2].color) for row in clocks.rows]
+                        != [(180, 180, window.widgets.quota_green), (7380, 10800, window.widgets.quota_green)]):
+                    raise RuntimeError("Smoke test could not show both quota rings and reset progress bars")
+                if abs(first.x() - (rings.width() - last.x() - last.width())) > 1:
+                    raise RuntimeError("Smoke test could not center the quota rings")
             preferences.font_size.setValue(18)
             if (window.font_size != 18 or settings.value("font_size", type=int) != 18 or app.font().pixelSize() != 18
                     or window.menu_button.font().pixelSize() != 18 or preferences.font_size.font().pixelSize() != 18
@@ -589,21 +665,20 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
         try:
             if store is not None:
                 store.db.close()
+        finally:
             logging.info("CampusWidgets stopped")
             logging.getLogger().removeHandler(handler)
             handler.close()
-            if window is not None and window.reset_requested:
-                roaming = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "CampusWidgets"
-                settings.sync()
-                failures = remove_data_files((folder, roaming))
-                try:
-                    startup.clear()
-                except OSError:
-                    failures.append("Windows 登录启动项")
-                if failures:
-                    QMessageBox.warning(None, "CampusWidgets", "以下数据未能清除：\n" + "\n".join(failures))
-        finally:
-            lock.unlock()
+        if window is not None and window.reset_requested and not compatibility:
+            roaming = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "CampusWidgets"
+            settings.sync()
+            failures = remove_data_files((folder, roaming))
+            try:
+                startup.clear()
+            except OSError:
+                failures.append("Windows 登录启动项")
+            if failures:
+                QMessageBox.warning(None, "CampusWidgets", "以下数据未能清除：\n" + "\n".join(failures))
     return app_result
 
 
@@ -653,7 +728,7 @@ def main():
         if sys.stderr is not None:
             logging.exception("CampusWidgets failed")
         if not args.smoke_test:
-            QMessageBox.critical(None, "CampusWidgets", "程序无法启动。请检查数据目录的权限及其中的日志。")
+            QMessageBox.critical(None, "CampusWidgets", "程序无法安全启动。请检查数据目录的权限及其中的日志。")
         return 1
 
 

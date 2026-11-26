@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 from . import __version__
 
 QUOTA_LEVELS = ("充足", "足够", "告急", "即将用尽", "耗尽")
+QUOTA_LEVEL_COLORS = ("#40b777", "#d6aa28", "#eb873a", "#e9474b", "#e9474b")
 
 
 def quota_level(remaining):
@@ -31,11 +32,14 @@ class QuotaWindow:
     def text(self):
         suffix = f" · {self.reset:%m-%d %H:%M:%S} 重置" if self.reset else ""
         level = QUOTA_LEVELS[quota_level(self.remaining)]
-        return f"{self.label}剩余 {self.remaining:g}%（{level}）{suffix}"
+        return f"{self.label} · 状态：{level}{suffix}"
+
+    @property
+    def reset_lead(self):
+        return {"5 小时": 180, "每周": 10800}.get(self.label, 0)
 
     def nearing_reset(self, now):
-        limit = {"5 小时": 180, "每周": 10800}.get(self.label)
-        return bool(limit and self.reset and 0 < (self.reset - now).total_seconds() <= limit)
+        return bool(self.reset and 0 < (self.reset - now).total_seconds() <= self.reset_lead)
 
 
 def parse_quota(result):

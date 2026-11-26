@@ -1,7 +1,9 @@
 from pathlib import Path
 
+from .profile import VERSION_FILE
 
 DATA_FILES = (
+    VERSION_FILE, "profile-version.tmp",
     "campuswidgets.sqlite3", "campuswidgets.sqlite3-wal", "campuswidgets.sqlite3-shm",
     "campuswidgets.sqlite3-journal", "settings.ini", "settings.ini.lock",
     "campuswidgets.log", "campuswidgets.log.1", "campuswidgets.log.2",

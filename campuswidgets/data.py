@@ -88,6 +88,13 @@ def clean_record(group, record, version=2):
 class Store:
     def __init__(self, path: Path):
         self.db = sqlite3.connect(path)
+        try:
+            self.initialize()
+        except Exception:
+            self.db.close()
+            raise
+
+    def initialize(self):
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript("""

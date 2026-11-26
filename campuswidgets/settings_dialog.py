@@ -98,10 +98,13 @@ class SettingsDialog(QDialog):
             ("学期管理…", self.manage_terms),
             ("默认节次和时间…", lambda: window.edit_term(defaults=True, parent=self)),
         ))
-        self.command_grid(data, "导入、导出与示例", (
+        data_commands = (
             ("导入 JSON…", window.import_json),
-            ("导出 JSON…", window.export_json), ("添加示例课程", window.add_demo),
-        ))
+            ("添加示例课程", window.add_demo),
+        )
+        if not window.compatibility:
+            data_commands = (data_commands[0], ("导出 JSON…", window.export_json), data_commands[1])
+        self.command_grid(data, "导入、导出与示例", data_commands)
         self.button(data, "回收站…", lambda: window.show_recycle_bin(self))
         retention = QWidget()
         fields = QHBoxLayout(retention)
@@ -119,7 +122,10 @@ class SettingsDialog(QDialog):
         data.addRow("回收站保留时间", retention)
         retention.setToolTip("月份按日历计算。全部为 0 时，删除的项目无保留时间。")
         self.button(data, "应用保留时间", self.save_retention)
-        self.button(data, "清除全部数据…", self.confirm_data_reset)
+        if window.compatibility:
+            data.addRow(QLabel("兼容模式。本次修改会在退出时丢弃。"))
+        else:
+            self.button(data, "清除全部数据…", self.confirm_data_reset)
         widgets = self.page("小部件")
         self.widget_settings(widgets, window.widgets.options)
 
@@ -270,6 +276,7 @@ class SettingsDialog(QDialog):
     def toggle(form, action):
         checkbox = QCheckBox(action.property("tone_source_text") or action.text())
         checkbox.setChecked(action.isChecked())
+        checkbox.setEnabled(action.isEnabled())
         checkbox.clicked.connect(lambda: action.trigger())
         action.toggled.connect(checkbox.setChecked)
         form.addRow(checkbox)

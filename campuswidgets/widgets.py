@@ -5,7 +5,7 @@ from PySide6.QtCore import QProcess, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .appearance import ACCENTS
-from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, remaining_text
+from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
 from .quota import QuotaReader, quota_level
 from .routine import next_bedtime, pending_bedtime_reminder
 from .widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
@@ -65,6 +65,8 @@ class WidgetsPanel(QWidget):
         self.quota_box = QGroupBox("Codex / ChatGPT Work 共享额度")
         quota_layout = QVBoxLayout(self.quota_box)
         self.quota_status = self.description()
+        self.quota_rings = QuotaRings()
+        quota_layout.addWidget(self.quota_rings)
         quota_layout.addWidget(self.quota_status)
         self.quota_countdowns = QuotaCountdownDisplay()
         quota_layout.addWidget(self.quota_countdowns)
@@ -148,10 +150,14 @@ class WidgetsPanel(QWidget):
         )))
 
     def quota_countdown_rows(self, now):
-        return [(window.label, remaining_text(now, window.reset)[0], window.nearing_reset(now), now >= window.reset)
+        return [(window.label, seconds_left(now, window.reset), window.reset_lead, now >= window.reset)
                 for window in self.reader.windows if window.reset is not None]
 
+    def quota_remaining(self):
+        return {window.label: window.remaining for window in self.reader.windows}
+
     def render_quota(self, now):
+        self.quota_rings.update_values(self.quota_remaining())
         self.quota_status.setText(self.quota_text(now))
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 
@@ -200,7 +206,7 @@ class WidgetsPanel(QWidget):
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
             cards.append(dict(id=QUOTA_CARD_ID, name="Codex / ChatGPT Work 共享额度", due="",
                               sort_due=next_reset, quota_text=self.quota_text(now), quota_green=self.quota_green,
-                              quota_countdown=self.quota_countdown_rows(now)))
+                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining()))
         return cards
 
     def dismiss(self, card_id, due):
