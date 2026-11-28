@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 
 from .appearance import ACCENTS
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
+from .dialects import dialect_variant
 from .quota import QuotaReader, quota_level
 from .routine import next_bedtime, pending_bedtime_reminder
 from .widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
@@ -44,6 +45,7 @@ class WidgetsPanel(QWidget):
         self.settings = settings
         self.options = WidgetOptions.load(settings)
         self.tone = "default"
+        self.dialect = None
         self.quota_green = ACCENTS["green"].light
         self.last_check = None
         self.hidden_bedtime = None
@@ -71,7 +73,7 @@ class WidgetsPanel(QWidget):
         self.quota_countdowns = QuotaCountdownDisplay()
         quota_layout.addWidget(self.quota_countdowns)
         self.refresh_button = QPushButton("立即查询")
-        self.refresh_button.clicked.connect(self.refresh_quota)
+        self.refresh_button.clicked.connect(self.refresh_quota_once)
         quota_layout.addWidget(self.refresh_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.quota_box)
         layout.addStretch()
@@ -122,7 +124,17 @@ class WidgetsPanel(QWidget):
 
     def refresh_quota(self):
         if self.options.quota_enabled:
-            self.reader.refresh(self.options.codex_path)
+            self.refresh_quota_once()
+
+    def refresh_quota_once(self):
+        self.reader.refresh(self.options.codex_path)
+
+    def quota_result(self):
+        if self.reader.status:
+            return self.reader.status
+        if self.reader.windows:
+            return "\n".join(window.text() for window in self.reader.windows)
+        return "尚未查询额度。"
 
     def update_quota(self):
         self.refresh_button.setEnabled(not self.reader.pending)
@@ -131,7 +143,7 @@ class WidgetsPanel(QWidget):
 
     def quota_text(self, now):
         reader = self.reader
-        unavailable = WIDGET_COPY[self.tone][2]
+        unavailable = self.sleep_copy()[2]
         if not reader.windows:
             return "\n".join(filter(None, (reader.status, unavailable)))
         stamp = f"{reader.updated:%m-%d %H:%M:%S}"
@@ -139,13 +151,15 @@ class WidgetsPanel(QWidget):
         near = [window.label for window in reader.windows if window.nearing_reset(now) and window.remaining > 0]
         reset_note = ""
         if near and not reader.restricted:
-            reset_note = f"{'、'.join(near)}即将重置。{QUOTA_RESET_VOICES[self.tone]}"
+            note = self.dialect.quota_reset if self.dialect else QUOTA_RESET_VOICES[self.tone]
+            reset_note = f"{'、'.join(near)}即将重置。{note}"
+        messages = self.dialect.quota if self.dialect else QUOTA_VOICES[self.tone]
         return "\n".join(filter(None, (
             *(window.text() for window in reader.windows),
             "当前账户暂不能使用包含额度。" if reader.restricted else "",
             f"上次成功查询 {stamp}",
             reader.status,
-            unavailable if reader.status and not reader.pending else QUOTA_VOICES[self.tone][level],
+            unavailable if reader.status and not reader.pending else messages[level],
             reset_note,
         )))
 
@@ -162,15 +176,18 @@ class WidgetsPanel(QWidget):
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 
     def set_tone(self, tone, dark):
-        self.tone = tone
+        self.tone, self.dialect = dialect_variant(tone)
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
         self.render(datetime.now())
+
+    def sleep_copy(self):
+        return self.dialect.widgets if self.dialect else WIDGET_COPY[self.tone]
 
     def render(self, now):
         if self.options.sleep_enabled:
             target = self.target(now)
             left, _ = remaining_text(now, target)
-            self.sleep_status.setText(f"下次休息 {target:%m-%d %H:%M:%S} · 还有 {left}\n{WIDGET_COPY[self.tone][1]}")
+            self.sleep_status.setText(f"下次休息 {target:%m-%d %H:%M:%S} · 还有 {left}\n{self.sleep_copy()[1]}")
         self.render_quota(now)
 
     def target(self, now):
@@ -190,7 +207,7 @@ class WidgetsPanel(QWidget):
         if target and target.isoformat(timespec="seconds") > sent:
             self.settings.setValue("widgets/last_bedtime_alert", target.isoformat(timespec="seconds"))
             self.settings.sync()
-            return WIDGET_COPY[self.tone][0].format(time=f"{target:%H:%M:%S}")
+            return self.sleep_copy()[0].format(time=f"{target:%H:%M:%S}")
         return None
 
     def overlay_cards(self, now):
@@ -200,13 +217,14 @@ class WidgetsPanel(QWidget):
             target = self.target(now)
             due = target.isoformat(timespec="seconds")
             if due != self.hidden_bedtime and target - now <= timedelta(seconds=options.sleep_lead or 60):
-                cards.append(dict(id=SLEEP_CARD_ID, name="睡眠倒计时", due=due, note=WIDGET_COPY[self.tone][1]))
+                cards.append(dict(id=SLEEP_CARD_ID, name="睡眠倒计时", due=due, note=self.sleep_copy()[1]))
         if options.quota_enabled and options.quota_overlay:
             resets = [window.reset for window in self.reader.windows if window.reset and window.reset > now]
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
             cards.append(dict(id=QUOTA_CARD_ID, name="Codex / ChatGPT Work 共享额度", due="",
                               sort_due=next_reset, quota_text=self.quota_text(now), quota_green=self.quota_green,
-                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining()))
+                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(),
+                              quota_pending=self.reader.pending))
         return cards
 
     def dismiss(self, card_id, due):

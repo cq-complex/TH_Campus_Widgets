@@ -8,6 +8,7 @@ from time import monotonic
 
 
 RETRY_DISPLAY = 83
+RESET_DISPLAY = 84
 
 
 def prepare_windows_display():

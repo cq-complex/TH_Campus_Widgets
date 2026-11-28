@@ -1,27 +1,40 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QCheckBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from .appearance import ACCENTS, AVATAR_DIRECTORY, AVATAR_FILES, PRESETS, THEME_GROUPS, phrasing
+from .appearance import ACCENTS, AVATAR_DIRECTORY, AVATAR_FILES, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS, phrasing
+from .dialects import DIALECTS
+
+
+ORIGINAL_THEMES = {retraveller: original for original, retraveller in RETRAVELLER_THEMES.items()}
 
 
 class ThemeDialog(QDialog):
     theme_selected = Signal(str)
 
-    def __init__(self, window, parent):
+    def __init__(self, window, parent, *, selected=None):
         super().__init__(parent)
-        self.setWindowTitle("主题")
+        self.setWindowTitle("选择随机主题范围" if selected is not None else "主题")
+        self.selected = selected
         self.window_owner = window
         self.tabs = QTabWidget()
+        self.tabs.tabBar().setUsesScrollButtons(True)
+        self.tabs.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
         self.cards, self.avatars, self.buttons = {}, {}, {}
+        self.previews, self.effects = {}, {}
+        self.theme_pages, self.jump_buttons = {}, {}
         outer = QVBoxLayout(self)
         outer.addWidget(self.tabs)
         for label, keys in THEME_GROUPS.items():
+            if not keys:
+                placeholder = QLabel("敬请期待", alignment=Qt.AlignmentFlag.AlignCenter)
+                self.tabs.addTab(placeholder, label)
+                continue
             scroll = QScrollArea()
             scroll.setFrameShape(QFrame.Shape.NoFrame)
             scroll.setWidgetResizable(True)
@@ -34,20 +47,32 @@ class ThemeDialog(QDialog):
             root.setLayout(grid)
             for index, key in enumerate(keys):
                 grid.addWidget(self.make_card(key), index // 2, index % 2)
+                self.theme_pages[key] = scroll
             grid.setRowStretch((len(keys) + 1) // 2, 1)
             scroll.setWidget(root)
             self.tabs.addTab(scroll, label)
-        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        controls.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
+        if selected is None:
+            controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            controls.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
+            self.refresh_selection()
+            window.appearance_changed.connect(self.refresh_selection)
+        else:
+            controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            controls.button(QDialogButtonBox.StandardButton.Ok).setText("确定")
+            controls.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+            controls.addButton("全选", QDialogButtonBox.ButtonRole.ActionRole).clicked.connect(
+                lambda: self.set_all(True))
+            controls.addButton("清空", QDialogButtonBox.ButtonRole.ActionRole).clicked.connect(
+                lambda: self.set_all(False))
+            controls.accepted.connect(self.accept)
         controls.rejected.connect(self.reject)
         outer.addWidget(controls)
-        self.refresh_selection()
         for index, keys in enumerate(THEME_GROUPS.values()):
             if window.tone in keys:
                 self.tabs.setCurrentIndex(index)
                 break
         screen = parent.screen().availableGeometry()
-        self.resize(min(780, screen.width() - 40), min(640, screen.height() - 40))
+        self.resize(min(1080, screen.width() - 40), min(640, screen.height() - 40))
 
     def make_card(self, key):
         name, color, tone = PRESETS[key]
@@ -79,20 +104,50 @@ class ThemeDialog(QDialog):
         font.setBold(True)
         label.setFont(font)
         details.addWidget(label)
-        preview = QLabel(phrasing(tone, "test_message"))
+        preview = QLabel(phrasing(self.window_owner.text_tone(tone), "test_message"))
+        preview.setProperty("tone_dynamic", True)
+        self.previews[key] = preview
         preview.setWordWrap(True)
         preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         preview.setMinimumWidth(112)
         details.addWidget(preview, 1)
-        button = QPushButton()
-        button.setAutoDefault(False)
-        button.clicked.connect(lambda: self.theme_selected.emit(key))
-        button.setAccessibleName(f"应用{name}")
+        if self.selected is None:
+            button = QPushButton()
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda: self.theme_selected.emit(key))
+            button.setAccessibleName(f"应用{name}")
+        else:
+            button = QCheckBox("加入随机范围")
+            button.setChecked(key in self.selected)
+            button.setAccessibleName(f"将{name}加入随机范围")
         button.setToolTip(ACCENTS[color].label)
         self.buttons[key] = button
         details.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        target = RETRAVELLER_THEMES.get(key) or ORIGINAL_THEMES.get(key)
+        if self.selected is None and target:
+            action = "跳转并应用再旅者" if key in RETRAVELLER_THEMES else "跳转并应用原型干员"
+            jump = QPushButton(action, autoDefault=False)
+            jump.setToolTip(PRESETS[target][0])
+            jump.setAccessibleName(f"{action} · {PRESETS[target][0]}")
+            jump.clicked.connect(lambda: self.jump_and_apply(target))
+            details.addWidget(jump, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.jump_buttons[key] = jump
+        dialect = DIALECTS.get(tone)
+        if self.selected is None and dialect is not None:
+            effect = QCheckBox(f"切换干员文本（{dialect.name}）")
+            effect.setToolTip(dialect.classification)
+            effect.setAccessibleName(f"{name} · {effect.text()}")
+            effect.toggled.connect(lambda enabled: self.window_owner.set_dialect_enabled(tone, enabled))
+            details.addWidget(effect, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.effects[key] = effect
         layout.addLayout(details, 1)
         return card
+
+    def jump_and_apply(self, target):
+        page = self.theme_pages[target]
+        self.tabs.setCurrentWidget(page)
+        self.theme_selected.emit(target)
+        page.ensureWidgetVisible(self.cards[target], 12, 12)
 
     def refresh_selection(self):
         window = self.window_owner
@@ -100,8 +155,20 @@ class ThemeDialog(QDialog):
             selected = (color, tone) == (window.theme_color, window.tone)
             self.buttons[key].setText("当前主题" if selected else "应用主题")
             self.buttons[key].setEnabled(not selected)
+            self.previews[key].setText(phrasing(window.text_tone(tone), "test_message"))
+            effect = self.effects.get(key)
+            if effect is not None:
+                with QSignalBlocker(effect):
+                    effect.setChecked(window.dialect_enabled(tone))
             colors = window.colors
             border = colors["accent" if selected else "border"]
             self.cards[key].setStyleSheet(
                 f"QFrame#themeCard {{background: {colors['field']}; border: 1px solid {border}; border-radius: 9px;}}"
             )
+
+    def set_all(self, checked):
+        for checkbox in self.buttons.values():
+            checkbox.setChecked(checked)
+
+    def selected_keys(self):
+        return tuple(key for key, checkbox in self.buttons.items() if checkbox.isChecked())

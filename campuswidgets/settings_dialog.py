@@ -1,6 +1,7 @@
 from dataclasses import asdict
+from datetime import datetime
 
-from PySide6.QtCore import Qt, QTime
+from PySide6.QtCore import QSignalBlocker, Qt, QTime
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
@@ -10,11 +11,16 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from .appearance import ACCENTS, PRESETS, TONES
+from .day_copy import DEFAULT_DAY_THRESHOLD
+from .dialects import DIALECTS
+from .data import KINDS
+from .event_editor import EventColorDialog
 from .interface_copy import rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
 from .term_manager import TermManagerDialog
 from .theme_dialog import ThemeDialog
+from .theme_rotation_dialog import ThemeRotationDialog
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 from .course_options import DurationInput
 from .widgets import WidgetOptions
@@ -33,6 +39,7 @@ class SettingsDialog(QDialog):
         appearance = self.page("外观")
         self.theme_button = self.command("浏览主题…", self.show_themes)
         appearance.addRow("更改主题", self.theme_button)
+        self.button(appearance, "随机主题…", self.show_theme_rotation)
         self.colors = self.choice(appearance, "更改主题颜色", {key: item.label for key, item in ACCENTS.items()},
                                   window.theme_color, self.set_color)
         for index, color in enumerate(ACCENTS.values()):
@@ -40,6 +47,11 @@ class SettingsDialog(QDialog):
             swatch.fill(QColor(color.light))
             self.colors.setItemIcon(index, QIcon(swatch))
         self.tones = self.choice(appearance, "更改语气风格", TONES, window.tone, self.set_tone)
+        self.appearance_form = appearance
+        self.dialect_toggle = QCheckBox()
+        self.dialect_toggle.setProperty("tone_dynamic", True)
+        self.dialect_toggle.toggled.connect(lambda enabled: window.set_dialect_enabled(window.tone, enabled))
+        appearance.addRow("特殊效果", self.dialect_toggle)
         self.choice(appearance, "明暗模式", {"system": "跟随系统", "light": "浅色", "dark": "深色"},
                     window.theme_mode, window.set_theme_mode)
         font_controls = QWidget()
@@ -59,6 +71,7 @@ class SettingsDialog(QDialog):
         self.preview.setWordWrap(True)
         appearance.addRow("语气预览", self.preview)
         self.sync_appearance()
+        window.appearance_changed.connect(self.sync_appearance)
 
         reminders = self.page("提醒")
         self.toggle(reminders, window.reminder_action)
@@ -67,8 +80,17 @@ class SettingsDialog(QDialog):
         self.button(reminders, "测试提醒", window.test_reminder)
 
         countdown = self.page("倒计时")
+        reopen_action = window.restore_countdown_action
+        self.reopen_countdown_button = self.command("重新打开倒计时", reopen_action.trigger)
+        self.reopen_countdown_button.setEnabled(reopen_action.isEnabled())
+        reopen_action.enabledChanged.connect(self.reopen_countdown_button.setEnabled)
+        countdown.addRow(self.reopen_countdown_button)
         self.choice(countdown, "显示方式", {"switch": "切换显示", "row": "横向并排", "column": "竖向排列"},
                     window.countdown_overlay.mode, window.countdown_overlay.set_mode)
+        self.overlay_topmost = self.choice(countdown, "浮窗置顶方式", {"full": "完全置顶", "normal": "一般置顶"},
+                                           window.countdown_overlay.topmost_mode, window.set_overlay_topmost_mode)
+        self.overlay_topmost.setToolTip("一般置顶：浮窗位于普通窗口上方，给其他置顶窗口让位。")
+        self.overlay_topmost.setEnabled(window.window_order is not None)
         self.move_countdown_range = QCheckBox("支持移动显示区间")
         self.move_countdown_range.setChecked(window.countdown_overlay.move_range)
         self.move_countdown_range.toggled.connect(window.countdown_overlay.set_move_range)
@@ -81,6 +103,14 @@ class SettingsDialog(QDialog):
                                           window.set_course_color_seconds(phase, field.seconds()))
             countdown.addRow(label, duration)
         countdown.addRow(QLabel("变色时间设为 00:00:00 时，课程倒计时保持原色。"))
+        self.button(countdown, "设置各类事件的默认变色时间…", self.change_event_colors)
+        self.day_color_threshold = QSpinBox()
+        self.day_color_threshold.setRange(1, 36500)
+        self.day_color_threshold.setSuffix(" 天")
+        self.day_color_threshold.setValue(window.settings.value("day_color_threshold", DEFAULT_DAY_THRESHOLD, type=int))
+        self.day_color_threshold.setToolTip("剩余天数小于此值时显示天蓝色。")
+        self.day_color_threshold.valueChanged.connect(self.set_day_color_threshold)
+        countdown.addRow("倒数日天蓝色阈值", self.day_color_threshold)
         self.button(countdown, "还原倒计时窗口位置", window.countdown_overlay.restore_position)
 
         behavior = self.page("窗口与启动")
@@ -88,6 +118,9 @@ class SettingsDialog(QDialog):
         self.toggle(behavior, window.top_action)
         self.toggle(behavior, window.auto_topmost_action)
         self.toggle(behavior, window.lock_action)
+        self.reset_display_button = self.command("强制重置DPI", window.reset_display_action.trigger)
+        self.reset_display_button.setToolTip("保存设置并重启程序，重新读取显示器缩放。")
+        behavior.addRow(self.reset_display_button)
         self.button(behavior, "隐藏到托盘", lambda: (self.accept(), window.hide_to_tray()))
         self.exit_button = self.command("退出 CampusWidgets", window.close_application)
         behavior.addRow(self.exit_button)
@@ -133,7 +166,7 @@ class SettingsDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
-        rephrase_widgets(self, window.tone)
+        rephrase_widgets(self, window.text_tone())
         self.resize(540, min(530, self.screen().availableGeometry().height() - 40))
 
     def manage_terms(self):
@@ -183,10 +216,20 @@ class SettingsDialog(QDialog):
         for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
-        for widget in (self.quota_overlay, self.quota_interval, executable):
+        for widget in (self.quota_overlay, self.quota_interval):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
         self.button(form, "应用小部件设置", self.save_widgets)
+        self.quota_result = QLabel(wordWrap=True)
+        self.quota_result.setProperty("tone_dynamic", True)
+        self.quota_refresh_button = self.command("立即刷新查询一次额度", self.window_owner.widgets.refresh_quota_once)
+        form.addRow(self.quota_refresh_button)
+        form.addRow(self.quota_result)
+        self.window_owner.widgets.reader.changed.connect(self.sync_quota_result)
+        self.sync_quota_result()
+
+    def sync_quota_result(self):
+        self.quota_result.setText(self.window_owner.widgets.quota_result())
 
     def find_codex(self):
         path, _ = QFileDialog.getOpenFileName(self, "选择 Codex 程序", filter="Codex (codex.exe)")
@@ -205,15 +248,29 @@ class SettingsDialog(QDialog):
     def show_themes(self):
         dialog = ThemeDialog(self.window_owner, self)
         dialog.theme_selected.connect(self.apply_preset)
-        dialog.theme_selected.connect(dialog.refresh_selection)
         try:
             self.window_owner.exec_dialog(dialog)
         finally:
             dialog.deleteLater()
 
+    def show_theme_rotation(self):
+        dialog = ThemeRotationDialog(self.window_owner, self)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def change_event_colors(self):
+        dialog = EventColorDialog(self.window_owner.settings, KINDS, self)
+        try:
+            if self.window_owner.exec_dialog(dialog):
+                self.window_owner.update_countdowns(datetime.now(), force=True)
+        finally:
+            dialog.deleteLater()
+
     def confirm_data_reset(self):
         for step in range(3):
-            dialog = ResetWarningDialog(self, self.window_owner.tone, step)
+            dialog = ResetWarningDialog(self, self.window_owner.text_tone(), step)
             accepted = self.window_owner.exec_dialog(dialog) == QDialog.DialogCode.Accepted
             dialog.deleteLater()
             if not accepted:
@@ -261,6 +318,11 @@ class SettingsDialog(QDialog):
             layout.addWidget(SettingsDialog.command(label, callback), index // 2, index % 2)
         form.addRow(box)
 
+    def set_day_color_threshold(self, days):
+        window = self.window_owner
+        window.settings.setValue("day_color_threshold", days)
+        window.update_countdowns(datetime.now(), force=True)
+
     @staticmethod
     def choice(form, label, entries, current, callback):
         box = QComboBox()
@@ -296,18 +358,22 @@ class SettingsDialog(QDialog):
         if preset in PRESETS:
             _, color, tone = PRESETS[preset]
             self.window_owner.set_appearance(color, tone)
-            self.sync_appearance()
 
     def set_color(self, color):
         self.window_owner.set_appearance(color, self.window_owner.tone)
-        self.sync_appearance()
 
     def set_tone(self, tone):
         self.window_owner.set_appearance(self.window_owner.theme_color, tone)
-        self.sync_appearance()
 
     def sync_appearance(self):
         window = self.window_owner
         self.colors.setCurrentIndex(self.colors.findData(window.theme_color))
         self.tones.setCurrentIndex(self.tones.findData(window.tone))
         self.preview.setText(window.copy_text("test_message"))
+        dialect = DIALECTS.get(window.tone)
+        with QSignalBlocker(self.dialect_toggle):
+            self.dialect_toggle.setChecked(window.dialect_enabled(window.tone))
+        self.appearance_form.setRowVisible(self.dialect_toggle, dialect is not None)
+        if dialect is not None:
+            self.dialect_toggle.setText(f"切换干员文本（{dialect.name}）")
+            self.dialect_toggle.setToolTip(dialect.classification)

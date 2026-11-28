@@ -165,7 +165,7 @@ class StoreTests(unittest.TestCase):
         self.store.save("events", event)
         self.assertEqual(self.store.active_countdowns(first), [])
         self.store.claim_reminders(first)
-        expected = [{key: event[key] for key in ("id", "name", "due")}]
+        expected = [{key: event[key] for key in ("id", "name", "due", "kind")}]
         self.assertEqual(self.store.active_countdowns(first), expected)
         self.store.claim_reminders(final)
         self.assertEqual(self.store.events(), [event])

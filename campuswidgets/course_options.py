@@ -41,6 +41,11 @@ class DurationInput(QWidget):
     def seconds(self):
         return sum(scale * spin.value() for scale, spin in self.parts)
 
+    def set_seconds(self, seconds):
+        for scale, spin in self.parts:
+            value, seconds = divmod(seconds, scale)
+            spin.setValue(value)
+
     def reset(self):
         for _, spin in self.parts:
             spin.setValue(0)

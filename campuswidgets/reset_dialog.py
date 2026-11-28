@@ -3,6 +3,8 @@ from math import ceil
 from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
+from .dialects import dialect_variant
+from .study_operator_tones import OPERATORS
 
 WARNINGS = (
     "将清除 CampusWidgets 的本机课表、事件、提醒与倒计时记录、设置、日志和 Windows 登录启动项。",
@@ -11,6 +13,19 @@ WARNINGS = (
 )
 
 TONE_WARNINGS = {
+    **{key: tone.clear for key, tone in OPERATORS.items()},
+    "nian": ("先看这次要清掉哪些记录。", "还用得上的素材，先备份一份。", "最后过一遍清单，确定后再收工。"),
+    "chongyue": ("清理哪些内容，先逐项看明白。", "日后仍要查阅的，请先保存副本。", "核对既毕，再作最后确认。"),
+    "yu": ("先把这回要清掉的单子对一遍。", "还要用的那几张，先收进备份。", "最后翻一眼，确定齐了再执行。"),
+    "wang": ("先看清这次会移去哪些记录。", "仍想留存的，先另存一份。", "最后核对一次。已留好所需内容，再确认。"),
+    "w": ("先看会清掉什么，博士。", "想留的先备份，别等清掉了才找。", "最后确认一次。看清楚了，再按确定。"),
+    "reality_leijun": ("先把清理范围走查一遍。", "有要保留的记录，先做一份备份并确认能打开。", "最后核对一次。确实要清空，再确认执行。"),
+    "reality_wangteng": ("先看看哪些日程会一并清掉。", "仍要用到的安排，先导出备份。", "确认日程和备份都已安排妥当，再继续。"),
+    "reality_chiangkaishek": ("先细看本次清理的范围。", "日后尚须查阅的记录，宜另存一份。", "请再核对一遍。确已存妥，方可确认。"),
+    "arknights_durin": ("博士，先把清理清单看清楚……", "想留的记录先备份，免得休息回来才发现没了。", "这是最后一声提醒。确认备份都在，再按确定。"),
+    "genshin_durin": ("先看看哪些页会被移走吧，旅行者。", "还想再读的那几页，可以先保存一份副本。", "等你确认该留下的页都收好了，我们再合上这本。"),
+    "stellasora_chixia": ("这回会把哪些记录擦掉？先从头看一遍。", "还要留的那几页，另存一份，别跟这叠符纸一起清掉。", "最后一遍核对。确定留好的东西都能找到了，再落这一笔。"),
+    "wuwa_chixia": ("先看一眼清理清单，课程和日程都在上面。", "以后还要用的记录，记得先备份好再回来。", "最后确认一次！备份已经收好、确实要清除，就在这里确定。"),
     "chen": ("先核对清理范围。", "要留档的记录先备份。", "最后确认。核对清楚再执行。"),
     "talulah": ("请先看看哪些安排会被清除。", "留下你和同伴之后还要用到的记录。", "如果都已交代妥当，再作最后确认。"),
     "eyjafjalla": ("前辈，请先核对要移除的记录。", "需要留下的那几页，可以先抄到另一本记录本。", "都收好了吗？请再确认一遍。"),
@@ -53,7 +68,9 @@ class ResetWarningDialog(QDialog):
         self.setWindowTitle(f"清除全部数据 · {step + 1}/3")
         self.setMinimumWidth(410)
         layout = QVBoxLayout(self)
-        suffix = TONE_WARNINGS.get(tone, ("", "", ""))[step]
+        base, dialect = dialect_variant(tone)
+        copy = dialect.clear if dialect and dialect.clear else TONE_WARNINGS.get(base, ("", "", ""))
+        suffix = copy[step]
         warning = QLabel("\n\n".join(filter(None, (WARNINGS[step], suffix))))
         warning.setWordWrap(True)
         layout.addWidget(warning)

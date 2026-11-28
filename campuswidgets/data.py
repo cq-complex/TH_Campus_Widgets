@@ -1,11 +1,12 @@
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
+from .event_options import COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, next_occurrence, valid_link
 from .timetable import Timetable
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -67,17 +68,46 @@ def clean_record(group, record, version=2):
             raise ValueError
         if location.strip():
             event["location"] = location.strip()
+        url = record.get("url", "")
+        if not isinstance(url, str) or (url.strip() and not valid_link(url.strip())):
+            raise EventOptionError("链接须为有效的 http 或 https 地址。")
+        if url.strip():
+            event["url"] = url.strip()
+        if record.get("end"):
+            end = datetime.fromisoformat(record["end"])
+            if end.tzinfo is not None or end.microsecond or end <= due:
+                raise EventOptionError("结束时间须晚于开始时间。")
+            event["end"] = end.isoformat(timespec="seconds")
+        for key in COLOR_FIELDS:
+            if key in record:
+                value = record[key]
+                if type(value) is not int or not 0 <= value <= 86400:
+                    raise EventOptionError("倒计时变色时间须在 0 到 24 小时之间。")
+                event[key] = value
+        if record.get("repeat") is not None:
+            event["repeat"] = clean_repeat(record["repeat"])
+            anchor = datetime.fromisoformat(record.get("repeat_anchor", event["due"]))
+            if anchor.tzinfo is not None or anchor.microsecond or anchor.year < 1900 or anchor > due:
+                raise EventOptionError("重复规则的起始时间有误。")
+            event["repeat_anchor"] = anchor.isoformat(timespec="seconds")
         for option in ("delete_on_final", "countdown"):
             enabled = record.get(option, False)
             if type(enabled) is not bool:
                 raise ValueError
-            if option == "countdown" and enabled and not leads:
+            if option == "countdown" and enabled and not leads and "end" not in event:
                 raise ValueError
-            if enabled:
+            if enabled and (option != "delete_on_final" or "repeat" not in event):
                 event[option] = True
+        allow_route = record.get("allow_route", False)
+        if type(allow_route) is not bool:
+            raise EventOptionError("路线查询设置须为布尔值。")
+        if allow_route and event.get("countdown") and event.get("location"):
+            event["allow_route"] = True
         if record.get("completed", False) is True:
             event["completed"] = True
         return event
+    except EventOptionError:
+        raise
     except (KeyError, TypeError, ValueError) as error:
         message = "请检查名称、星期、教室与上课时间，结束时间须晚于开始时间。"
         if group == "events":
@@ -127,6 +157,15 @@ class Store:
             CREATE TABLE IF NOT EXISTS event_locations (
                 event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, location TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS event_options (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+                ends TEXT,
+                details TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS countdown_days (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, target TEXT NOT NULL,
+                show_on_desktop INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS countdown_locations (
                 snapshot_id TEXT PRIMARY KEY REFERENCES countdown_snapshots(id) ON DELETE CASCADE, location TEXT NOT NULL
             );
@@ -138,6 +177,9 @@ class Store:
                 event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, due TEXT NOT NULL
             );
         """)
+        if not any(row["name"] == "show_on_desktop" for row in self.db.execute("PRAGMA table_info(countdown_days)")):
+            with self.db:
+                self.db.execute("ALTER TABLE countdown_days ADD COLUMN show_on_desktop INTEGER NOT NULL DEFAULT 0")
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
 
@@ -170,13 +212,14 @@ class Store:
             params = (weekday,)
         return [attendance_fields(row) for row in self.db.execute(query + " ORDER BY weekday, start, name, id", params)]
 
-    def events(self, after=None, *, event_id=None):
+    def events(self, after=None, *, event_id=None, repeating_at=None):
         query = """
-            SELECT events.*, locations.location,
+            SELECT events.*, locations.location, options.details AS event_details,
                 EXISTS(SELECT 1 FROM event_auto_delete WHERE event_id = events.id) AS delete_on_final,
                 EXISTS(SELECT 1 FROM event_countdowns WHERE event_id = events.id) AS countdown,
                 EXISTS(SELECT 1 FROM event_completions WHERE event_id = events.id AND due = events.due) AS completed
             FROM events LEFT JOIN event_locations locations ON locations.event_id = events.id
+            LEFT JOIN event_options options ON options.event_id = events.id
         """
         params = ()
         if after is not None:
@@ -185,9 +228,15 @@ class Store:
         elif event_id is not None:
             query += " WHERE events.id = ?"
             params = (event_id,)
+        elif repeating_at is not None:
+            query += """ WHERE events.due <= ? AND options.ends > ?
+                         AND json_extract(options.details, '$.repeat') IS NOT NULL"""
+            cutoff = repeating_at.isoformat(timespec="seconds")
+            params = (cutoff, cutoff)
         results = []
         for row in self.db.execute(query + " ORDER BY due, name, id", params):
             event = dict(row, leads=json.loads(row["leads"]))
+            event.update(json.loads(event.pop("event_details") or "{}"))
             if event["location"] is None:
                 event.pop("location")
             for option in ("delete_on_final", "countdown", "completed"):
@@ -210,6 +259,12 @@ class Store:
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind,
                     due=excluded.due, leads=excluded.leads
             """, dict(record, leads=json.dumps(record["leads"])))
+            options = {key: record[key] for key in OPTION_FIELDS if key in record}
+            if options:
+                self.db.execute("INSERT OR REPLACE INTO event_options VALUES (?, ?, ?)",
+                                (record["id"], record.get("end"), json.dumps(options, ensure_ascii=False)))
+            else:
+                self.db.execute("DELETE FROM event_options WHERE event_id = ?", (record["id"],))
             if record.get("location"):
                 self.db.execute("INSERT OR REPLACE INTO event_locations VALUES (?, ?)",
                                 (record["id"], record["location"]))
@@ -336,7 +391,7 @@ class Store:
                 self.db.executemany("INSERT INTO dispatched VALUES (?, ?, ?)", (
                     (record["id"], record["due"], lead) for lead in payload["history"]
                 ))
-                if record.get("delete_on_final") and datetime.fromisoformat(record["due"]) <= now:
+                if record.get("delete_on_final") and datetime.fromisoformat(record.get("end") or record["due"]) <= now:
                     self.db.execute("INSERT INTO restored_event_deadlines VALUES (?, ?)", (record["id"], record["due"]))
             self.db.execute("DELETE FROM recycle_bin WHERE id = ?", (item_id,))
 
@@ -355,8 +410,8 @@ class Store:
 
     def import_json(self, path):
         payload = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict) or type(payload.get("version")) is not int or payload["version"] not in (1, 2, 3):
-            raise ValueError("需要 version 为 1、2 或 3 的 CampusWidgets JSON 文件。")
+        if not isinstance(payload, dict) or type(payload.get("version")) is not int or payload["version"] not in (1, 2, 3, 4):
+            raise ValueError("需要 version 为 1 至 4 的 CampusWidgets JSON 文件。")
         records = {}
         for group in ("courses", "events"):
             rows = payload.get(group)
@@ -369,18 +424,33 @@ class Store:
             for group, rows in records.items():
                 for row in rows:
                     self._upsert(group, row)
-            if payload["version"] == 3:
+            if payload["version"] >= 3:
                 self.timetable.import_data(payload.get("timetable"))
+            if payload["version"] == 4:
+                days = payload.get("countdown_days", [])
+                if not isinstance(days, list):
+                    raise ValueError("倒数日数据必须是数组。")
+                for row in days:
+                    if not isinstance(row, dict):
+                        raise ValueError("倒数日记录必须是对象。")
+                    self._save_day(row.get("name"), row.get("target"), row.get("id"),
+                                   show_on_desktop=row.get("show_on_desktop", False))
         return len(records["courses"]), len(records["events"])
 
     def export_json(self, path):
-        payload = dict(version=3, courses=self.courses(), events=self.events(), timetable=self.timetable.export_data())
+        payload = dict(version=4, courses=self.courses(), events=self.events(), timetable=self.timetable.export_data(),
+                       countdown_days=self.countdown_days())
         Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def claim_reminders(self, now):
         reminders = []
         with self.db:
-            for event in self.events(after=now):
+            upcoming = self.events(after=now)
+            for ongoing in self.events(repeating_at=now):
+                following = self.event_occurrence_after(ongoing, now)
+                if following:
+                    upcoming.append(following)
+            for event in upcoming:
                 if event.get("completed"):
                     continue
                 due = datetime.fromisoformat(event["due"])
@@ -401,9 +471,11 @@ class Store:
     def delete_due_events(self, now):
         cutoff = now.isoformat(timespec="seconds")
         due_query = """
-            SELECT id FROM events WHERE due <= ?
-                AND id IN (SELECT event_id FROM event_auto_delete)
-                AND id NOT IN (SELECT event_id FROM restored_event_deadlines)
+            SELECT events.id FROM events LEFT JOIN event_options options ON options.event_id = events.id
+            WHERE COALESCE(options.ends, events.due) <= ?
+                AND (json_extract(options.details, '$.repeat') IS NOT NULL
+                     OR (events.id IN (SELECT event_id FROM event_auto_delete)
+                         AND events.id NOT IN (SELECT event_id FROM restored_event_deadlines)))
         """
         if not (self.db.execute(due_query + " LIMIT 1", (cutoff,)).fetchone()
                 or self.db.execute("SELECT 1 FROM countdown_snapshots WHERE due <= ? LIMIT 1", (cutoff,)).fetchone()):
@@ -413,7 +485,10 @@ class Store:
             legacy = self._legacy_snapshots("snapshots.due <= ?", (cutoff,))
             for row in due_ids:
                 event, = self.events(event_id=row["id"])
-                self._trash_event(event, now)
+                if event.get("repeat"):
+                    self.advance_event(event, now)
+                else:
+                    self._trash_event(event, now)
             for row in legacy:
                 self._trash_legacy(row, now)
         return len(due_ids) + len(legacy)
@@ -434,7 +509,7 @@ class Store:
             self._upsert("events", validated)
             self.db.execute("DELETE FROM recycle_bin WHERE kind = 'legacy' AND json_extract(payload, '$.record.id') = ?",
                             (validated["id"],))
-            if validated.get("delete_on_final") and datetime.fromisoformat(validated["due"]) <= now:
+            if validated.get("delete_on_final") and datetime.fromisoformat(validated.get("end") or validated["due"]) <= now:
                 self.db.execute("INSERT INTO restored_event_deadlines VALUES (?, ?)", (validated["id"], validated["due"]))
             if rows and rows[0]["due"] == validated["due"] and validated.get("countdown"):
                 remaining = (datetime.fromisoformat(validated["due"]) - now).total_seconds()
@@ -455,23 +530,86 @@ class Store:
     def active_countdowns(self, now):
         cutoff = now.isoformat(timespec="seconds")
         rows = self.db.execute("""
-            SELECT events.id, events.name, events.due, locations.location FROM event_countdowns
+            SELECT events.id, events.name, events.due, locations.location, events.kind, options.details FROM event_countdowns
             JOIN events ON events.id = event_countdowns.event_id
             LEFT JOIN event_locations locations ON locations.event_id = events.id
-            WHERE events.due > ? AND NOT EXISTS (
+            LEFT JOIN event_options options ON options.event_id = events.id
+            WHERE COALESCE(options.ends, events.due) > ? AND NOT EXISTS (
                 SELECT 1 FROM event_completions WHERE event_id = events.id AND due = events.due
-            ) AND EXISTS (
+            ) AND ((options.ends IS NOT NULL AND events.due <= ?) OR EXISTS (
                 SELECT 1 FROM dispatched
                 JOIN json_each(events.leads) configured ON configured.value = dispatched.lead
                 WHERE event_id = events.id AND dispatched.due = events.due
-            )
+            ))
             UNION ALL
-            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location FROM countdown_snapshots snapshots
+            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location, 'other', NULL FROM countdown_snapshots snapshots
             LEFT JOIN countdown_locations locations ON locations.snapshot_id = snapshots.id
             WHERE snapshots.due > ?
             ORDER BY due, name, id
-        """, (cutoff, cutoff))
-        return [{key: row[key] for key in row.keys() if row[key] is not None} for row in rows]
+        """, (cutoff, cutoff, cutoff))
+        result = []
+        for row in rows:
+            event = {key: row[key] for key in row.keys() if row[key] is not None and key != "details"}
+            options = json.loads(row["details"] or "{}")
+            event.update({key: options[key] for key in ("url", "allow_route", "end", *COLOR_FIELDS) if key in options})
+            result.append(event)
+        return result
+
+    @staticmethod
+    def event_occurrence_after(event, after):
+        start = datetime.fromisoformat(event["due"])
+        duration = datetime.fromisoformat(event["end"]) - start if event.get("end") else timedelta()
+        anchor = datetime.fromisoformat(event.get("repeat_anchor", event["due"]))
+        following = next_occurrence(anchor, max(start, after), event["repeat"])
+        if following is not None:
+            try:
+                occurrence = dict(event, due=following.isoformat(timespec="seconds"))
+                if duration:
+                    occurrence["end"] = (following + duration).isoformat(timespec="seconds")
+                occurrence.pop("completed", None)
+                return occurrence
+            except OverflowError:
+                pass
+
+    def advance_event(self, event, now):
+        start = datetime.fromisoformat(event["due"])
+        end = datetime.fromisoformat(event.get("end") or event["due"])
+        after = now - (end - start) if now > end else start
+        following = self.event_occurrence_after(event, after)
+        if following:
+            self._upsert("events", following)
+            self.db.execute("DELETE FROM dispatched WHERE event_id = ? AND due < ?", (event["id"], following["due"]))
+            return
+        event.pop("repeat")
+        event.pop("repeat_anchor", None)
+        event["completed"] = True
+        self._upsert("events", event)
+
+    def countdown_days(self, *, desktop_only=False):
+        where = " WHERE show_on_desktop = 1" if desktop_only else ""
+        return [dict(row) | {"show_on_desktop": bool(row["show_on_desktop"])} for row in self.db.execute(
+            "SELECT * FROM countdown_days" + where + " ORDER BY target, name, id")]
+
+    def _save_day(self, name, target, key=None, *, show_on_desktop=False):
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120 or not isinstance(target, str):
+            raise ValueError("请填写倒数日名称和日期。")
+        if type(show_on_desktop) is not bool:
+            raise ValueError("倒数日的浮窗选项必须是布尔值。")
+        self.db.execute("INSERT OR REPLACE INTO countdown_days (id, name, target, show_on_desktop) VALUES (?, ?, ?, ?)",
+                        (str(UUID(str(key))) if key else str(uuid4()), name.strip(),
+                         date.fromisoformat(target).isoformat(), show_on_desktop))
+
+    def save_day(self, name, target, key=None, *, show_on_desktop=False):
+        with self.db:
+            self._save_day(name, target, key, show_on_desktop=show_on_desktop)
+
+    def hide_day_on_desktop(self, key):
+        with self.db:
+            self.db.execute("UPDATE countdown_days SET show_on_desktop = 0 WHERE id = ?", (key,))
+
+    def delete_day(self, key):
+        with self.db:
+            self.db.execute("DELETE FROM countdown_days WHERE id = ?", (key,))
 
     def complete_countdown(self, event_id, due, now=None):
         with self._write_transaction():
@@ -479,7 +617,9 @@ class Store:
             for row in self._legacy_snapshots("snapshots.id = ? AND snapshots.due = ?", (event_id, due)):
                 self._trash_legacy(row, now)
             events = self.events(event_id=event_id)
-            if events and events[0]["due"] == due and events[0].get("delete_on_final"):
+            if events and events[0]["due"] == due and events[0].get("repeat"):
+                self.advance_event(events[0], now)
+            elif events and events[0]["due"] == due and events[0].get("delete_on_final"):
                 self._trash_event(events[0], now)
             else:
                 self.db.execute("""

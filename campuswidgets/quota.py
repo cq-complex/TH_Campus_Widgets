@@ -1,5 +1,6 @@
 import ctypes
 import json
+import logging
 import math
 import os
 import sys
@@ -14,6 +15,9 @@ from . import __version__
 
 QUOTA_LEVELS = ("充足", "足够", "告急", "即将用尽", "耗尽")
 QUOTA_LEVEL_COLORS = ("#40b777", "#d6aa28", "#eb873a", "#e9474b", "#e9474b")
+INITIALIZE_TIMEOUT_MS = 20000
+REQUEST_TIMEOUT_MS = 30000
+RETRY_DELAY_MS = 1500
 
 
 def quota_level(remaining):
@@ -102,33 +106,49 @@ class QuotaReader(QObject):
         self.process.readyReadStandardOutput.connect(self.read_available)
         self.process.errorOccurred.connect(self.process_failed)
         self.process.finished.connect(self.process_finished)
-        self.timeout = QTimer(self, singleShot=True, interval=18000)
-        self.timeout.timeout.connect(lambda: self.finish("查询超时，请检查网络或 Codex 登录状态。"))
+        self.timeout = QTimer(self, singleShot=True)
+        self.timeout.timeout.connect(self.timed_out)
+        self.retry = QTimer(self, singleShot=True, interval=RETRY_DELAY_MS)
+        self.retry.timeout.connect(self.launch)
         self.windows = []
         self.updated = None
         self.status = ""
         self.restricted = False
-        self.pending = False
+        self.phase = "idle"
+        self.retried = False
+        self.executable = ""
+
+    @property
+    def pending(self):
+        return self.phase != "idle"
 
     def clear(self):
-        self.pending = False
+        self.phase = "idle"
         self.timeout.stop()
+        self.retry.stop()
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
         self.windows, self.updated, self.status, self.restricted = [], None, "", False
         self.changed.emit()
 
     def refresh(self, configured=""):
-        if self.pending or self.process.state() != QProcess.ProcessState.NotRunning:
+        if self.pending:
             return
-        executable = codex_executable(configured)
-        if not executable:
+        self.executable = codex_executable(configured)
+        if not self.executable:
             self.finish("找不到 Codex。请安装并登录，或在设置中选择 codex.exe。")
             return
-        self.pending = True
+        self.retried = False
+        self.phase = "waiting"
         self.status = "正在查询额度…"
         self.changed.emit()
-        self.timeout.start()
+        self.launch()
+
+    def launch(self):
+        if self.phase not in ("waiting", "retry") or self.process.state() != QProcess.ProcessState.NotRunning:
+            return
+        self.phase = "initialize"
+        self.timeout.start(INITIALIZE_TIMEOUT_MS)
         arguments = ["app-server", "--listen", "stdio://"]
         extracted = getattr(sys, "_MEIPASS", None)
         if os.name == "nt" and extracted:
@@ -137,21 +157,23 @@ class QuotaReader(QObject):
             set_directory.argtypes = (ctypes.c_wchar_p,)
             set_directory(None)
             try:
-                self.process.start(executable, arguments)
+                self.process.start(self.executable, arguments)
             finally:
                 set_directory(extracted)
         else:
-            self.process.start(executable, arguments)
+            self.process.start(self.executable, arguments)
 
     def send(self, message):
         self.process.write(json.dumps(message).encode("utf-8") + b"\n")
 
     def initialize(self):
-        self.send({"id": 1, "method": "initialize",
-                   "params": {"clientInfo": {"name": "campuswidgets", "title": "CampusWidgets", "version": __version__}}})
+        if self.phase == "initialize":
+            self.send({"id": 1, "method": "initialize",
+                       "params": {"clientInfo": {"name": "campuswidgets", "title": "CampusWidgets",
+                                                 "version": __version__}}})
 
     def read_available(self):
-        while self.pending and self.process.canReadLine():
+        while self.phase in ("initialize", "read") and self.process.canReadLine():
             try:
                 message = json.loads(bytes(self.process.readLine()))
             except (ValueError, UnicodeError):
@@ -159,13 +181,15 @@ class QuotaReader(QObject):
             if not isinstance(message, dict):
                 continue
             result = message.get("result")
-            if message.get("id") == 1:
+            if self.phase == "initialize" and message.get("id") == 1:
                 if isinstance(result, dict):
+                    self.phase = "read"
+                    self.timeout.start(REQUEST_TIMEOUT_MS)
                     self.send({"method": "initialized"})
-                    self.send({"id": 2, "method": "account/rateLimits/read", "params": {}})
+                    self.send({"id": 2, "method": "account/rateLimits/read"})
                 else:
                     self.finish("Codex 不支持所需的额度接口，请更新 Codex。")
-            elif message.get("id") == 2:
+            elif self.phase == "read" and message.get("id") == 2:
                 if not isinstance(result, dict):
                     self.finish("无法读取额度，请确认 Codex 已登录 ChatGPT、联网且有额度查询权限。")
                     continue
@@ -179,17 +203,42 @@ class QuotaReader(QObject):
                 self.finish("")
 
     def process_failed(self, error):
-        if self.pending and error != QProcess.ProcessError.Crashed:
+        if self.phase == "initialize" and error == QProcess.ProcessError.FailedToStart:
             self.finish("无法运行 Codex，请检查可执行文件设置。")
 
     def process_finished(self, *_):
         self.read_available()
-        if self.pending:
-            self.finish("Codex 未返回额度，请确认登录状态和网络。")
+        if self.phase == "waiting":
+            self.launch()
+        elif self.phase == "retry":
+            if not self.retry.isActive():
+                self.retry.start()
+        elif self.pending:
+            self.retry_or_finish("Codex 未返回额度，请确认登录状态和网络。", "process exited")
+
+    def timed_out(self):
+        status = ("Codex 启动或初始化超时，请检查程序路径。" if self.phase == "initialize"
+                  else "额度请求超时，请检查网络或 Codex 登录状态。")
+        self.retry_or_finish(status, "timeout")
+
+    def retry_or_finish(self, status, reason):
+        logging.warning("Codex quota %s during %s (retried=%s)", reason, self.phase, self.retried)
+        if self.retried:
+            self.finish(status)
+            return
+        self.retried = True
+        self.phase = "retry"
+        self.timeout.stop()
+        self.status = "额度查询中断，正在重试…"
+        self.retry.start()
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()
+        self.changed.emit()
 
     def finish(self, status):
-        self.pending = False
+        self.phase = "idle"
         self.timeout.stop()
+        self.retry.stop()
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
         self.status = status

@@ -9,17 +9,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from PySide6.QtCore import QEventLoop, QLockFile, QPoint, QRect, QSettings, Qt, QTime, QTimer
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QDateTime, QEventLoop, QLockFile, QObject, QPoint, QRect, QSettings, Qt, QTime, QTimer, QUrl, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from campuswidgets import __version__
-from campuswidgets.appearance import ACCENTS, PRESETS, THEME_GROUPS
+from campuswidgets.appearance import ACCENTS, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS
 from campuswidgets.data import Store
 from campuswidgets.data_reset import remove_data_files
 from campuswidgets.course_options import CourseReminderDialog, SimilarAttendanceDialog
 from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID
-from campuswidgets.display import LoginDisplayGate, RETRY_DISPLAY, prepare_windows_display, sample_display
+from campuswidgets.day_copy import DAY_PREFIX, day_caption
+from campuswidgets.dialects import DIALECTS
+from campuswidgets.display import LoginDisplayGate, RESET_DISPLAY, RETRY_DISPLAY, prepare_windows_display, sample_display
+from campuswidgets.instance import InstanceListener, send_exit_request, take_over
 from campuswidgets.quota import QuotaWindow
 from campuswidgets.profile import (
     CompatibilityStartup, check_copied_database, copy_profile, mark_profile_version, newer_profile_version,
@@ -27,10 +30,13 @@ from campuswidgets.profile import (
 )
 from campuswidgets.reset_dialog import ResetWarningDialog
 from campuswidgets.recycle_dialog import RecycleDialog
+from campuswidgets.retention import Retention
 from campuswidgets.schedule_dialogs import TermCourseDialog, TermDialog
 from campuswidgets.settings_dialog import SettingsDialog
 from campuswidgets.term_manager import TermManagerDialog
 from campuswidgets.theme_dialog import ThemeDialog
+from campuswidgets.theme_rotation import RotationOptions
+from campuswidgets.theme_rotation_dialog import ThemeRotationDialog
 from campuswidgets.startup import WindowsStartup
 from campuswidgets.typography import DEFAULT_FONT_SIZE, scaled_size
 from campuswidgets.window import CampusWindow, RecordDialog
@@ -57,7 +63,7 @@ def app_icon():
     return QIcon(pixmap)
 
 
-def verify_single_click_exit(app, window, now, *, from_settings):
+def verify_single_click_exit(app, window, now, *, from_settings, reset_display=False):
     window.show()
     window.update_countdowns(now, force=True)
     if not window.countdown_overlay.isVisible():
@@ -67,7 +73,8 @@ def verify_single_click_exit(app, window, now, *, from_settings):
         if window.settings_dialog is None:
             app.exit(27)
             return
-        window.settings_dialog.exit_button.click()
+        button = window.settings_dialog.reset_display_button if reset_display else window.settings_dialog.exit_button
+        button.click()
 
     def open_settings():
         QTimer.singleShot(50, exit_from_settings)
@@ -76,11 +83,13 @@ def verify_single_click_exit(app, window, now, *, from_settings):
     watchdog = QTimer(singleShot=True, interval=2500)
     watchdog.timeout.connect(lambda: app.exit(28))
     watchdog.start()
-    QTimer.singleShot(0, open_settings if from_settings else window.exit_action.trigger)
+    action = window.reset_display_action if reset_display else window.exit_action
+    QTimer.singleShot(0, open_settings if from_settings else action.trigger)
     status = app.exec()
     watchdog.stop()
     entry = "settings" if from_settings else "tray"
-    if (status != 0 or not window.exiting or window.isVisible() or window.countdown_overlay.isVisible()
+    expected = RESET_DISPLAY if reset_display else 0
+    if (status != expected or not window.exiting or window.isVisible() or window.countdown_overlay.isVisible()
             or window.tray.isVisible() or window.timer.isActive() or window.overlay_topmost_timer.isActive()):
         raise RuntimeError(f"Smoke test could not quit from {entry} with one click (status={status})")
 
@@ -94,8 +103,21 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             raise RuntimeError("Could not lock the smoke test directory")
         if at_login and lock.error() == QLockFile.LockError.LockFailedError:
             return 0
-        QMessageBox.information(None, "CampusWidgets", "无法开启新实例。若程序已运行，请从系统托盘打开。")
-        return 1
+        if lock.error() != QLockFile.LockError.LockFailedError:
+            QMessageBox.warning(None, "CampusWidgets", "无法锁定数据目录。请检查目录权限。")
+            return 1
+        owner = lock.getLockInfo()
+        pid = owner[0] if owner else 0
+        answer = QMessageBox.question(None, "CampusWidgets 已在运行",
+                                      "是否退出正在运行的 CampusWidgets 并打开此实例？",
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return 0
+        if not take_over(lock, folder, pid):
+            QMessageBox.warning(None, "CampusWidgets", "原实例未能自动退出。请从系统托盘退出原实例后重试。"
+                                "早于 0.14.0 的版本不支持自动交接。")
+            return 1
     try:
         newer = None if smoke else newer_profile_version(folder, __version__)
         if newer:
@@ -111,7 +133,8 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
             try:
                 with TemporaryDirectory(prefix="campuswidgets-compat-") as temporary:
                     copy_profile(folder, Path(temporary))
-                    return run_profile(app, Path(temporary), compatibility=True, native_display=native_display)
+                    return run_profile(app, Path(temporary), compatibility=True, native_display=native_display,
+                                       instance_folder=folder)
             except Exception:
                 if sys.stderr is not None:
                     logging.exception("Could not open the compatibility profile")
@@ -127,7 +150,7 @@ def run(app, folder, smoke=False, at_login=False, native_display=False, display_
 
 
 def run_profile(app, folder, smoke=False, at_login=False, native_display=False, display_retried=False,
-                compatibility=False):
+                compatibility=False, instance_folder=None):
     handler = RotatingFileHandler(folder / "campuswidgets.log", maxBytes=512 * 1024,
                                   backupCount=2, encoding="utf-8")
     logging.basicConfig(handlers=[handler], level=logging.INFO,
@@ -136,6 +159,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
     settings = QSettings(str(folder / "settings.ini"), QSettings.Format.IniFormat)
     store = None
     window = None
+    listener = None
     try:
         database = folder / "campuswidgets.sqlite3"
         if compatibility:
@@ -154,8 +178,16 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 startup.repair_existing()
             except OSError:
                 logging.exception("Could not repair the startup entry")
-        window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility)
         if smoke:
+            settings.setValue("appearance", {"color": "green", "tone": "endfield_zhuangfangyi"})
+        window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility)
+        if not smoke:
+            listener = InstanceListener(instance_folder or folder, window.close_application, window)
+        if smoke:
+            if (window.theme_color != "grass_green"
+                    or settings.value("appearance") != {"color": "grass_green", "tone": "endfield_zhuangfangyi"}):
+                raise RuntimeError("Smoke test could not update Zhuang Fangyi's previous green preset")
+            window.set_appearance("blue", "default")
             window.show()
             for group in ("courses", "events"):
                 dialog = RecordDialog(group, None, store, window)
@@ -257,6 +289,51 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 if (window.topmost_timer.isActive() or window.overlay_topmost_timer.isActive()
                         or blocker_handle in native.windows_above(overlay_handle)):
                     raise RuntimeError("Smoke test could not restore stacking from the tray")
+                window.set_overlay_topmost_mode("normal")
+                window.raise_topmost_action.trigger()
+                if (native.is_topmost(overlay_handle)
+                        or blocker_handle not in native.windows_above(overlay_handle)
+                        or window.settings.value("countdown_topmost_mode") != "normal"):
+                    raise RuntimeError("Smoke test could not place a normal-pinned countdown behind a topmost window")
+                regular = QWidget(None, Qt.WindowType.Tool)
+                regular.setGeometry(overlay.geometry())
+                regular.show()
+                regular_handle = int(regular.winId())
+                native.raise_without_focus(regular_handle, after=native.HWND_TOP)
+                window.ensure_overlay_topmost(force=True)
+                if (regular_handle in native.windows_above(overlay_handle)
+                        or blocker_handle not in native.windows_above(overlay_handle)):
+                    raise RuntimeError("Smoke test could not restore normal pinning over a regular window")
+                native.raise_without_focus(regular_handle, after=native.HWND_TOP)
+                set_order = native.set_window_pos
+
+                def ignore_ordinary_raise(handle, after, *args):
+                    if handle == overlay_handle and after == native.HWND_TOP:
+                        return True
+                    return set_order(handle, after, *args)
+
+                native.set_window_pos = ignore_ordinary_raise
+                try:
+                    window.raise_topmost_action.trigger()
+                finally:
+                    native.set_window_pos = set_order
+                if (native.is_topmost(overlay_handle) or regular_handle in native.windows_above(overlay_handle)
+                        or blocker_handle not in native.windows_above(overlay_handle)):
+                    raise RuntimeError("Smoke test could not recover normal pinning after HWND_TOP had no effect")
+                regular.close()
+                overlay.selector.showPopup()
+                app.processEvents()
+                popup = overlay.selector.visible_popup()
+                if popup is None:
+                    raise RuntimeError("Smoke test could not open the normal-pinned countdown selector")
+                popup_handle = int(popup.winId())
+                if (blocker_handle not in native.windows_above(popup_handle)
+                        or popup_handle not in native.windows_above(overlay_handle)):
+                    raise RuntimeError("Smoke test could not keep the normal-pinned selector between the blocker and overlay")
+                overlay.selector.hidePopup()
+                window.set_overlay_topmost_mode("full")
+                if blocker_handle in native.windows_above(overlay_handle):
+                    raise RuntimeError("Smoke test could not switch back to full pinning")
                 blocker.close()
                 window.auto_topmost_action.setChecked(True)
             event = store.events(event_id=card.event["id"])[0]
@@ -273,13 +350,15 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             overlay.update_events(parallel_cues, now)
             if window.window_order:
                 window.timer.stop()
+                app.processEvents()
                 overlay.selector.showPopup()
                 app.processEvents()
                 popup = overlay.selector.visible_popup()
                 window.ensure_overlay_topmost(force=True)
-                if (popup is None or not popup.isVisible()
-                        or int(overlay.winId()) in window.window_order.windows_above(int(popup.winId()))):
-                    raise RuntimeError("Smoke test could not keep the countdown selector open")
+                if popup is None or not popup.isVisible():
+                    raise RuntimeError(f"Smoke test could not keep the countdown selector open (items: {overlay.selector.count()})")
+                if int(overlay.winId()) in window.window_order.windows_above(int(popup.winId())):
+                    raise RuntimeError("Smoke test found the countdown overlay above its selector")
                 overlay.selector.hidePopup()
                 window.timer.start()
             overlay.selector.setCurrentIndex(5)
@@ -327,6 +406,11 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.restore_countdown_action.trigger()
             if not overlay.isVisible():
                 raise RuntimeError("Smoke test could not restore the countdown")
+            countdown_settings = SettingsDialog(window)
+            overlay.minimize()
+            countdown_settings.reopen_countdown_button.click()
+            if not overlay.isVisible():
+                raise RuntimeError("Smoke test could not reopen the countdown from Settings")
             overlay.move(QPoint(30, 30))
             overlay.finish_drag()
             if settings.value("countdown_anchor") != overlay.geometry().bottomRight():
@@ -338,6 +422,9 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             next(iter(overlay.cards.values())).close_button.click()
             if store.active_countdowns(now) or overlay.isVisible():
                 raise RuntimeError("Smoke test could not complete a countdown")
+            if countdown_settings.reopen_countdown_button.isEnabled():
+                raise RuntimeError("Smoke test allowed reopening an empty countdown from Settings")
+            countdown_settings.close()
             window.update_countdowns(due, force=True)
             if overlay.isVisible():
                 raise RuntimeError("Smoke test still showed the completed countdown")
@@ -380,6 +467,41 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.day.setCurrentIndex(1)
             if window.tables["courses"].rowCount() != 1 or not store.timetable.day_courses(term, 2, 0):
                 raise RuntimeError("Smoke test could not display a copied course in another week")
+            window.day_steps[1].click()
+            window.week_steps[0].click()
+            if window.day.currentIndex() != 2 or window.week_selector.currentData() != 1:
+                raise RuntimeError("Smoke test could not step through weekdays and weeks")
+            window.day_steps[0].click()
+            window.week_steps[1].click()
+            if window.day.currentIndex() != 1 or window.week_selector.currentData() != 2:
+                raise RuntimeError("Smoke test could not step back to the previous schedule selection")
+            window.day_steps[0].click()
+            if window.day.currentIndex() != 7 or window.week_selector.currentData() != 1:
+                raise RuntimeError("Smoke test could not move from Monday to the previous Sunday")
+            window.day_steps[1].click()
+            if (window.day.currentIndex() != 1 or window.week_selector.currentData() != 2
+                    or window.tables["courses"].rowCount() != 1):
+                raise RuntimeError("Smoke test could not move from Sunday to the next Monday")
+            window.week_selector.setCurrentIndex(1)
+            window.day_steps[0].click()
+            first_day = datetime.fromisoformat(term["start_date"]).date()
+            if (window.schedule_date(datetime.now().date(), term) != first_day - timedelta(days=1)
+                    or window.tables["courses"].rowCount() != 0 or "学期外" not in window.day_label.text()):
+                raise RuntimeError("Smoke test could not navigate to the day before the term")
+            window.today_button.click()
+            today = datetime.now().date()
+            if (window.day.currentIndex() != 0 or window.week_selector.currentIndex() != 0
+                    or window.schedule_date(today, term) != today):
+                raise RuntimeError("Smoke test could not restore both schedule selectors with Today")
+            window.term_selector.setCurrentIndex(window.term_selector.findData("legacy"))
+            window.day.setCurrentIndex(1)
+            window.day_steps[0].click()
+            if window.schedule_date(today, None) != today - timedelta(days=today.weekday() + 1):
+                raise RuntimeError("Smoke test could not step outside the current week without a term")
+            window.day_steps[1].click()
+            if window.schedule_date(today, None) != today - timedelta(days=today.weekday()):
+                raise RuntimeError("Smoke test could not return to the current week without a term")
+            window.set_current_term(term["id"])
             with store.db:
                 next_course = dict(courses[0], name="Next smoke course", weeks=[1], first_period=3, last_period=3)
                 next_course.pop("id")
@@ -421,7 +543,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.sleep_enabled.setChecked(True)
             preferences.bedtime.setTime(QTime(23, 15))
             preferences.save_widgets()
-            window.switch(2)
+            window.switch(3)
             if (window.group != "widgets" or not window.widgets.sleep_box.isVisible()
                     or any(button.isVisible() for button in window.record_buttons)):
                 raise RuntimeError("Smoke test could not display the widgets tab")
@@ -436,6 +558,16 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.save_widgets()
+            window.widgets.reader.status = ""
+            preferences.quota_refresh_button.click()
+            if "找不到 Codex" not in preferences.quota_result.text():
+                raise RuntimeError("Smoke test could not request a quota refresh from Settings")
+            window.widgets.reader.status = ""
+            window.tray.hide()
+            window.quota_refresh_action.trigger()
+            if window.quota_tray_pending or "找不到 Codex" not in window.widgets.reader.status:
+                raise RuntimeError("Smoke test could not request a quota refresh from the tray")
+            window.tray.show()
             quota_reset = datetime.now().replace(microsecond=0) + timedelta(minutes=5, seconds=7)
             window.widgets.reader.windows = [
                 QuotaWindow("5 小时", 72, quota_reset),
@@ -453,6 +585,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.update_countdowns(quota_urgent, force=True)
             overlay.selector.setCurrentIndex(overlay.selector.findData(QUOTA_CARD_ID))
             quota_card = overlay.cards[QUOTA_CARD_ID]
+            if quota_card.quota_refresh_button.isHidden():
+                raise RuntimeError("Smoke test could not find the quota overlay refresh button")
             if ("5 小时 · 状态：足够" not in quota_card.note.text()
                     or "每周 · 状态：告急" not in window.widgets.quota_status.text()
                     or f"{quota_reset:%H:%M:%S}" not in quota_card.note.text()
@@ -482,6 +616,10 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if (settings.value("font_size", type=int) != DEFAULT_FONT_SIZE
                     or quota_card.quota_countdown.rows[0][1].font().pixelSize() != 22):
                 raise RuntimeError("Smoke test could not restore the default font size")
+            window.widgets.reader.status = ""
+            quota_card.quota_refresh_button.click()
+            if "找不到 Codex" not in window.widgets.reader.status:
+                raise RuntimeError("Smoke test could not request a quota refresh from the overlay")
             overlay.cards[QUOTA_CARD_ID].close_button.click()
             if window.widgets.options.quota_overlay or not window.widgets.options.quota_enabled:
                 raise RuntimeError("Smoke test could not hide just the quota overlay")
@@ -533,22 +671,109 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not apply the Haruka preset")
             gallery = ThemeDialog(window, preferences)
             gallery.theme_selected.connect(preferences.apply_preset)
-            gallery.theme_selected.connect(gallery.refresh_selection)
             gallery.show()
             app.processEvents()
             if (gallery.tabs.count() != len(THEME_GROUPS) or set(gallery.cards) != set(PRESETS)
                     or any(avatar.pixmap().isNull() for avatar in gallery.avatars.values()) or gallery.grab().isNull()):
                 raise RuntimeError("Smoke test could not display the theme gallery and avatars")
-            if gallery.avatars["stellasora_firefly"].pixmap().toImage() == gallery.avatars["starrail_firefly"].pixmap().toImage():
-                raise RuntimeError("Smoke test loaded the same avatar for the two Firefly themes")
+            if gallery.width() != min(1080, preferences.screen().availableGeometry().width() - 40):
+                raise RuntimeError("Smoke test found an unexpected theme gallery width")
+            for index, (label, keys) in enumerate(THEME_GROUPS.items()):
+                if (gallery.tabs.tabText(index) != label
+                        or (not keys and gallery.tabs.widget(index).text() != "敬请期待")):
+                    raise RuntimeError("Smoke test could not display the ordered theme groups and placeholders")
+            for first, second in (("stellasora_firefly", "starrail_firefly"), ("stellasora_chixia", "wuwa_chixia"),
+                                  ("arknights_durin", "genshin_durin"), ("ceobe", "endfield_kay"),
+                                  ("territoriya", "arknights_territoriya"), *RETRAVELLER_THEMES.items()):
+                if gallery.avatars[first].pixmap().toImage() == gallery.avatars[second].pixmap().toImage():
+                    raise RuntimeError(f"Smoke test loaded the same avatar for {PRESETS[first][0]} and {PRESETS[second][0]}")
             for key in PRESETS:
                 label, color, tone = PRESETS[key]
                 gallery.buttons[key].click()
                 if ((window.theme_color, window.tone) != (color, tone)
+                        or settings.value("appearance") != {"color": color, "tone": tone}
                         or preferences.preview.text() != window.copy_text("test_message")
+                        or window.empty["courses"].text() != window.copy_text("empty_courses")
                         or gallery.buttons[key].isEnabled()):
                     raise RuntimeError(f"Smoke test could not apply {label}")
+            for original, retraveller in RETRAVELLER_THEMES.items():
+                for source, target, tab in ((original, retraveller, "明日方舟：终末地"),
+                                            (retraveller, original, "明日方舟")):
+                    gallery.jump_buttons[source].click()
+                    page = gallery.tabs.currentWidget()
+                    card = gallery.cards[target]
+                    center = card.mapTo(page.viewport(), card.rect().center())
+                    if (gallery.tabs.tabText(gallery.tabs.currentIndex()) != tab
+                            or window.tone != PRESETS[target][2] or window.theme_color != PRESETS[target][1]
+                            or gallery.buttons[target].isEnabled() or not page.viewport().rect().contains(center)):
+                        raise RuntimeError(f"Smoke test could not jump to and apply {target}")
+            if set(gallery.effects) != set(DIALECTS):
+                raise RuntimeError("Smoke test could not display exactly the supported theme effects")
+            gallery.buttons["nian"].click()
+            original_preview = preferences.preview.text()
+            original_empty = window.empty["courses"].text()
+            gallery.effects["nian"].click()
+            if (not window.dialect_enabled("nian") or window.dialect_enabled("dusk")
+                    or window.theme_color != "red" or window.tone != "nian"
+                    or window.countdown_overlay.tone != "nian/dialect"
+                    or preferences.preview.text() != DIALECTS["nian"].preview
+                    or gallery.previews["nian"].text() != DIALECTS["nian"].preview
+                    or window.empty["courses"].text() == original_empty
+                    or window.empty["courses"].text() != window.copy_text("empty_courses")
+                    or not preferences.dialect_toggle.isChecked()
+                    or not settings.value("theme_effects/nian/dialect", type=bool)):
+                raise RuntimeError("Smoke test could not enable and synchronize the Sichuan text variant")
+            gallery.buttons["dusk"].click()
+            if preferences.dialect_toggle.isChecked() or window.text_tone() != "dusk":
+                raise RuntimeError("Smoke test applied one operator's dialect to another")
+            gallery.buttons["nian"].click()
+            preferences.dialect_toggle.click()
+            if (gallery.effects["nian"].isChecked() or preferences.preview.text() != original_preview
+                    or window.empty["courses"].text() != original_empty
+                    or window.countdown_overlay.tone != "nian"):
+                raise RuntimeError("Smoke test could not turn off the dialect effect from Settings")
+            for key in ("lin", "swire"):
+                gallery.buttons[key].click()
+                if gallery.effects[key].isChecked():
+                    raise RuntimeError(f"Smoke test unexpectedly enabled the Cantonese effect for {key}")
+                gallery.effects[key].click()
+                if (window.text_tone() != f"{key}/dialect"
+                        or preferences.preview.text() != DIALECTS[key].preview
+                        or window.countdown_overlay.tone != f"{key}/dialect"):
+                    raise RuntimeError(f"Smoke test could not apply the Cantonese effect for {key}")
+            gallery.buttons["lin"].click()
+            preferences.dialect_toggle.click()
+            if window.dialect_enabled("lin") or not window.dialect_enabled("swire"):
+                raise RuntimeError("Smoke test could not toggle the new dialects independently")
             gallery.close()
+            rotation_dialog = ThemeRotationDialog(window, preferences)
+            rotation_dialog.new_set()
+            if rotation_dialog.presets:
+                raise RuntimeError("Smoke test selected themes in a new rotation set")
+            picker = ThemeDialog(window, rotation_dialog, selected=())
+            if picker.jump_buttons:
+                raise RuntimeError("Smoke test found apply buttons in the random theme selection")
+            if picker.effects:
+                raise RuntimeError("Smoke test exposed appearance editing when selecting a rotation range")
+            picker.set_all(True)
+            if set(picker.selected_keys()) != set(PRESETS):
+                raise RuntimeError("Smoke test could not select all rotation themes")
+            picker.set_all(False)
+            picker.buttons["default"].setChecked(True)
+            picker.buttons["w"].setChecked(True)
+            if picker.selected_keys() != ("default", "w"):
+                raise RuntimeError("Smoke test could not select a cross-category rotation range")
+            picker.close()
+            rotation_dialog.close()
+            preferences.apply_preset("default")
+            window.theme_rotation.configure(
+                RotationOptions(True, "custom", interval=Retention(days=0, seconds=1), presets=("default", "w")),
+                datetime(2030, 1, 1),
+            )
+            window.rotate_theme(datetime(2030, 1, 1, 0, 0, 1))
+            if (window.tone, window.theme_color, preferences.tones.currentData()) != ("w", "red", "w"):
+                raise RuntimeError("Smoke test could not rotate to a different preset and update Settings")
+            window.theme_rotation.configure(RotationOptions(), datetime.now())
             for step in range(3):
                 warning = ResetWarningDialog(preferences, "hoshiguma", step)
                 warning.show()
@@ -610,6 +835,94 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     raise RuntimeError(f"Windows and Qt disagree about display scale: {sample}")
                 if abs(backing.width() - window.width() * sample.qt_ratio) > 1:
                     raise RuntimeError("Rendered window does not use the monitor scale")
+            store.save_day("倒数日测试", "2030-02-01", show_on_desktop=True)
+            window.switch(2)
+            window.countdown_days.refresh(datetime(2030, 1, 30).date())
+            if window.group != "days" or window.countdown_days.table.item(0, 2).text() != "还有 2 天":
+                raise RuntimeError("Smoke test could not display days before widgets")
+            day_key = DAY_PREFIX + store.countdown_days()[0]["id"]
+            window.set_appearance("lavender", "lin")
+            window.set_dialect_enabled("lin", True)
+            overlay.set_mode("switch")
+            for stamp, number, color in (
+                (datetime(2030, 1, 25), "还有 7 天", "#ffffff"),
+                (datetime(2030, 1, 26), "还有 6 天", "#85cefa"),
+                (datetime(2030, 2, 1), "就是今天", "#ffffff"),
+                (datetime(2030, 2, 2), "已过 1 天", "#ffb57b"),
+            ):
+                window.update_countdowns(stamp, force=True)
+                overlay.selector.setCurrentIndex(overlay.selector.findData(day_key))
+                card = overlay.cards[day_key]
+                if (card.remaining.text() != number or color not in card.remaining.styleSheet()
+                        or card.note.text() != day_caption("lin/dialect")):
+                    raise RuntimeError("Smoke test could not display the date-only countdown colors and voice")
+            card.close_button.click()
+            if store.countdown_days(desktop_only=True) or not store.countdown_days():
+                raise RuntimeError("Smoke test deleted or failed to hide a pinned countdown day")
+            window.set_appearance("blue", "default")
+            window.switch(1)
+            task_due = datetime(2031, 1, 1, 12)
+            task = RecordDialog("events", None, store, window)
+            task.name.setText("Interval smoke test")
+            task.due.setDateTime(QDateTime(task_due))
+            task.countdown.setChecked(True)
+            task.event_options.interval.setChecked(True)
+            task.event_options.end.setDateTime(QDateTime(task_due + timedelta(minutes=5)))
+            task.event_options.url.setText("https://example.org/class")
+            if task.allow_route.isEnabled():
+                raise RuntimeError("Smoke test allowed route planning without a location")
+            task.location.setText("东区 A&B")
+            if not task.allow_route.isEnabled() or task.allow_route.isChecked():
+                raise RuntimeError("Smoke test could not enable the route planning option without opting in")
+            task.allow_route.setChecked(True)
+            task.save()
+            event = next(item for item in store.events() if item["name"] == "Interval smoke test")
+            reopened_task = RecordDialog("events", event, store, window)
+            if not reopened_task.allow_route.isChecked():
+                raise RuntimeError("Smoke test could not reopen saved route permission")
+            reopened_task.deleteLater()
+            window.settings.setValue("event_colors/assignment/start_color_seconds", 25)
+            now = task_due - timedelta(seconds=15)
+            store.claim_reminders(now)
+            window.update_countdowns(now, force=True)
+            overlay.set_mode("switch")
+            overlay.selector.setCurrentIndex(overlay.selector.findData(event["id"]))
+            card = overlay.cards[event["id"]]
+            if ("作业截止" not in card.details.text() or card.link_button.isHidden()
+                    or card.route_button.isHidden() or card.progress.color != "#e9474b" or card.progress.bar.maximum() != 25):
+                raise RuntimeError("Smoke test could not show the interval start, link and event type")
+
+            class RouteProbe(QObject):
+                url = b""
+
+                @Slot(QUrl)
+                def capture(self, url):
+                    self.url = bytes(url.toEncoded())
+
+            probe = RouteProbe()
+            QDesktopServices.setUrlHandler("https", probe, "capture")
+            try:
+                card.route_button.click()
+            finally:
+                QDesktopServices.unsetUrlHandler("https")
+            if probe.url != b"https://map.baidu.com/search?querytype=s&wd=%E4%B8%9C%E5%8C%BA%20A%26B":
+                raise RuntimeError("Smoke test did not dispatch the expected Baidu Maps search")
+            urgent_start = card.note.text()
+            window.update_countdowns(task_due - timedelta(seconds=26), force=True)
+            normal_start = overlay.cards[event["id"]].note.text()
+            window.update_countdowns(task_due, force=True)
+            normal_end = overlay.cards[event["id"]].note.text()
+            window.update_countdowns(task_due + timedelta(minutes=4, seconds=40), force=True)
+            card = overlay.cards[event["id"]]
+            if (card.progress.color != window.course_end_color or card.progress.bar.maximum() != 60
+                    or not card.title.text().startswith("距结束")):
+                raise RuntimeError("Smoke test could not switch the interval to its end countdown")
+            notes = {urgent_start, normal_start, normal_end, card.note.text()}
+            if len(notes) != 4 or not all(note and len(note.splitlines()) == 1 for note in notes):
+                raise RuntimeError("Smoke test did not show one distinct event note for each urgency and phase")
+            card.close_button.click()
+            if not store.events(event_id=event["id"])[0].get("completed"):
+                raise RuntimeError("Smoke test could not complete the interval using its end countdown")
             exit_now = datetime.now().replace(microsecond=0)
             store.save("events", dict(name="Exit smoke test", kind="personal",
                                       due=(exit_now + timedelta(minutes=5)).isoformat(timespec="seconds"),
@@ -618,6 +931,21 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             verify_single_click_exit(app, window, exit_now, from_settings=False)
             second_window = CampusWindow(store, settings, startup, app_icon())
             verify_single_click_exit(app, second_window, exit_now, from_settings=True)
+            reset_window = CampusWindow(store, settings, startup, app_icon())
+            verify_single_click_exit(app, reset_window, exit_now, from_settings=True, reset_display=True)
+            reset_window = CampusWindow(store, settings, startup, app_icon())
+            verify_single_click_exit(app, reset_window, exit_now, from_settings=False, reset_display=True)
+            instance_window = CampusWindow(store, settings, startup, app_icon())
+            listener = InstanceListener(folder, instance_window.close_application, instance_window)
+            if not listener.isActive() or not send_exit_request(folder, os.getpid()):
+                raise RuntimeError("Smoke test could not send a same-user instance handover request")
+            watchdog = QTimer(singleShot=True, interval=2500)
+            watchdog.timeout.connect(lambda: app.exit(29))
+            watchdog.start()
+            status = app.exec()
+            watchdog.stop()
+            if status or not instance_window.exiting:
+                raise RuntimeError("Smoke test could not shut down the existing instance over local IPC")
             return 0
         sys.excepthook = report_error
         if at_login and native_display:
@@ -641,6 +969,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 if state == "retry":
                     display_timer.stop()
                     logging.warning("Retrying login startup after a persistent DPI mismatch")
+                    window.prepare_shutdown()
                     app.exit(RETRY_DISPLAY)
                 elif state == "show":
                     window.restore_window_geometry()
@@ -662,6 +991,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
         logging.exception("CampusWidgets failed")
         raise
     finally:
+        if listener is not None:
+            listener.close()
         try:
             if store is not None:
                 store.db.close()
@@ -711,17 +1042,23 @@ def main():
         local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
         result = run(app, local / "CampusWidgets", at_login=args.startup,
                      native_display=native_display, display_retried=args.display_retried)
-        if result == RETRY_DISPLAY:
+        if result in (RETRY_DISPLAY, RESET_DISPLAY):
             command = [sys.executable]
             if not getattr(sys, "frozen", False):
                 command.append(str(Path(__file__).resolve()))
-            command.extend(("--startup", "--display-retried"))
+            if result == RETRY_DISPLAY:
+                command.extend(("--startup", "--display-retried"))
             env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
             extracted = getattr(sys, "_MEIPASS", None)
             if extracted:
                 env["PATH"] = os.pathsep.join(path for path in env.get("PATH", "").split(os.pathsep)
                                               if os.path.normcase(path) != os.path.normcase(extracted))
-            subprocess.Popen(command, env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+            try:
+                subprocess.Popen(command, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except OSError:
+                logging.exception("Could not relaunch CampusWidgets to reset DPI")
+                QMessageBox.critical(None, "CampusWidgets", "无法自动重启。请重新打开 CampusWidgets。")
+                return 1
             return 0
         return result
     except Exception:

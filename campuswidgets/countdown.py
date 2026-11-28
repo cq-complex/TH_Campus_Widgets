@@ -1,14 +1,17 @@
 from datetime import datetime
 from math import ceil
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .appearance import course_attendance_text, phrasing
+from .day_copy import DAY_PREFIX, day_caption
+from .event_countdown_copy import event_countdown_text
+from .event_options import route_url, valid_link
 from .interface_copy import rephrase_widgets
 from .quota import QUOTA_LEVEL_COLORS, quota_level
 from .typography import DEFAULT_FONT_SIZE, scaled_size
@@ -46,6 +49,8 @@ def course_details(event):
                if event.get(key)]
     if event.get("attendance_label"):
         details.append(event["attendance_label"])
+    if event.get("kind_label"):
+        details.insert(0, event["kind_label"])
     return " · ".join(details)
 
 
@@ -148,7 +153,7 @@ class QuotaRings(QWidget):
 
 
 class CountdownCard(QFrame):
-    def __init__(self, event, now, finish, copy_text, tone):
+    def __init__(self, event, now, finish, copy_text, tone, refresh_quota):
         super().__init__()
         self.setObjectName("countdownCard")
         layout = QVBoxLayout(self)
@@ -180,14 +185,27 @@ class CountdownCard(QFrame):
         self.note = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
         layout.insertWidget(layout.indexOf(self.next_course), self.note)
         card_id = event["id"]
-        self.close_button = QPushButton({SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗"}
+        self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
+                                       {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗"}
                                        .get(card_id, "关闭此倒计时"))
         self.close_button.setToolTip({
             COURSE_COUNTDOWN_ID: "可从右键菜单重新打开课程倒计时",
             SLEEP_CARD_ID: "睡前提醒仍会按设置发送",
             QUOTA_CARD_ID: "可在「设置 → 小部件」重新显示额度",
         }.get(card_id, "将任务标记为已完成并停止后续提醒"))
-        self.close_button.clicked.connect(lambda: finish(self.event["id"], self.event["due"]))
+        if card_id.startswith(DAY_PREFIX):
+            self.close_button.setToolTip("可在编辑倒数日时重新启用右下角显示")
+        self.close_button.clicked.connect(lambda: finish(self.event["id"], self.event.get("completion_due", self.event["due"])))
+        self.link_button = QPushButton("打开链接")
+        self.link_button.clicked.connect(self.open_link)
+        self.route_button = QPushButton("规划路线")
+        self.route_button.setToolTip("在百度地图中搜索事件地点")
+        self.route_button.clicked.connect(self.open_route)
+        self.quota_refresh_button = QPushButton("立即刷新")
+        self.quota_refresh_button.clicked.connect(refresh_quota)
+        layout.addWidget(self.link_button, alignment=Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self.route_button, alignment=Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self.quota_refresh_button, alignment=Qt.AlignmentFlag.AlignRight)
         layout.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignRight)
         self.copy_text = copy_text
         self.tone = tone
@@ -196,7 +214,13 @@ class CountdownCard(QFrame):
 
     def update_clock(self, event, now):
         self.event = event
-        self.title.setText(event["name"])
+        phase = event.get("event_phase")
+        prefix = {"start": "距开始 · ", "end": "距结束 · "}.get(phase, "")
+        self.title.setText(prefix + event["name"])
+        self.link_button.setVisible(valid_link(event.get("url", "")))
+        self.route_button.setVisible(bool(route_url(event)))
+        self.quota_refresh_button.setVisible(event["id"] == QUOTA_CARD_ID)
+        self.quota_refresh_button.setEnabled(not event.get("quota_pending", False))
         if event["id"] == QUOTA_CARD_ID:
             for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
                           self.progress, self.other_progress):
@@ -208,13 +232,25 @@ class CountdownCard(QFrame):
             return
         self.quota_countdown.hide()
         self.quota_rings.hide()
+        if "day_delta" in event:
+            days = event["day_delta"]
+            label = f"还有 {days} 天" if days > 0 else f"已过 {-days} 天" if days < 0 else "就是今天"
+            color = "#ffb57b" if days < 0 else "#85cefa" if 0 < days < event["day_threshold"] else "#ffffff"
+            self.remaining.setText(label)
+            self.remaining.setStyleSheet(f"color: {color}; background: #242936; border-radius: 5px; padding: 2px 6px;")
+            self.target.setText(f"日期  {event['day_date']}")
+            self.note.setText(day_caption(self.tone))
+            for label in (self.progress, self.current, self.details, self.next_course, self.other_note, self.other_progress):
+                label.hide()
+            return
         target = datetime.fromisoformat(event["due"])
         display, color, note = self.clock_style(event, now, target)
         self.remaining.setText(display)
         self.remaining.setStyleSheet(f"color: {color};" if color else "")
         self.progress.update_time(seconds_left(now, target), event.get("color_seconds", URGENT_SECONDS), color)
         self.current.setText(self.copy_text("clock_now", clock=f"{now:%m-%d %H:%M:%S}"))
-        self.target.setText(self.copy_text("clock_due", clock=f"{target:%m-%d %H:%M:%S}"))
+        self.target.setText(f"{'结束' if phase == 'end' else '开始'}时间  {target:%m-%d %H:%M:%S}" if phase
+                            else self.copy_text("clock_due", clock=f"{target:%m-%d %H:%M:%S}"))
         self.note.setText(note)
         self.note.setVisible(bool(note))
         details = course_details(event)
@@ -244,8 +280,23 @@ class CountdownCard(QFrame):
             if urgent:
                 note += "\n" + self.copy_text(f"course_{phase}_urgent")
             return display, color if urgent else "", note
-        note = event.get("note") or self.copy_text("countdown_urgent" if urgent else "countdown_note")
-        return display, "#e9474b" if urgent else "", note
+        ending = event.get("event_phase") == "end"
+        color = event["end_color"] if ending else "#e9474b"
+        if "kind" in event:
+            note = event_countdown_text(self.tone, event["kind"], ending=ending, urgent=urgent)
+        else:
+            note = event.get("note") or self.copy_text("countdown_urgent" if urgent else "countdown_note")
+        return display, color if urgent else "", note
+
+    def open_link(self):
+        url = self.event.get("url", "")
+        if valid_link(url) and not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, "打开链接失败", "无法通过默认浏览器打开此链接。")
+
+    def open_route(self):
+        url = route_url(self.event)
+        if url and not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, "打开地图失败", "无法通过默认浏览器打开百度地图。")
 
 
 class QuotaCountdownDisplay(QWidget):
@@ -314,13 +365,17 @@ class CountdownHeader(QFrame):
 
 
 class CountdownSelector(QComboBox):
+    popup_opened = Signal()
+
     def showPopup(self):
         popup = self.view().window()
         if popup is not self.window():
             popup.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
         super().showPopup()
         if self.visible_popup():
-            popup.raise_()
+            if self.window().topmost_mode == "full":
+                popup.raise_()
+            self.popup_opened.emit()
 
     def visible_popup(self):
         popup = self.view().window()
@@ -329,7 +384,9 @@ class CountdownSelector(QComboBox):
 
 class CountdownOverlay(QWidget):
     complete = Signal(str, str)
+    refresh_quota = Signal()
     availability_changed = Signal(bool)
+    shown = Signal()
 
     def __init__(self, settings):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -338,6 +395,7 @@ class CountdownOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowTitle("CampusWidgets 倒计时")
         self.settings = settings
+        self.topmost_mode = "normal" if settings.value("countdown_topmost_mode") == "normal" else "full"
         self.mode = settings.value("countdown_mode", "switch", type=str)
         self.move_range = settings.value("countdown_move_range", False, type=bool)
         self.range_start = 0
@@ -539,7 +597,7 @@ class CountdownOverlay(QWidget):
             key = event["id"]
             card = previous.pop(key, None)
             if card is None:
-                card = CountdownCard(event, self.now, self.complete.emit, self.copy_text, self.tone)
+                card = CountdownCard(event, self.now, self.complete.emit, self.copy_text, self.tone, self.refresh_quota.emit)
                 card.setParent(self.body)
             else:
                 card.update_clock(event, self.now)
@@ -615,4 +673,6 @@ class CountdownOverlay(QWidget):
                 self.settings.remove("countdown_position")
         if not self.isVisible():
             self.show()
-            self.raise_()
+            if self.topmost_mode == "full":
+                self.raise_()
+            self.shown.emit()

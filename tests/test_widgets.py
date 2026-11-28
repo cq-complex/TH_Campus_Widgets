@@ -93,6 +93,54 @@ print(response[10:], flush=True)
         self.assertEqual({key: PRESETS[key][1] for key in ("archetto", "ling", "necrass", "reed")},
                          {"archetto": "orange", "ling": "blue", "necrass": "purple", "reed": "yellow"})
 
+    def test_quota_timeout_retries_once_with_a_fresh_process(self):
+        fixture = """
+import json, sys, time
+initial = json.loads(sys.stdin.readline())
+print(json.dumps({"id": initial["id"], "result": {}}), flush=True)
+json.loads(sys.stdin.readline())
+query = json.loads(sys.stdin.readline())
+if sys.argv[1] == "stall":
+    time.sleep(10)
+else:
+    print(json.dumps({"id": query["id"], "result": {"rateLimits": {
+        "primary": {"usedPercent": 12, "windowDurationMins": 300}
+    }}}), flush=True)
+"""
+        app = QCoreApplication.instance() or QCoreApplication([])
+        loop = QEventLoop()
+        reader = QuotaReader(app)
+        reader.retry.setInterval(20)
+        reader.windows = [QuotaWindow("5 小时", 20, None)]
+        reader.updated = datetime(2030, 1, 1)
+        attempts, cached = [], []
+        reader.changed.connect(lambda: cached.append(reader.windows[0].remaining) if reader.phase == "retry" else None)
+        reader.changed.connect(lambda: loop.quit() if not reader.pending else None)
+        timer = QTimer(singleShot=True, interval=5000)
+        timer.timeout.connect(loop.quit)
+        start = reader.process.start
+
+        def launch(executable, _):
+            attempts.append(executable)
+            start(executable, ["-u", "-c", fixture, "stall" if len(attempts) == 1 else "recover"])
+
+        try:
+            with (patch("campuswidgets.quota.codex_executable", return_value=sys.executable),
+                  patch("campuswidgets.quota.REQUEST_TIMEOUT_MS", 700),
+                  patch.object(reader.process, "start", side_effect=launch)):
+                timer.start()
+                QTimer.singleShot(0, reader.refresh)
+                loop.exec()
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(cached, [20])
+            self.assertEqual([row.remaining for row in reader.windows], [88])
+            self.assertFalse(reader.pending)
+        finally:
+            timer.stop()
+            reader.clear()
+            reader.process.waitForFinished(3000)
+            reader.deleteLater()
+
     def test_quota_tiers_and_seconds(self):
         for value, level in ((100, 0), (75, 0), (74.9, 1), (40, 1), (39, 2), (15, 2), (14, 3), (0.1, 3), (0, 4)):
             self.assertEqual(quota_level(value), level)
@@ -100,7 +148,17 @@ print(response[10:], flush=True)
         self.assertIn("16:30:00", QuotaWindow("每周", 75, datetime(2030, 1, 1, 16, 30)).text())
 
     def test_new_theme_groups_keep_identically_named_avatars_separate(self):
-        self.assertEqual(list(THEME_GROUPS)[-3:], ["星塔旅人", "崩坏：星穹铁道", "异环"])
+        self.assertEqual(list(THEME_GROUPS), [
+            "默认", "明日方舟", "明日方舟：终末地", "崩坏：星穹铁道", "绝区零", "原神", "崩坏3",
+            "鸣潮", "战双帕弥什", "异环", "蔚蓝档案", "星塔旅人", "现实人物",
+        ])
+        self.assertEqual([group for group, keys in THEME_GROUPS.items() if not keys],
+                         ["崩坏3", "战双帕弥什", "蔚蓝档案"])
+        self.assertEqual(THEME_GROUPS["绝区零"], ("zzz_vivian", "zzz_norma"))
+        self.assertEqual(PRESETS["zzz_vivian"], ("薇薇安", "lavender", "zzz_vivian"))
+        self.assertEqual(PRESETS["zzz_norma"], ("诺姆", "blue", "zzz_norma"))
+        self.assertEqual(AVATAR_FILES["zzz_vivian"], "zzz/vivian.png")
+        self.assertEqual(AVATAR_FILES["zzz_norma"], "zzz/norma.png")
         self.assertEqual(AVATAR_FILES["stellasora_firefly"], "stellasora/firefly.png")
         self.assertEqual(AVATAR_FILES["starrail_firefly"], "starrail/firefly.png")
         self.assertEqual(PRESETS["stellasora_firefly"][1], "orange")

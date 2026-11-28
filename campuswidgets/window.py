@@ -3,7 +3,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from math import ceil
 
-from PySide6.QtCore import QDate, QDateTime, QRect, Qt, QTime, QTimer, Signal
+from PySide6.QtCore import QDate, QDateTime, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
@@ -14,18 +14,24 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .appearance import ACCENTS, TONES, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
+from .appearance import ACCENTS, PRESETS, TONES, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, CountdownOverlay
+from .countdown_days import CountdownDays
+from .day_copy import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
 from .course_options import AttendanceEditor, CourseReminderDialog, format_duration
 from .data import KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
+from .dialects import DIALECTS
+from .display import RESET_DISPLAY
+from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .interface_copy import message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
 from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
+from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timetable_grid import render_timetable
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
@@ -135,7 +141,17 @@ class RecordDialog(QDialog):
         self.group, self.record, self.store = group, dict(record or {}), store
         if copy:
             self.record.pop("id", None)
-        form = QFormLayout(self)
+        if group == "events":
+            layout = QVBoxLayout(self)
+            scroll = QScrollArea(widgetResizable=True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            panel = QWidget()
+            scroll.setWidget(panel)
+            layout.addWidget(scroll)
+            form = QFormLayout(panel)
+            self.resize(650, min(690, parent.screen().availableGeometry().height() - 48))
+        else:
+            form = QFormLayout(self)
         if self.record.get("legacy_countdown"):
             self.setWindowTitle("恢复旧版事件")
             remaining = (datetime.fromisoformat(self.record["due"]) - datetime.now()).total_seconds()
@@ -183,15 +199,24 @@ class RecordDialog(QDialog):
             form.addRow("地点", self.location)
             self.reminders = ReminderEditor(self.record.get("leads", [1800, 600]))
             form.addRow("提前提醒", self.reminders)
-            self.delete_on_final = QCheckBox("到点自动删除")
-            self.delete_on_final.setToolTip("到达事件时间时自动删除。手动关闭该事件的倒计时也会将它标为完成并删除。")
+            self.delete_on_final = QCheckBox("到点或结束后自动删除")
+            self.delete_on_final.setToolTip("单次事件结束时自动删除。手动关闭倒计时也会完成并删除。")
             self.delete_on_final.setChecked(self.record.get("delete_on_final", False))
             form.addRow(self.delete_on_final)
             self.countdown = QCheckBox("倒计时提醒")
             self.countdown.setChecked(self.record.get("countdown", False))
+            form.addRow(self.countdown)
+            self.allow_route = QCheckBox("允许查询路线", checked=self.record.get("allow_route", False))
+            self.allow_route.setToolTip("填写地点并开启倒计时后可启用。仅在点击「规划路线」时打开百度地图。")
+            form.addRow(self.allow_route)
+            self.location.textChanged.connect(self.update_route_availability)
+            self.countdown.toggled.connect(self.update_route_availability)
+            owner = getattr(parent, "window_owner", parent)
+            self.event_options = EventOptionsEditor(form, self.record, self.due, self.kind, owner.settings,
+                                                    self.delete_on_final)
+            self.event_options.interval.toggled.connect(self.update_countdown_availability)
             self.reminders.leads_changed.connect(self.update_countdown_availability)
             self.update_countdown_availability()
-            form.addRow(self.countdown)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText(
             "保存并恢复" if self.record.get("legacy_countdown") else "保存"
@@ -199,13 +224,21 @@ class RecordDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        if group == "events":
+            layout.addWidget(buttons)
+        else:
+            form.addRow(buttons)
 
     def update_countdown_availability(self):
-        available = bool(self.reminders.values())
+        available = bool(self.reminders.values()) or self.event_options.interval.isChecked()
         self.countdown.setEnabled(available)
-        self.countdown.setToolTip("从首次提醒起，在屏幕右下角显示倒计时。" if available
+        self.countdown.setToolTip("从首次提醒起显示倒计时，区间任务开始后显示距结束的时间。" if available
                                   else "至少设置一个提前提醒。全部移除后，保存时会关闭倒计时。")
+        self.update_route_availability()
+
+    def update_route_availability(self):
+        self.allow_route.setEnabled(bool(self.location.text().strip())
+                                    and self.countdown.isEnabled() and self.countdown.isChecked())
 
     def save(self):
         record = dict(self.record, name=self.name.text())
@@ -217,7 +250,9 @@ class RecordDialog(QDialog):
             leads = self.reminders.values()
             record.update(kind=self.kind.currentData(), due=self.due.dateTime().toString("yyyy-MM-dd'T'HH:mm:ss"),
                           leads=leads, delete_on_final=self.delete_on_final.isChecked(),
-                          countdown=bool(leads) and self.countdown.isChecked(), location=self.location.text())
+                          countdown=self.countdown.isEnabled() and self.countdown.isChecked(), location=self.location.text(),
+                          allow_route=self.allow_route.isEnabled() and self.allow_route.isChecked())
+            self.event_options.update(record)
             if record["due"] != self.record.get("due"):
                 record.pop("completed", None)
         try:
@@ -248,9 +283,12 @@ class TitleBar(QWidget):
 
 
 class CampusWindow(QWidget):
+    appearance_changed = Signal()
+
     def __init__(self, store, settings, startup, icon, *, compatibility=False):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.store, self.settings, self.startup = store, settings, startup
+        self.theme_rotation = ThemeRotation(settings, datetime.now())
         self.exiting = False
         self.compatibility = compatibility
         self.font_size = DEFAULT_FONT_SIZE
@@ -258,6 +296,11 @@ class CampusWindow(QWidget):
         appearance = appearance if isinstance(appearance, dict) else {}
         self.theme_color = appearance.get("color", "blue")
         self.tone = appearance.get("tone", "default")
+        if not settings.value("zhuangfangyi_grass_green_migrated", False, type=bool):
+            if (self.theme_color, self.tone) == ("green", "endfield_zhuangfangyi"):
+                self.theme_color = PRESETS[self.tone][1]
+                settings.setValue("appearance", dict(color=self.theme_color, tone=self.tone))
+            settings.setValue("zhuangfangyi_grass_green_migrated", True)
         known_color = isinstance(self.theme_color, str) and self.theme_color in ACCENTS
         known_tone = isinstance(self.tone, str) and self.tone in TONES
         if compatibility and (not known_color or not known_tone):
@@ -320,7 +363,7 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "小部件")):
+        for index, label in enumerate(("课程", "事件", "倒数日", "小部件")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
@@ -345,18 +388,24 @@ class CampusWindow(QWidget):
                 self.week_selector = QComboBox()
                 self.week_selector.setAccessibleName("周次")
                 term_controls.addWidget(self.term_selector, 1)
-                term_controls.addWidget(self.week_selector)
+                self.week_controls, self.week_steps = self.step_controls(self.week_selector, "周", self.step_week)
+                term_controls.addWidget(self.week_controls)
                 page_layout.addLayout(term_controls)
                 controls = QHBoxLayout()
                 self.day = QComboBox()
                 self.day.setProperty("tone_options", True)
                 self.day.addItems(("今天", *WEEKDAYS))
                 self.day.currentIndexChanged.connect(lambda: self.refresh())
-                controls.addWidget(self.day)
+                day_controls, self.day_steps = self.step_controls(self.day, "天", self.step_day)
+                controls.addWidget(day_controls)
+                self.today_button = QPushButton("今天")
+                self.today_button.setToolTip("将周次设为本周，日期设为今天")
+                self.today_button.clicked.connect(self.go_to_today)
+                controls.addWidget(self.today_button)
                 self.day_label = QLabel(objectName="muted")
+                self.day_label.setWordWrap(True)
                 self.day_label.setProperty("tone_dynamic", True)
-                controls.addWidget(self.day_label)
-                controls.addStretch()
+                controls.addWidget(self.day_label, 1)
                 page_layout.addLayout(controls)
             table = QTableWidget(0, len(headers))
             table.setHorizontalHeaderLabels(headers)
@@ -378,13 +427,20 @@ class CampusWindow(QWidget):
             self.tables[group] = table
             page_layout.addWidget(table, 1)
             empty = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            empty.setWordWrap(group == "courses")
             empty.setObjectName("muted")
             empty.setProperty("tone_dynamic", True)
             self.empty[group] = empty
             page_layout.addWidget(empty, 1)
             self.pages.addWidget(page)
 
+        self.countdown_days = CountdownDays(store, self)
+        self.countdown_days.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
+        self.pages.addWidget(self.countdown_days)
         self.widgets = WidgetsPanel(settings, self)
+        self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
+        self.quota_tray_pending = False
+        self.widgets.reader.changed.connect(self.show_tray_quota_result)
         self.widgets_scroll = QScrollArea()
         self.widgets_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.widgets_scroll.setWidgetResizable(True)
@@ -415,6 +471,8 @@ class CampusWindow(QWidget):
         tray_menu.addAction("隐藏窗口", self.hide_to_tray)
         tray_menu.addAction("设置…", self.show_settings)
         tray_menu.addAction("回收站…", self.show_recycle_bin)
+        self.quota_refresh_action = tray_menu.addAction("立即刷新查询一次额度", self.request_tray_quota)
+        self.reset_display_action = tray_menu.addAction("强制重置DPI", self.reset_display)
         self.restore_countdown_action = tray_menu.addAction("重新打开倒计时", self.countdown_overlay.reveal)
         self.raise_topmost_action = tray_menu.addAction("重新置于最上层", lambda: self.ensure_topmost(force=True))
         self.restore_countdown_action.setEnabled(False)
@@ -478,6 +536,8 @@ class CampusWindow(QWidget):
         self.auto_topmost_action = self.toggle_action(
             "自动恢复置顶", settings.value("auto_topmost", True, type=bool), self.set_auto_topmost
         )
+        self.countdown_overlay.shown.connect(self.apply_overlay_order_on_show)
+        self.countdown_overlay.selector.popup_opened.connect(self.apply_overlay_order_on_show)
         QApplication.instance().aboutToQuit.connect(self.prepare_shutdown)
         if self.window_order and self.auto_topmost_action.isChecked():
             self.start_topmost_checks()
@@ -487,13 +547,15 @@ class CampusWindow(QWidget):
 
     @property
     def group(self):
-        return ("courses", "events", "widgets")[self.pages.currentIndex()]
+        return ("courses", "events", "days", "widgets")[self.pages.currentIndex()]
 
     def switch(self, index):
         self.pages.setCurrentIndex(index)
         self.copy_button.setVisible(index == 0)
         for button in self.record_buttons:
-            button.setVisible(index != 2)
+            button.setVisible(index < 2)
+        if index == 2:
+            self.countdown_days.refresh(date.today())
         for position, button in enumerate(self.tabs):
             button.setChecked(position == index)
 
@@ -518,7 +580,25 @@ class CampusWindow(QWidget):
 
     def close_application(self):
         self.prepare_shutdown()
+        self.settings.sync()
         QApplication.instance().exit(0)
+
+    def reset_display(self):
+        if self.exiting:
+            return
+        self.prepare_shutdown()
+        self.settings.sync()
+        QApplication.instance().exit(RESET_DISPLAY)
+
+    def request_tray_quota(self):
+        self.quota_tray_pending = True
+        self.widgets.refresh_quota_once()
+
+    def show_tray_quota_result(self):
+        if self.quota_tray_pending and not self.widgets.reader.pending:
+            self.quota_tray_pending = False
+            if self.tray.isVisible():
+                self.tray.showMessage("Codex 额度", self.widgets.quota_result())
 
     def prepare_shutdown(self):
         if self.exiting:
@@ -577,7 +657,15 @@ class CampusWindow(QWidget):
             return
         if not force and not self.auto_topmost_action.isChecked():
             return
-        target = overlay.selector.visible_popup() or overlay
+        popup = overlay.selector.visible_popup()
+        if self.window_order is not None and overlay.topmost_mode == "normal":
+            handle = int(overlay.winId())
+            popup_handle = int(popup.winId()) if popup is not None else None
+            self.window_order.keep_below_topmost(handle, (popup_handle,), force=force)
+            if popup is not None:
+                self.window_order.keep_below_topmost(popup_handle, (handle,), force=force)
+            return
+        target = popup or overlay
         if self.window_order is None:
             if force:
                 target.raise_()
@@ -585,6 +673,15 @@ class CampusWindow(QWidget):
         handle = int(target.winId())
         if force or self.window_order.needs_raise(handle, set()):
             self.window_order.raise_without_focus(handle)
+
+    def apply_overlay_order_on_show(self):
+        if self.countdown_overlay.topmost_mode == "normal":
+            self.ensure_overlay_topmost(force=True)
+
+    def set_overlay_topmost_mode(self, mode):
+        self.countdown_overlay.topmost_mode = mode
+        self.settings.setValue("countdown_topmost_mode", mode)
+        self.ensure_overlay_topmost(force=True)
 
     def ensure_topmost(self, force=False):
         modal = QApplication.activeModalWidget()
@@ -610,10 +707,10 @@ class CampusWindow(QWidget):
         self.ensure_overlay_topmost(force)
 
     def copy_text(self, key, **values):
-        return phrasing(self.tone, key, **values)
+        return phrasing(self.text_tone(), key, **values)
 
     def exec_dialog(self, dialog):
-        rephrase_widgets(dialog, self.tone)
+        rephrase_widgets(dialog, self.text_tone())
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         return dialog.exec()
 
@@ -621,6 +718,29 @@ class CampusWindow(QWidget):
         self.theme_color, self.tone = color, tone
         self.settings.setValue("appearance", dict(color=color, tone=tone))
         self.apply_theme()
+        self.appearance_changed.emit()
+
+    def dialect_enabled(self, tone):
+        return tone in DIALECTS and self.settings.value(f"theme_effects/{tone}/dialect", False, type=bool)
+
+    def text_tone(self, tone=None):
+        tone = self.tone if tone is None else tone
+        return f"{tone}/dialect" if self.dialect_enabled(tone) else tone
+
+    def set_dialect_enabled(self, tone, enabled):
+        if tone not in DIALECTS or self.dialect_enabled(tone) == enabled:
+            return
+        self.settings.setValue(f"theme_effects/{tone}/dialect", enabled)
+        self.settings.sync()
+        if tone == self.tone:
+            self.apply_theme()
+        self.appearance_changed.emit()
+
+    def rotate_theme(self, now):
+        preset = self.theme_rotation.poll(now, (self.theme_color, self.tone))
+        if preset is not None:
+            _, color, tone = PRESETS[preset]
+            self.set_appearance(color, tone)
 
     def set_theme_mode(self, mode):
         self.theme_mode = mode
@@ -653,10 +773,11 @@ class CampusWindow(QWidget):
         colors = theme_colors(self.theme_color, dark)
         self.colors = colors
         self.course_end_color = ACCENTS["sky_blue"].dark if dark else ACCENTS["sky_blue"].light
-        rephrase_widgets(self, self.tone)
-        rephrase_widgets(self.countdown_overlay, self.tone)
-        self.countdown_overlay.set_theme(colors, self.copy_text, self.tone)
-        self.widgets.set_tone(self.tone, dark)
+        text_tone = self.text_tone()
+        rephrase_widgets(self, text_tone)
+        rephrase_widgets(self.countdown_overlay, text_tone)
+        self.countdown_overlay.set_theme(colors, self.copy_text, text_tone)
+        self.widgets.set_tone(text_tone, dark)
         bg, text, muted, field, border, accent, alt = (colors[key] for key in (
             "bg", "text", "muted", "field", "border", "accent", "alt"
         ))
@@ -696,6 +817,17 @@ class CampusWindow(QWidget):
         menu.exec(position)
 
     def complete_countdown(self, event_id, due):
+        if event_id.startswith(DAY_PREFIX):
+            try:
+                self.store.hide_day_on_desktop(event_id.removeprefix(DAY_PREFIX))
+            except sqlite3.Error:
+                logging.exception("Could not hide the countdown day")
+                message(self, "warning", "操作失败", "无法隐藏倒数日。详情见日志。")
+            else:
+                now = datetime.now()
+                self.countdown_days.refresh(now.date())
+                self.update_countdowns(now, force=True)
+            return
         if event_id in (SLEEP_CARD_ID, QUOTA_CARD_ID):
             self.widgets.dismiss(event_id, due)
             return
@@ -775,9 +907,77 @@ class CampusWindow(QWidget):
         if term:
             for number in range(1, term["week_count"] + 1):
                 self.week_selector.addItem(f"第 {number} 周", number)
-            self.week_selector.setCurrentIndex(max(0, self.week_selector.findData(selection)))
-        self.week_selector.setVisible(term is not None)
+        self.select_schedule_week(selection)
+        self.week_controls.setVisible(term is not None)
         self.week_selector.blockSignals(False)
+
+    @staticmethod
+    def step_controls(selector, unit, callback):
+        container = QWidget()
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(3)
+        buttons = tuple(QPushButton(symbol) for symbol in ("−", "+"))
+        for button, delta, label in zip(buttons, (-1, 1), (f"前一{unit}", f"后一{unit}")):
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.clicked.connect(lambda _, offset=delta: callback(offset))
+        row.addWidget(buttons[0])
+        row.addWidget(selector)
+        row.addWidget(buttons[1])
+        return container, buttons
+
+    def step_day(self, offset):
+        today = date.today()
+        term = self.current_term()
+        current = self.schedule_date(today, term)
+        target = current + timedelta(days=offset)
+        weekday = target.weekday() + 1
+        if 0 <= current.weekday() + offset < 7:
+            self.day.setCurrentIndex(weekday)
+            return
+        selection = week_number(term, target) if term else None
+        monday = target - timedelta(days=target.weekday())
+        if selection is None and monday != today - timedelta(days=today.weekday()):
+            selection = QDate(monday.year, monday.month, monday.day)
+        self.select_schedule_day(weekday, selection)
+
+    def go_to_today(self):
+        self.select_schedule_day(0, None)
+
+    def select_schedule_day(self, weekday_index, week):
+        with QSignalBlocker(self.day), QSignalBlocker(self.week_selector):
+            self.select_schedule_week(week)
+            self.day.setCurrentIndex(weekday_index)
+        self.refresh()
+
+    def select_schedule_week(self, selection):
+        selector = self.week_selector
+        last = selector.count() - 1
+        if isinstance(selector.itemData(last), QDate):
+            selector.removeItem(last)
+        if isinstance(selection, QDate):
+            selector.addItem(f"{selection.toString('MM-dd')} 起 · 学期外", selection)
+        selector.setCurrentIndex(max(0, selector.findData(selection)))
+
+    def schedule_date(self, today, term):
+        weekday = self.day.currentIndex() - 1 if self.day.currentIndex() else today.weekday()
+        week = self.week_selector.currentData()
+        if isinstance(week, QDate):
+            monday = week.toPython()
+        elif term and week is not None:
+            monday = date.fromisoformat(term["start_date"]) + timedelta(weeks=week - 1)
+        else:
+            monday = today - timedelta(days=today.weekday())
+        return monday + timedelta(days=weekday)
+
+    def step_week(self, offset):
+        term = self.current_term()
+        if term is not None:
+            start = date.fromisoformat(term["start_date"])
+            week = (self.schedule_date(date.today(), term) - start).days // 7 + 1
+            number = min(term["week_count"], max(1, week + offset))
+            self.select_schedule_day(self.day.currentIndex(), number)
 
     def change_term(self):
         self.settings.setValue("selected_term", self.term_selector.currentData())
@@ -933,15 +1133,11 @@ class CampusWindow(QWidget):
     def refresh(self, now=None):
         now = now or datetime.now()
         try:
-            today = now.weekday()
-            weekday = today if self.day.currentIndex() == 0 else self.day.currentIndex() - 1
             term = self.current_term()
-            week = self.week_selector.currentData()
-            view_date = now.date() + timedelta(days=weekday - today)
+            view_date = self.schedule_date(now.date(), term)
+            weekday = view_date.weekday()
             if term:
-                week = week if week is not None else week_number(term, now.date())
-                if week is not None:
-                    view_date = date.fromisoformat(term["start_date"]) + timedelta(weeks=week - 1, days=weekday)
+                week = week_number(term, view_date)
                 courses = self.store.timetable.day_courses(term, week, weekday)
             else:
                 courses = self.store.courses(weekday)
@@ -955,7 +1151,7 @@ class CampusWindow(QWidget):
             return
         label = f"{view_date:%m 月 %d 日} · {WEEKDAYS[weekday]}"
         if term:
-            label = label + f" · 第 {week} 周" if week else "当前日期在学期之外"
+            label += f" · 第 {week} 周" if week else " · 学期外"
         self.day_label.setText(label)
         upcoming = next_course(courses, now) if view_date == now.date() else None
         self.fill("courses", courses, (
@@ -967,9 +1163,11 @@ class CampusWindow(QWidget):
         self.fill("events", events, (
             (self.copy_text("completed_event", name=row["name"]) if row.get("completed") else row["name"],
              interface_text(self.tone, "旧版倒计时" if row.get("legacy_countdown") else KINDS[row["kind"]]),
-             row["due"].replace("T", " "), row.get("location", ""))
+             " – ".join(row[key].replace("T", " ") for key in ("due", "end") if row.get(key)), row.get("location", ""))
             for row in events
         ))
+        if self.group == "days":
+            self.countdown_days.refresh(now.date())
         self.last_view = now.replace(second=0, microsecond=0)
 
     @staticmethod
@@ -1095,6 +1293,7 @@ class CampusWindow(QWidget):
         if self.exiting:
             return
         now = datetime.now()
+        self.rotate_theme(now)
         expired = 0
         second = now.replace(microsecond=0)
         if self.last_event_expiry != second:
@@ -1120,12 +1319,13 @@ class CampusWindow(QWidget):
         except sqlite3.Error:
             logging.exception("Could not check course reminders")
         if reminders or notices or sleep_reminder:
+            tone = self.text_tone()
             lines = [sleep_reminder] if sleep_reminder else []
-            lines += [event_reminder_text(self.tone, row, KINDS[row["kind"]]) for row in reminders]
+            lines += [event_reminder_text(tone, row, KINDS[row["kind"]]) for row in reminders]
             lines += [self.copy_text("course_reminder", name=row["name"], due=f'{row["starts_at"]:%m-%d %H:%M:%S}',
                                      location=f' · {row["room"]}' if row["room"] else "")
                       + f'（{ATTENDANCE[row["attendance"]]} · 提前 {format_duration(row["lead"])}）\n'
-                      + course_attendance_text(self.tone, "start", row["attendance"])
+                      + course_attendance_text(tone, "start", row["attendance"])
                       for row in notices]
             message = lines[:3]
             if len(lines) > 3:
@@ -1134,7 +1334,7 @@ class CampusWindow(QWidget):
                 title = "作息提醒"
             else:
                 title = self.copy_text("course_reminder_title" if notices and not reminders else "reminder_title")
-            self.notify(title, "\n".join(message), page=2 if sleep_reminder and not reminders and not notices else 1)
+            self.notify(title, "\n".join(message), page=3 if sleep_reminder and not reminders and not notices else 1)
     def update_countdowns(self, now, force=False):
         if self.exiting:
             return
@@ -1143,6 +1343,26 @@ class CampusWindow(QWidget):
             return
         try:
             events = self.store.active_countdowns(now)
+            for event in events:
+                kind = event["kind"]
+                end = event.get("end")
+                ending = bool(end and now >= datetime.fromisoformat(event["due"]))
+                color_key = "end_color_seconds" if ending else "start_color_seconds"
+                event["kind_label"] = interface_text(self.text_tone(), KINDS[kind])
+                event["color_seconds"] = event.get(color_key, event_color_defaults(self.settings, kind, color_key))
+                if end:
+                    event["event_phase"] = "end" if ending else "start"
+                if ending:
+                    event["completion_due"], event["due"] = event["due"], end
+                    event["end_color"] = self.course_end_color
+            threshold = self.settings.value("day_color_threshold", DEFAULT_DAY_THRESHOLD, type=int)
+            for record in self.store.countdown_days(desktop_only=True):
+                target = record["target"]
+                days = (date.fromisoformat(target) - now.date()).days
+                due = target + "T00:00:00"
+                events.append(dict(id=DAY_PREFIX + record["id"], name=record["name"], due=due,
+                                   sort_due=datetime.max.isoformat() if days < 0 else due,
+                                   day_date=target, day_delta=days, day_threshold=threshold))
             if self.course_countdown_action.isChecked() and not self.course_countdown_hidden:
                 clocks = self.store.timetable.course_countdown(now, self.current_term(), self.store.courses)
                 if clocks:

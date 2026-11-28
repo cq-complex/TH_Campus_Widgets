@@ -1,8 +1,28 @@
 from dataclasses import dataclass
 
-from .game_tones import ATTENDANCE_NOTES, COURSE_NOTES, VOICES
+from . import game_tones, reality_tones, sui_tones
+from .dialects import EVENT_KINDS, dialect_variant
+from .empty_course_copy import DIALECT_EMPTY_COURSES, EMPTY_COURSES
 from .operator_tones import COURSE_ATTENDANCE_COPY, COURSE_CLOCK_COPY, OPERATOR_TEXT, OPERATOR_UI, SCHOOL_REMINDERS
+from .study_operator_tones import OPERATORS
 
+VOICES = {
+    **game_tones.VOICES, **reality_tones.VOICES, **sui_tones.VOICES,
+    **{key: {
+        "test_message": tone.preview,
+        "test_title": f"{tone.name} · {tone.heading}试送",
+        "countdown_title": tone.heading,
+        "countdown_extra": f"{tone.heading} · 另有 {{count}} 项",
+        "reminder_title": f"{tone.heading} · 提醒",
+        "course_reminder_title": f"{tone.heading} · 上课",
+        **{f"{kind}_reminder": "{kind}「{name}」 · {due}{place}。" + line
+           for kind, line in zip(EVENT_KINDS, tone.events, strict=True)},
+    } for key, tone in OPERATORS.items()},
+}
+COURSE_NOTES = {**game_tones.COURSE_NOTES, **reality_tones.COURSE_NOTES, **sui_tones.COURSE_NOTES,
+                **{key: tone.course for key, tone in OPERATORS.items()}}
+ATTENDANCE_NOTES = {**game_tones.ATTENDANCE_NOTES, **reality_tones.ATTENDANCE_NOTES, **sui_tones.ATTENDANCE_NOTES,
+                    **{key: tone.attendance for key, tone in OPERATORS.items()}}
 
 @dataclass(frozen=True)
 class Accent:
@@ -35,6 +55,12 @@ ACCENTS = {
     "magenta": Accent("洋红色", "#a32a60", "#ff9bc7"),
     "bright_blue": Accent("亮蓝色", "#065dbf", "#6cbbff"),
     "deep_blue": Accent("深蓝色", "#203a74", "#a0b1f5"),
+    "red_purple": Accent("红紫色", "#8c286e", "#ed91dc"),
+    "brown": Accent("棕色", "#784833", "#d9aa92"),
+    "dark_gray": Accent("深灰色", "#3e4148", "#9da1a9"),
+    "deep_red": Accent("深红色", "#81243d", "#ed809b"),
+    "light_green": Accent("浅绿色", "#41723c", "#b3e5a5"),
+    "light_yellow": Accent("浅黄色", "#78652c", "#f9e7a7"),
 }
 TONES = {"default": "默认语气", "kaltsit": "凯尔希/凯尔希·思衡托", "haruka": "遥",
          "amiya": "阿米娅/阿米娅（近卫升变）/阿米娅（医疗升变）", "priestess": "普瑞赛斯",
@@ -44,7 +70,9 @@ TONES = {"default": "默认语气", "kaltsit": "凯尔希/凯尔希·思衡托",
          "mizuki": "水月", "shu": "黍", "dusk": "夕", "clementia": "克莱门莎", "typhon": "提丰",
          "archetto": "空弦", "ling": "令", "necrass": "死芒", "reed": "苇草/焰影苇草",
          "eyjafjalla": "艾雅法拉/纯烬艾雅法拉",
-         "chen": "陈/假日威龙陈/赤刃明霄陈", "talulah": "塔露拉"}
+         "chen": "陈/假日威龙陈/赤刃明霄陈", "talulah": "塔露拉", "arknights_durin": "杜林（明日方舟）",
+         "w": "W/维什戴尔", "nian": "年", "chongyue": "重岳", "yu": "余", "wang": "望"}
+TONES.update({key: tone.name for key, tone in OPERATORS.items()})
 PRESETS = {"default": ("默认主题", "blue", "default"),
            **{key: (TONES[key], color, key) for key, color in {
                "kaltsit": "lime", "haruka": "pink", "amiya": "sky_blue", "priestess": "purple",
@@ -53,15 +81,25 @@ PRESETS = {"default": ("默认主题", "blue", "default"),
                "hooh": "teal", "hoshiguma": "green",
            "mizuki": "sea_blue", "shu": "wheat_yellow", "dusk": "teal", "clementia": "sky_blue", "typhon": "lavender",
            "archetto": "orange", "ling": "blue", "necrass": "purple", "reed": "yellow", "eyjafjalla": "pink",
-           "chen": "deep_blue", "talulah": "gray",
+           "chen": "deep_blue", "talulah": "gray", "arknights_durin": "yellow", "w": "red",
+           "nian": "red", "chongyue": "brown", "yu": "magenta", "wang": "dark_gray",
            }.items()}}
+PRESETS.update({key: (tone.name, tone.color, key) for key, tone in OPERATORS.items()})
 AVATAR_DIRECTORY = "character_avatar"
-AVATAR_FILES = {key: f"arknights/{'hoolheyak' if key == 'hooh' else key}.png" for key in PRESETS if key != "default"}
+AVATAR_FILES = {key: f"arknights/{'hoolheyak' if key == 'hooh' else key.removeprefix('arknights_')}.png"
+                for key in PRESETS if key != "default" and not key.startswith(("endfield_", "zzz_"))}
+# Keep the 0.15.1 preset ID so saved appearances and rotation rules still select 乌啾.
+AVATAR_FILES["territoriya"] = "arknights/ukusik.png"
 THEME_GROUPS = {"默认": ("default",), "明日方舟": tuple(AVATAR_FILES)}
+for folder, game in (("endfield", "明日方舟：终末地"), ("zzz", "绝区零")):
+    prefix = f"{folder}_"
+    keys = tuple(key for key in OPERATORS if key.startswith(prefix))
+    THEME_GROUPS[game] = keys
+    AVATAR_FILES.update({key: f"{folder}/{key.removeprefix(prefix)}.png" for key in keys})
 for folder, game, characters in (
     ("stellasora", "星塔旅人", (
         ("noya", "尘沙/尘沙（原初）", "light_cyan"), ("firenze", "翡冷翠", "grass_green"),
-        ("firefly", "火垂", "orange"),
+        ("firefly", "火垂", "orange"), ("chixia", "赤霞", "magenta"),
     )),
     ("starrail", "崩坏：星穹铁道", (
         ("firefly", "流萤", "teal"), ("silverwolf", "银狼/银狼Lv.999", "blue_violet"),
@@ -70,6 +108,11 @@ for folder, game, characters in (
     ("nte", "异环", (
         ("lacrimosa", "安魂曲", "magenta"), ("akanerin", "明音凛", "bright_blue"),
         ("elyms", "曳尔沐", "sky_blue"),
+    )),
+    ("wuwa", "鸣潮", (("chixia", "炽霞", "red"),)),
+    ("genshin", "原神", (("durin", "杜林（原神）", "red_purple"),)),
+    ("reality", "现实人物", (
+        ("leijun", "雷军", "orange"), ("wangteng", "王腾", "yellow"), ("chiangkaishek", "常凯申", "blue"),
     )),
 ):
     keys = []
@@ -80,6 +123,17 @@ for folder, game, characters in (
         AVATAR_FILES[key] = f"{folder}/{filename}.png"
         keys.append(key)
     THEME_GROUPS[game] = tuple(keys)
+THEME_GROUPS = {game: THEME_GROUPS.get(game, ()) for game in (
+    "默认", "明日方舟", "明日方舟：终末地", "崩坏：星穹铁道", "绝区零", "原神", "崩坏3",
+    "鸣潮", "战双帕弥什", "异环", "蔚蓝档案", "星塔旅人", "现实人物",
+)}
+RETRAVELLER_THEMES = {
+    "ceobe": "endfield_kay",
+    "surtr": "endfield_laevatain",
+    "typhon": "endfield_typhoeus",
+    "eyjafjalla": "endfield_ardelia",
+    "angelina": "endfield_gilberta",
+}
 DEFAULT_TEXT = {
     "empty_courses": "这一天没有课程",
     "empty_events": "暂无事件",
@@ -186,7 +240,7 @@ UI_TEXT = {"kaltsit": {
     "保存": "保存记录", "取消": "取消操作", "关闭": "收起",
     "课程测验": "测验", "考试": "正式考试", "作业截止": "作业提交",
     "个人活动": "个人安排", "其他": "其他事项", "提前提醒": "预先通知",
-    "倒计时提醒": "监测剩余时间", "到点自动删除": "到达目标时间后移除记录",
+    "倒计时提醒": "监测剩余时间", "到点或结束后自动删除": "到点或结束后移除记录",
     "添加学期…": "登记学期…", "编辑当前学期…": "修订当前学期…",
     "查看学期课表…": "核对学期课表…", "删除当前学期…": "移除当前学期…",
     "导出 JSON…": "备份 JSON…", "导入 JSON…": "载入 JSON…",
@@ -211,10 +265,26 @@ UI_TEXT = {"kaltsit": {
     "保存": "记好啦", "提前提醒": "提前递便签", "添加时间": "加个提醒时间",
     "保存失败": "这笔没记下", "导入失败": "这份课表没读进来",
     "课程测验": "小测", "个人活动": "私人安排",
-}, **OPERATOR_UI}
+}, **OPERATOR_UI, **game_tones.GAME_UI, **reality_tones.UI,
+    **{key: {"语气预览": f"{tone.heading}预览", "测试提醒": "试送提醒"} for key, tone in OPERATORS.items()}}
 
 
 def phrasing(tone, key, **values):
+    tone, dialect = dialect_variant(tone)
+    if key == "empty_courses":
+        if dialect and tone in DIALECT_EMPTY_COURSES:
+            return DIALECT_EMPTY_COURSES[tone]
+        if tone in EMPTY_COURSES:
+            return EMPTY_COURSES[tone]
+    if dialect is not None:
+        if key == "test_message":
+            return dialect.preview
+        if key in ("countdown_note", "countdown_urgent"):
+            return dialect.countdown[key == "countdown_urgent"]
+        if key in ("course_start_urgent", "course_end_urgent"):
+            return dialect.course[key == "course_end_urgent"]
+        if key == "course_reminder":
+            return DEFAULT_TEXT[key].format(**values) + "。" + dialect.course[0]
     if tone in VOICES:
         if key in ("course_start_urgent", "course_end_urgent"):
             return COURSE_NOTES[tone][key == "course_end_urgent"]
@@ -226,13 +296,17 @@ def phrasing(tone, key, **values):
 
 
 def interface_text(tone, source):
+    tone, _ = dialect_variant(tone)
     return UI_TEXT.get(tone, {}).get(source, source)
 
 
 def event_reminder_text(tone, event, label):
+    tone, dialect = dialect_variant(tone)
     location = event.get("location", "")
     place = phrasing(tone, "event_place", location=location) if location else ""
     values = dict(kind=label, name=event["name"], due=event["due"].replace("T", " "), location=location, place=place)
+    if dialect is not None and event["kind"] in EVENT_KINDS:
+        return DEFAULT_TEXT["event_reminder"].format(**values) + "。" + dialect.events[EVENT_KINDS.index(event["kind"])]
     key = f'{event["kind"]}_reminder'
     tone_text = VOICES.get(tone, TONE_TEXT.get(tone, {}))
     if key not in tone_text and key not in DEFAULT_TEXT:
@@ -244,10 +318,11 @@ def event_reminder_text(tone, event, label):
 
 
 def course_attendance_text(tone, phase, attendance):
+    tone, dialect = dialect_variant(tone)
     order = {"required": 0, "recommended": 1, "optional": 2}
-    return ATTENDANCE_NOTES.get(tone, COURSE_ATTENDANCE_COPY.get(tone, COURSE_ATTENDANCE_COPY["default"]))[phase == "end"][
-        order.get(attendance, 1)
-    ]
+    notes = dialect.attendance if dialect else ATTENDANCE_NOTES.get(
+        tone, COURSE_ATTENDANCE_COPY.get(tone, COURSE_ATTENDANCE_COPY["default"]))
+    return notes[phase == "end"][order.get(attendance, 1)]
 
 
 def blend(base, accent, weight):

@@ -1,0 +1,115 @@
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
+
+from campuswidgets.data import Store, clean_record
+from campuswidgets.event_options import next_occurrence, route_url, valid_link
+
+
+class EventOptionTests(unittest.TestCase):
+    def setUp(self):
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.folder = Path(root.name)
+        self.store = Store(self.folder / "profile.sqlite3")
+        self.addCleanup(self.store.db.close)
+        self.start = datetime(2030, 1, 31, 10)
+        self.end = self.start + timedelta(hours=1)
+        self.event = clean_record("events", dict(
+            name="阶段任务", kind="school", due=self.start.isoformat(), end=self.end.isoformat(),
+            url="https://example.org/meeting", leads=[300], countdown=True, start_color_seconds=12, end_color_seconds=90,
+        ))
+
+    def test_interval_keeps_options_and_remains_active_until_finish(self):
+        self.store.save("events", dict(self.event, delete_on_final=True))
+        now = self.start - timedelta(minutes=5)
+        self.assertEqual(len(self.store.claim_reminders(now)), 1)
+        [active] = self.store.active_countdowns(self.start)
+        self.assertEqual(active["end"], self.end.isoformat())
+        self.assertEqual(active["url"], self.event["url"])
+        self.assertEqual(active["kind"], "school")
+        self.assertEqual((active["start_color_seconds"], active["end_color_seconds"]), (12, 90))
+        self.assertEqual(self.store.delete_due_events(self.start), 0)
+        self.assertEqual(self.store.active_countdowns(self.end), [])
+        self.assertEqual(self.store.delete_due_events(self.end), 1)
+
+    def test_repeated_occurrences_keep_the_anchor_duration_and_unique_reminders(self):
+        event = dict(self.event, repeat={"mode": "monthly"})
+        self.store.save("events", event)
+        initial_time = self.start - timedelta(minutes=5)
+        self.assertEqual(len(self.store.claim_reminders(initial_time)), 1)
+        self.assertEqual(self.store.claim_reminders(initial_time), [])
+        self.store.complete_countdown(event["id"], event["due"], self.start)
+        [february] = self.store.events()
+        self.assertEqual(february["due"], "2030-02-28T10:00:00")
+        self.assertEqual(february["end"], "2030-02-28T11:00:00")
+        self.assertEqual(february["repeat_anchor"], event["due"])
+        february_reminder = datetime(2030, 2, 28, 9, 56)
+        self.assertEqual(len(self.store.claim_reminders(february_reminder)), 1)
+        self.assertEqual(self.store.claim_reminders(february_reminder), [])
+        self.assertEqual(self.store.delete_due_events(datetime(2030, 3, 1)), 1)
+        self.assertEqual(self.store.events()[0]["due"], "2030-03-31T10:00:00")
+
+    def test_calendar_repeat_modes_and_gap_after_sleep(self):
+        start = datetime(2032, 2, 29, 14, 15, 16)
+        self.assertEqual(next_occurrence(start, start, {"mode": "yearly"}), datetime(2033, 2, 28, 14, 15, 16))
+        self.assertEqual(next_occurrence(start, start, {"mode": "weekly"}), start + timedelta(weeks=1))
+        weekday = (start.weekday() + 1) % 7
+        self.assertEqual(next_occurrence(start, start, {"mode": "weekdays", "weekdays": [weekday]}),
+                         start + timedelta(days=1))
+        self.assertEqual(next_occurrence(start, start, {"mode": "weeks", "weeks": 3}), start + timedelta(weeks=3))
+        self.assertEqual(next_occurrence(start, start + timedelta(days=10), {"mode": "custom", "seconds": 5}),
+                         start + timedelta(days=10, seconds=5))
+
+    def test_upcoming_repeat_can_remind_while_an_interval_is_running(self):
+        event = dict(self.event, repeat={"mode": "custom", "minutes": 30})
+        self.store.save("events", event)
+        now = self.start + timedelta(minutes=27)
+        [reminder] = self.store.claim_reminders(now)
+        self.assertEqual(reminder["due"], (self.start + timedelta(minutes=30)).isoformat())
+        self.assertEqual(self.store.claim_reminders(now), [])
+        [current] = self.store.active_countdowns(now)
+        self.assertEqual(current["due"], event["due"])
+
+    def test_validation_and_json_round_trip(self):
+        for value in ("javascript:alert(1)", "file:///C:/", "https://", "https://example.org:99999"):
+            self.assertFalse(valid_link(value))
+        with self.assertRaisesRegex(ValueError, "结束时间"):
+            self.store.save("events", dict(self.event, end=self.event["due"]))
+        with self.assertRaisesRegex(ValueError, "重复间隔"):
+            self.store.save("events", dict(self.event, repeat={"mode": "custom"}))
+        event = dict(self.event, repeat={"mode": "daily"}, repeat_anchor=self.event["due"],
+                     allow_route=True, location="东区 A&B #2")
+        self.store.save("events", event)
+        self.store.save_day("开学", "2030-09-01", show_on_desktop=True)
+        self.store.save_day("纪念日", "2031-01-01")
+        target = self.folder / "export.json"
+        self.store.export_json(target)
+        imported = Store(self.folder / "import.sqlite3")
+        self.addCleanup(imported.db.close)
+        imported.import_json(target)
+        self.assertEqual(imported.events(), [event])
+        self.assertEqual(imported.countdown_days(), self.store.countdown_days())
+        [pinned] = imported.countdown_days(desktop_only=True)
+        self.assertEqual(pinned["name"], "开学")
+        imported.hide_day_on_desktop(pinned["id"])
+        self.assertEqual(imported.countdown_days(desktop_only=True), [])
+        self.assertEqual(len(imported.countdown_days()), 2)
+
+    def test_event_route_requires_opt_in_and_encodes_location_as_one_parameter(self):
+        location = "东区 A&B #2?门=1"
+        self.assertEqual(route_url(dict(location=location)), "")
+        self.assertNotIn("allow_route", clean_record("events", dict(self.event, allow_route=True, location=" ")))
+        self.assertNotIn("allow_route", clean_record(
+            "events", dict(self.event, allow_route=True, countdown=False, location=location)))
+        event = dict(self.event, allow_route=True, location=location)
+        self.store.save("events", event)
+        [active] = self.store.active_countdowns(self.start)
+        url = urlsplit(route_url(active))
+        self.assertEqual((url.scheme, url.netloc, url.path, url.fragment), ("https", "map.baidu.com", "/search", ""))
+        self.assertEqual(parse_qs(url.query), {"querytype": ["s"], "wd": [location]})
+        self.store.save("events", dict(event, allow_route=False))
+        [active] = self.store.active_countdowns(self.start)
+        self.assertEqual(route_url(active), "")
