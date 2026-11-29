@@ -136,7 +136,13 @@
     "interface.无法写入本地数据库。详情见日志。": "本地档案未能写入。请核对运行日志。",
     "interface.学期课表": "学期课表档案",
     "interface.默认节次和时间": "默认课时安排",
-    "event_reminder.school": "学校活动「{name}」 · {due}{place}。核对集合要求。若行程太密，给自己留出休息时间。"
+    "event_reminder.school": "学校活动「{name}」 · {due}{place}。核对集合要求。若行程太密，给自己留出休息时间。",
+    "pomodoro.focus_note": "博士，先处理足以改变结果的那一步。",
+    "pomodoro.break_note": "休息本身是计划的一部分，离开屏幕。",
+    "pomodoro.focus_done": "记录结论。体力恢复之后再考虑扩大范围。",
+    "pomodoro.break_done": "检查状态，下一段只设一个目标。",
+    "sleep.schedule_has_classes": "博士，核对第一节的时间和地点。其余准备可以留到醒来之后。",
+    "sleep.schedule_no_classes": "课表空出了一天。请把这段空档用于恢复体力。"
   },
   "dialect": {}
 }

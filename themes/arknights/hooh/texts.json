@@ -43,7 +43,13 @@
     "reset_note.1": "将来可能查证的记录，应保留独立副本。",
     "reset_note.2": "这是档案移除前的最后核查。",
     "interface.测试提醒": "回读测试",
-    "interface.语气预览": "档案示例"
+    "interface.语气预览": "档案示例",
+    "pomodoro.focus_note": "选一份值得细读的档案，别让页码牵着你跑。",
+    "pomodoro.break_note": "把档案卷起，活动一下脖子。",
+    "pomodoro.focus_done": "这份证据已入档。暂时离席，不急着写结论。",
+    "pomodoro.break_done": "可以展开下一卷了。先分清记载和推测。",
+    "sleep.schedule_has_classes": "核查最早一份课业档案的时间与地点，再把册子归位。",
+    "sleep.schedule_no_classes": "未找到课程条目。暂且封存这页，留待清醒后续写。"
   },
   "dialect": {}
 }

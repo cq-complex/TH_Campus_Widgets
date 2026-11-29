@@ -42,7 +42,13 @@
     "reset_note.1": "后续还需要的记录请保存副本。",
     "reset_note.2": "最后一次核对，随后执行。",
     "interface.测试提醒": "测试通知通路",
-    "interface.语气预览": "简报预览"
+    "interface.语气预览": "简报预览",
+    "pomodoro.focus_note": "核对眼下这一段的目标，余项留待交接。",
+    "pomodoro.break_note": "这里暂时封存，休息结束再重开。",
+    "pomodoro.focus_done": "本段结案。把未解决事项写进下一份记录。",
+    "pomodoro.break_done": "下一轮可开始，先复核你准备接手的那一项。",
+    "sleep.schedule_has_classes": "核实首个到场时段，材料集中放置，余事留待休息后处理。",
+    "sleep.schedule_no_classes": "课程表可以封存一日。休息完成前无须重新排布它。"
   },
   "dialect": {}
 }

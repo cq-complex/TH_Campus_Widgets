@@ -39,7 +39,13 @@
     "reset_note.1": "想留的资料先备份。省得清完再翻整艘舰。",
     "reset_note.2": "最后一眼，博士。看明白了就你来确认。",
     "interface.语气预览": "精英干员待办预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "钟开了就冲这一项！但先把旁边的页面都收好。",
+    "pomodoro.break_note": "装备放下，活动肩膀，现在不必冲。",
+    "pomodoro.focus_done": "这一段漂亮收工！留好记录，去喘口气。",
+    "pomodoro.break_done": "站稳了再开下一轮，先给我指出你要处理的那处。",
+    "sleep.schedule_has_classes": "第一节要在哪报到？确认完就把包放稳，明早才冲得痛快！",
+    "sleep.schedule_no_classes": "这天不用冲出门赶课啦。把台灯关了，踏踏实实恢复点劲儿。"
   },
   "dialect": {}
 }

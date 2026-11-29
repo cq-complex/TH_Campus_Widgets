@@ -39,7 +39,13 @@
     "reset_note.1": "想留下的，先抄到别处吧。",
     "reset_note.2": "最后再看看，确定要从空白的一页开始吗？",
     "interface.语气预览": "吧台留条预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "手先放轻。这一段，练熟眼前这一遍就好。",
+    "pomodoro.break_note": "刀放稳了就歇歇手吧，钟会继续走。",
+    "pomodoro.focus_done": "这遍做完了。留个记号，下一遍等会儿再做。",
+    "pomodoro.break_done": "好了。想的话，我们从刚才最生疏的地方再来一遍。",
+    "sleep.schedule_has_classes": "只看第一节就好。书放稳了，我们把灯轻轻关掉吧。",
+    "sleep.schedule_no_classes": "没有课程要赶，可以慢些。先把工具放下，再睡一会儿。"
   },
   "dialect": {}
 }

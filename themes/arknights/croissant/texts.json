@@ -39,7 +39,13 @@
     "reset_note.1": "有用的签收凭证先备份，免得往后又找。",
     "reset_note.2": "最后一次核对，老板。都没问题就请确认。",
     "interface.语气预览": "老板的签收单预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "这一轮先称清分量，只做最划算的一件。",
+    "pomodoro.break_note": "账本先合咯，起来活动活动，省下来的是真力气。",
+    "pomodoro.focus_done": "这笔账结清啦，收据放好，先歇一单。",
+    "pomodoro.break_done": "柜台重新开张！下一件先看看值不值得占用这段钟。",
+    "sleep.schedule_has_classes": "先看第一节的出发时间！书包打点好，省回来的功夫拿去睡。",
+    "sleep.schedule_no_classes": "这天课表没交易，别让熬夜悄悄从你这里多收一笔。"
   },
   "dialect": {}
 }

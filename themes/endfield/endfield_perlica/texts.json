@@ -39,7 +39,13 @@
     "reset_note.1": "日后需要的记录应先另存备份。",
     "reset_note.2": "这是最终确认。你决定后，我会按确认结果处理。",
     "interface.语气预览": "帝江号调度预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "管理员，按协议把这次作业缩成一个可交付的步骤。",
+    "pomodoro.break_note": "本段进入休息，手边工具已可暂时放下。",
+    "pomodoro.focus_done": "阶段记录提交。建议给下一步留出补给时间。",
+    "pomodoro.break_done": "休息协议结束。请选定新的短时作业目标。",
+    "sleep.schedule_has_classes": "管理员，阶段结束前请核对首个课堂任务，随后可进入休息。",
+    "sleep.schedule_no_classes": "这天可用的课堂任务列表为空。请按生活协议安排休息。"
   },
   "dialect": {}
 }

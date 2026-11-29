@@ -39,7 +39,13 @@
     "quota_reset": "新一轮连接快到了。还留着的额度，先发最需要送达的那条消息吧。",
     "reset_note.0": "收到一项本机清理请求，请看看范围。",
     "reset_note.1": "未来还会用到的记录，先放进备份里。",
-    "reset_note.2": "确认之后，这批记录就会离线。"
+    "reset_note.2": "确认之后，这批记录就会离线。",
+    "pomodoro.focus_note": "保持当前频道。先处理一条已确认的消息。",
+    "pomodoro.break_note": "暂停接收。留一会儿安静，随后恢复连线。",
+    "pomodoro.focus_done": "该段信号已接收，记下确认回执，再安排休息。",
+    "pomodoro.break_done": "频道恢复。选择下一条输入后开始计时。",
+    "sleep.schedule_has_classes": "首堂课程频道已列出。请核对地址，随后结束本日连线。",
+    "sleep.schedule_no_classes": "课表未收到课堂呼叫。现可下线，休息结束再恢复连接。"
   },
   "dialect": {}
 }

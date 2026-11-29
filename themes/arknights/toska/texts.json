@@ -39,7 +39,13 @@
     "reset_note.1": "日后还要读到的，值得另留一份。",
     "reset_note.2": "最后请再确认一回，您若决定了，便可执行。",
     "interface.语气预览": "河岸读记预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先把手头这一件做完，旁的留在风雪之外。",
+    "pomodoro.break_note": "往暖和处挪一点，手指松开，缓一缓。",
+    "pomodoro.focus_done": "这一段已走完，记下雪地上的路标再歇。",
+    "pomodoro.break_done": "暖过手再继续。下一段路，先认准落脚处。",
+    "sleep.schedule_has_classes": "把第一节的去处确认好，书放门边，今晚就别再走动了。",
+    "sleep.schedule_no_classes": "没有上课的路要走。回暖和的地方，慢慢睡下吧。"
   },
   "dialect": {}
 }

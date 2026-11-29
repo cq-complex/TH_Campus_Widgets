@@ -41,7 +41,13 @@
     "reset_note.2": "确定的话，我们就从一张空白清单开始。",
     "interface.测试提醒": "试投递提醒",
     "interface.语气预览": "试读便签",
-    "event_reminder.school": "捎来一张校园便签：「{name}」{due}{place}。和同行的人提前约好在哪儿碰头吧。"
+    "event_reminder.school": "捎来一张校园便签：「{name}」{due}{place}。和同行的人提前约好在哪儿碰头吧。",
+    "pomodoro.focus_note": "先把最要紧的那件放在行囊顶上吧。",
+    "pomodoro.break_note": "现在可以把包放下啦，肩膀也一起放松。",
+    "pomodoro.focus_done": "这一段顺利送到了！下一程之前，先喝口水。",
+    "pomodoro.break_done": "准备重新出发了吗？只带这一段用得上的东西。",
+    "sleep.schedule_has_classes": "把第一节要用的东西放到行囊最上层，醒来拿起来就能走。",
+    "sleep.schedule_no_classes": "这天的行囊不必赶早打包，睡个踏实觉吧。"
   },
   "dialect": {}
 }

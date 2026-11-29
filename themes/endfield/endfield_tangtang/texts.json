@@ -39,7 +39,13 @@
     "reset_note.1": "想留的就带走一份备份，别回来怪本当家。",
     "reset_note.2": "想好了没？最后点下去可就真的清空了。",
     "interface.语气预览": "清波寨告示预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "把手头能做的一块先拼好，其他件摊在旁边。",
+    "pomodoro.break_note": "拿手指敲敲桌子就好，别继续拧零件啦。",
+    "pomodoro.focus_done": "这部分拼起来了！先把松动的地方标好，再离桌。",
+    "pomodoro.break_done": "桌面还留着前一轮的图纸，现在选下一处继续。",
+    "sleep.schedule_has_classes": "把第一节要用的东西装进盒子，省得早起先翻一遍零件。",
+    "sleep.schedule_no_classes": "桌上没有课堂任务卡。把工具收拢，就能放心离开工位。"
   },
   "dialect": {}
 }

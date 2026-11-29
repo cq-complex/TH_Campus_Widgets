@@ -39,7 +39,13 @@
     "reset_note.1": "以后还要记得的事，请先留一份备份。",
     "reset_note.2": "博士，再看最后一遍。确定后这些记录就会消失。",
     "interface.语气预览": "终端便笺预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先写下我该记的这一件，别的可以等在后面。",
+    "pomodoro.break_note": "我把便签留在这边，你可以去看看窗外。",
+    "pomodoro.focus_done": "这段结束了。记得写下一个现在还能想起的细节。",
+    "pomodoro.break_done": "便签还在。下一段如果忘了方向，就低头看它。",
+    "sleep.schedule_has_classes": "我把第一节时间写在便签上了。你最好再对一下教室，然后就能休息。",
+    "sleep.schedule_no_classes": "这天没有课要记住。我留一张空便签，等你睡醒写想写的事。"
   },
   "dialect": {}
 }

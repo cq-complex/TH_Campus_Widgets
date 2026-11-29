@@ -43,7 +43,13 @@
     "interface.测试提醒": "试送一单",
     "interface.事件": "行程清单",
     "interface.语气预览": "试读便签",
-    "event_reminder.school": "校园快递！「{name}」{due} 开始{place}，先确认从哪个门进去！"
+    "event_reminder.school": "校园快递！「{name}」{due} 开始{place}，先确认从哪个门进去！",
+    "pomodoro.focus_note": "老板，锁定主单！杂事都放配送箱外头。",
+    "pomodoro.break_note": "频道静音，先去看看苹果派还热不热。",
+    "pomodoro.focus_done": "这单送达！先把回执存好，休息时间你来定。",
+    "pomodoro.break_done": "歇够了？下一单开跑前，先对一眼地址！",
+    "sleep.schedule_has_classes": "老板，看看首单在哪儿签收！书包打好包就关灯。",
+    "sleep.schedule_no_classes": "这天没课堂配送单！闹钟可以少排一趟，苹果派醒了再说。"
   },
   "dialect": {}
 }

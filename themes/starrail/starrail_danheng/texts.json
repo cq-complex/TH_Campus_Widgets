@@ -39,7 +39,13 @@
     "quota_reset": "行程即将换段。用当前余量处理最后一项记录。",
     "reset_note.0": "请查阅待移除的资料。",
     "reset_note.1": "先归档需要留存的记录。",
-    "reset_note.2": "核对无误后再执行。"
+    "reset_note.2": "核对无误后再执行。",
+    "pomodoro.focus_note": "先核实资料中一条明确的记录，逐项归类。",
+    "pomodoro.break_note": "智库已留存进度。离席片刻，回来再查。",
+    "pomodoro.focus_done": "这一段可以归档了。标明待核证处，稍后再续。",
+    "pomodoro.break_done": "查阅可继续。上次停在标记页，从那里开始。",
+    "sleep.schedule_has_classes": "第一节的时间及地点在表首。复核这两项之后，可以关闭智库。",
+    "sleep.schedule_no_classes": "智库未列出课堂安排。将此日暂记为空，可按原作息休息。"
   },
   "dialect": {}
 }

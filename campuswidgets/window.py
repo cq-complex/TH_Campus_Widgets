@@ -6,7 +6,7 @@ from math import ceil
 from PySide6.QtCore import QDate, QDateTime, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QPalette
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDateTimeEdit, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
     QScrollArea, QSizeGrip, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget,
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .theme_engine import ACCENTS, PRESETS, TONES, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
+from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, CountdownOverlay
@@ -24,9 +24,10 @@ from .course_options import AttendanceEditor, CourseReminderDialog, format_durat
 from .data import KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
 from .theme_engine import DIALECTS
 from .theme_engine.migration import canonical_id
-from .display import RESET_DISPLAY
+from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
 from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
+from .pomodoro import POMODORO_CARD_ID
 from .interface_copy import message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
@@ -34,9 +35,10 @@ from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
-from .timetable_grid import render_timetable, render_week
+from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
+from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 
 class ReminderEditor(QWidget):
@@ -431,6 +433,8 @@ class CampusWindow(QWidget):
             table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
             table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            if group == "courses":
+                table.setItemDelegate(CurrentPeriodDelegate(table))
             table.cellDoubleClicked.connect(lambda *_: self.edit())
             self.tables[group] = table
             page_layout.addWidget(table, 1)
@@ -445,8 +449,9 @@ class CampusWindow(QWidget):
         self.countdown_days = CountdownDays(store, self)
         self.countdown_days.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
         self.pages.addWidget(self.countdown_days)
-        self.widgets = WidgetsPanel(settings, self)
+        self.widgets = WidgetsPanel(settings, self, store=store)
         self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=3))
+        self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
         self.quota_tray_pending = False
         self.widgets.reader.changed.connect(self.show_tray_quota_result)
@@ -481,7 +486,7 @@ class CampusWindow(QWidget):
         tray_menu.addAction("设置…", self.show_settings)
         tray_menu.addAction("回收站…", self.show_recycle_bin)
         self.quota_refresh_action = tray_menu.addAction("立即刷新查询一次额度", self.request_tray_quota)
-        self.reset_display_action = tray_menu.addAction("强制重置DPI", self.reset_display)
+        self.reset_display_action = tray_menu.addAction(RESTART_DISPLAY_LABEL, self.reset_display)
         self.restore_countdown_action = tray_menu.addAction("重新打开倒计时", self.countdown_overlay.reveal)
         self.raise_topmost_action = tray_menu.addAction("重新置于最上层", lambda: self.ensure_topmost(force=True))
         self.restore_countdown_action.setEnabled(False)
@@ -786,8 +791,6 @@ class CampusWindow(QWidget):
         text_tone = self.text_tone()
         rephrase_widgets(self, text_tone)
         rephrase_widgets(self.countdown_overlay, text_tone)
-        self.countdown_overlay.set_theme(colors, self.copy_text, text_tone)
-        self.widgets.set_tone(text_tone, dark)
         self.week_view_button.setText(self.copy_text("timetable.week_view"))
         bg, text, muted, field, border, accent, alt = (colors[key] for key in (
             "bg", "text", "muted", "field", "border", "accent", "alt"
@@ -801,6 +804,8 @@ class CampusWindow(QWidget):
                             ("PlaceholderText", muted), ("Mid", border), ("ToolTipBase", field), ("ToolTipText", text)):
             palette.setColor(getattr(QPalette.ColorRole, role), QColor(color))
         QApplication.instance().setPalette(palette)
+        self.countdown_overlay.set_theme(colors, self.copy_text, text_tone)
+        self.widgets.set_tone(text_tone, dark, colors)
         r, g, b, _ = QColor(bg).getRgb()
         self.setStyleSheet(f"""
             QFrame#panel {{background: rgba({r}, {g}, {b}, 235); border: 1px solid {border}; border-radius: 17px;}}
@@ -828,6 +833,9 @@ class CampusWindow(QWidget):
         menu.exec(position)
 
     def complete_countdown(self, event_id, due):
+        if event_id == POMODORO_CARD_ID:
+            self.widgets.pomodoro.stop()
+            return
         if event_id.startswith(DAY_PREFIX):
             try:
                 self.store.hide_day_on_desktop(event_id.removeprefix(DAY_PREFIX))
@@ -956,6 +964,27 @@ class CampusWindow(QWidget):
     def go_to_today(self):
         self.select_schedule_day(0, None)
 
+    def jump_to_schedule_day(self, target, course_id):
+        self.switch(0)
+        term = self.current_term()
+        monday = target - timedelta(days=target.weekday())
+        today = date.today()
+        selection = None
+        if monday != today - timedelta(days=today.weekday()):
+            selection = week_number(term, target) if term else None
+            if selection is None:
+                selection = QDate(monday.year, monday.month, monday.day)
+        self.select_schedule_day(target.weekday() + 1, selection)
+        table = self.tables["courses"]
+        table.clearSelection()
+        table.setCurrentItem(None)
+        if course_id:
+            for index, course in enumerate(self.rows["courses"]):
+                if course["id"] == course_id:
+                    table.selectRow(index)
+                    table.scrollToItem(table.item(index, 0))
+                    break
+
     def select_schedule_day(self, weekday_index, week):
         with QSignalBlocker(self.day), QSignalBlocker(self.week_selector):
             self.select_schedule_week(week)
@@ -1029,9 +1058,7 @@ class CampusWindow(QWidget):
     def show_week_grid(self):
         term = self.current_term()
         day = self.schedule_date(date.today(), term)
-        monday = day - timedelta(days=day.weekday())
-        week = week_number(term, day) if term else None
-        title = f'{self.copy_text("timetable.week_view")} · {monday:%m-%d} – {monday + timedelta(days=6):%m-%d}'
+        title = self.copy_text("timetable.week_view")
         if term:
             title = f'{term["name"]} · {title}'
         try:
@@ -1040,14 +1067,17 @@ class CampusWindow(QWidget):
             logging.exception("Could not read weekly schedule")
             message(self, "warning", self.copy_text("timetable.week_view"), "读取失败，详情见日志")
             return
-        self.show_schedule_grid(title, render_week(term, courses, monday, week, self.colors), self)
+        self.show_schedule_grid(title, "", self, week_data=(term, courses, day))
 
-    def show_schedule_grid(self, title, html, parent):
+    def show_schedule_grid(self, title, html, parent, *, week_data=None):
         dialog = QDialog(parent)
         dialog.setWindowTitle(title)
         layout = QVBoxLayout(dialog)
-        browser = QTextBrowser()
-        browser.setHtml(html)
+        browser = QTextBrowser() if week_data is None else WeekScheduleBrowser()
+        if week_data is None:
+            browser.setHtml(html)
+        else:
+            self.week_grid_controls(layout, browser, *week_data)
         layout.addWidget(browser)
         close = QPushButton("关闭")
         close.clicked.connect(dialog.accept)
@@ -1055,6 +1085,84 @@ class CampusWindow(QWidget):
         bounds = self.screen().availableGeometry()
         dialog.resize(min(1150, bounds.width() - 40), min(780, bounds.height() - 40))
         self.exec_dialog(dialog)
+
+    def week_grid_controls(self, layout, browser, term, courses, day):
+        controls = QHBoxLayout()
+        layout.addLayout(controls)
+        picker = QDateEdit(QDate(day.year, day.month, day.day), calendarPopup=True, displayFormat="yyyy-MM-dd")
+        picker.setAccessibleName("选择周内日期")
+        previous, following = QPushButton("−"), QPushButton("+")
+        previous.setAccessibleName("上一周")
+        following.setAccessibleName("下一周")
+        previous.clicked.connect(lambda: picker.setDate(picker.date().addDays(-7)))
+        following.clicked.connect(lambda: picker.setDate(picker.date().addDays(7)))
+        controls.addWidget(previous)
+        selector = QComboBox()
+        if term:
+            selector.setAccessibleName("选择学期周次")
+            selector.addItem("学期外", None)
+            selector.model().item(0).setEnabled(False)
+            selector.addItem("本周", 0)
+            for number in range(1, term["week_count"] + 1):
+                selector.addItem(f"第 {number} 周", number)
+            controls.addWidget(selector)
+
+            def select_week(index):
+                week = selector.itemData(index)
+                if week is None:
+                    return
+                start = date.fromisoformat(term["start_date"])
+                chosen = date.today() if week == 0 else start + timedelta(weeks=week - 1)
+                picker.setDate(QDate(chosen.year, chosen.month, chosen.day))
+
+            selector.activated.connect(select_week)
+        controls.addWidget(picker)
+        controls.addWidget(following)
+        today = QPushButton("今天")
+        today.setToolTip("定位到本周和今天")
+        today.clicked.connect(lambda: picker.setDate(QDate.currentDate()))
+        controls.addWidget(today)
+        span = QLabel()
+        controls.addWidget(span, 1)
+
+        defaults = self.store.timetable.defaults() if term is None else ()
+        rendered_on = None
+
+        def render(*, preserve_scroll=False):
+            nonlocal rendered_on
+            now = datetime.now()
+            rendered_on = now.replace(second=0, microsecond=0)
+            chosen = picker.date().toPython()
+            monday = chosen - timedelta(days=chosen.weekday())
+            week = week_number(term, chosen) if term else None
+            if term:
+                with QSignalBlocker(selector):
+                    selector.setCurrentIndex(selector.findData(week))
+            span.setText(f"{monday:%m-%d} – {monday + timedelta(days=6):%m-%d}")
+            previous.setEnabled(picker.date().addDays(-7) >= picker.minimumDate())
+            following.setEnabled(picker.date().addDays(7) <= picker.maximumDate())
+            scroll = browser.verticalScrollBar()
+            position = scroll.value() if preserve_scroll else 0
+            browser.setHtml(render_week(term, courses, monday, week, self.colors,
+                                        today=now.date(), clock=now.time(), default_periods=defaults))
+            scroll.setValue(position)
+
+        def jump(weekday, course_id):
+            chosen = picker.date().toPython()
+            target = chosen + timedelta(days=weekday - chosen.weekday())
+            self.jump_to_schedule_day(target, course_id)
+            browser.window().accept()
+
+        def refresh_period():
+            if datetime.now().replace(second=0, microsecond=0) != rendered_on:
+                render(preserve_scroll=True)
+
+        picker.dateChanged.connect(lambda: render())
+        browser.day_requested.connect(jump)
+        rollover = QTimer(browser, interval=1000)
+        rollover.timeout.connect(refresh_period)
+        rollover.start()
+        render()
 
     def delete_term(self, *, term_id=None, parent=None):
         term = self.terms.get(term_id) if term_id is not None else self.current_term()
@@ -1186,12 +1294,21 @@ class CampusWindow(QWidget):
             label += f" · 第 {week} 周" if week else " · 学期外"
         self.day_label.setText(label)
         upcoming = next_course(courses, now) if view_date == now.date() else None
+        current_courses = set()
+        if view_date == now.date():
+            if term is None:
+                current_courses = {row["id"] for row in courses if in_period(now.time(), row["start"], row["end"])}
+            else:
+                period = active_period(term["periods"], now.time())
+                if period is not None:
+                    current_courses = {row["id"] for row in courses
+                                       if row["first_period"] <= period <= row["last_period"]}
         self.fill("courses", courses, (
             (row["name"], self.course_times(row),
              " / ".join(filter(None, (row["room"], row.get("teacher"),
                                      ATTENDANCE[row.get("attendance", DEFAULT_ATTENDANCE)]))))
             for row in courses
-        ), upcoming)
+        ), upcoming, current_courses)
         self.fill("events", events, (
             (self.copy_text("completed_event", name=row["name"]) if row.get("completed") else row["name"],
              interface_text(self.tone, "旧版倒计时" if row.get("legacy_countdown") else KINDS[row["kind"]]),
@@ -1211,18 +1328,25 @@ class CampusWindow(QWidget):
         span = f"{first}–{last}" if first != last else str(first)
         return f"第 {span} 节 · {clock}"
 
-    def fill(self, group, records, values, upcoming=None):
+    def fill(self, group, records, values, upcoming=None, current_courses=()):
         table = self.tables[group]
         selected = self.selected(group)
         table.setRowCount(len(records))
         table.clearSelection()
         table.setCurrentItem(None)
         self.rows[group] = records
+        current_background = QColor(blend(self.colors["alt"], CURRENT_PERIOD_COLOR, 0.20))
         for index, (record, columns) in enumerate(zip(records, values)):
             highlighted = record == upcoming
+            ongoing = record["id"] in current_courses
             for column, value in enumerate(columns):
                 item = QTableWidgetItem(value)
                 item.setData(Qt.ItemDataRole.ToolTipRole, value)
+                if ongoing:
+                    item.setBackground(current_background)
+                    if column == 0:
+                        item.setData(CurrentPeriodDelegate.role, True)
+                        item.setData(Qt.ItemDataRole.ToolTipRole, self.copy_text("timetable.current_period", name=value))
                 if highlighted:
                     font = item.font()
                     font.setBold(True)
@@ -1409,7 +1533,7 @@ class CampusWindow(QWidget):
         except sqlite3.Error:
             logging.exception("Could not load active countdowns")
             return
-        events[0:0] = self.widgets.overlay_cards(now)
+        events[0:0] = self.widgets.overlay_cards(now, self.current_term())
         self.last_countdown_update = second
         self.countdown_overlay.update_events(events, now)
 

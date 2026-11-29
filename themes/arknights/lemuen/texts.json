@@ -41,7 +41,13 @@
     "reset_note.2": "我会等你最后确认，再结束这份日程。",
     "interface.测试提醒": "试运行提醒",
     "interface.事件": "日程安排",
-    "event_reminder.school": "学校活动「{name}」定于 {due}{place}。请核对签到安排，再决定何时出门。"
+    "event_reminder.school": "学校活动「{name}」定于 {due}{place}。请核对签到安排，再决定何时出门。",
+    "pomodoro.focus_note": "先把这页要核对的段落圈起来，我等你看完。",
+    "pomodoro.break_note": "窗边正好有个空位。到那儿坐坐，不必带着清单。",
+    "pomodoro.focus_done": "本页核对完了。所需材料收好，稍后再翻。",
+    "pomodoro.break_done": "休息时间到了，下一页从你夹好的地方开始。",
+    "sleep.schedule_has_classes": "我替你把第一页夹好了，睡前只要核准这间教室。",
+    "sleep.schedule_no_classes": "课表没有要赶的时刻，窗边的位置留着，醒来再坐吧。"
   },
   "dialect": {}
 }

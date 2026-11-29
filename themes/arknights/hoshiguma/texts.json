@@ -42,7 +42,13 @@
     "reset_note.1": "想留下的备份先收好。这个动作撤不回来。",
     "reset_note.2": "最后看一眼，心里有数再按确定。",
     "interface.测试提醒": "试跑提醒",
-    "interface.事件": "行程"
+    "interface.事件": "行程",
+    "pomodoro.focus_note": "这班我陪你站，先守住眼前这一项就好。",
+    "pomodoro.break_note": "换岗啦，腿伸伸，水喝两口。",
+    "pomodoro.focus_done": "交班了，把手头记一笔，后面我替你盯钟。",
+    "pomodoro.break_done": "站回来之前先看看鞋带紧没紧，咱一步一步来。",
+    "sleep.schedule_has_classes": "先看第一班在哪间教室，钥匙和书放一块儿。我替你收表。",
+    "sleep.schedule_no_classes": "这天没排课班，放下时刻表，先让肩膀也休一会儿。"
   },
   "dialect": {
     "test_message": "博士，條提示睇到未？睇到就得喇。趕時間嗰陣，我再提你一聲。",
@@ -101,6 +107,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。交得喇。見到回執，再鬆一口氣。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。路上有變就提早講聲，唔使人哋等。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。對準集合點，叫埋同路嘅人一齊去。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。有咩要帶就先執好，唔使一路行一路諗。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。有咩要帶就先執好，唔使一路行一路諗。",
+    "pomodoro.focus_note": "呢一更先守住手頭嗰件，我陪你睇鐘。",
+    "pomodoro.break_note": "換更喇，行兩步飲啖水先啦。",
+    "pomodoro.focus_done": "交更喇！記低進度，跟住去唞一唞。",
+    "pomodoro.break_done": "唞夠就返嚟，下一更揀一件做就得。",
+    "sleep.schedule_has_classes": "第一堂喺邊間房睇清楚，鎖匙同書擺埋，就可以唞喇。",
+    "sleep.schedule_no_classes": "冇堂趕呀，唔使再睇表，瞓個安穩覺先啦。"
   }
 }

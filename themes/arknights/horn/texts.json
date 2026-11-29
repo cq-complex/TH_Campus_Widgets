@@ -39,7 +39,13 @@
     "reset_note.1": "需要查阅的档案，请先确认已经备份。",
     "reset_note.2": "最后一次确认。决定后再执行。",
     "interface.语气预览": "值勤交接簿预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "把这段要完成的目标说清楚，然后执行。",
+    "pomodoro.break_note": "到休整时间。检查肩背，补点水。",
+    "pomodoro.focus_done": "这一段行动结束。交代未完事项，再解散。",
+    "pomodoro.break_done": "整队前确认状态。可以承受的任务才排进下一段。",
+    "sleep.schedule_has_classes": "确认第一节的到场要求，物品就位后便进入休整。",
+    "sleep.schedule_no_classes": "课程无人值守也没关系。把休整排上，确保睡够。"
   },
   "dialect": {}
 }

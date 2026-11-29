@@ -39,7 +39,13 @@
     "reset_note.1": "想留下的那几张，先给它们找个备份盒。",
     "reset_note.2": "博士，想好了再点确定，收走就找不到这份啦。",
     "interface.语气预览": "蜜饼字条预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "小刻找到一件事啦！这一段就盯着它做。",
+    "pomodoro.break_note": "现在可以去找点好吃的了……先喝水也行。",
+    "pomodoro.focus_done": "做完这段啦！把东西放在找得着的地方再跑。",
+    "pomodoro.break_done": "我回来啦，下一件要做什么，让我也看看！",
+    "sleep.schedule_has_classes": "第一节最先到！小刻提醒你把用得上的东西塞到包里面噢。",
+    "sleep.schedule_no_classes": "课表空空的！睡醒再去找好吃的，先睡才有力气找。"
   },
   "dialect": {}
 }

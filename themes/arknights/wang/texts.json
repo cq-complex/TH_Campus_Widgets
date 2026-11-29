@@ -43,7 +43,13 @@
     "quota_reset": "将换新局。若有一手尚能走完，趁余量仍在，先把它落定。",
     "reset_note.0": "先看清这次会移去哪些记录。",
     "reset_note.1": "仍想留存的，先另存一份。",
-    "reset_note.2": "最后核对一次。已留好所需内容，再确认。"
+    "reset_note.2": "最后核对一次。已留好所需内容，再确认。",
+    "pomodoro.focus_note": "此局只推眼前一手，莫替每一种变数预支心神。",
+    "pomodoro.break_note": "把棋谱暂压住。该离桌的时候就离桌。",
+    "pomodoro.focus_done": "这一段落子已定，记下局部，暂且封盘。",
+    "pomodoro.break_done": "休整已毕，先看清局面，再启下一手。",
+    "sleep.schedule_has_classes": "请先看定头一手的时刻。其余变招，交由清醒时推演。",
+    "sleep.schedule_no_classes": "这日没有课堂对局。可收棋安寝，留着心神醒来再用。"
   },
   "dialect": {
     "test_message": "博士，咯一子是试摆的，看到了啵？看到就好，真到点再落子。",
@@ -78,6 +84,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。作业交了以后看哈回执，收到了才算落定咯。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。路上莫赶，迟了就先捎个话。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。集合点在哪搭先问清白，莫到了才寻人。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。咯一件先想好第一步，莫一下子全摊开。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。咯一件先想好第一步，莫一下子全摊开。",
+    "pomodoro.focus_note": "先落眼前咯一手，莫霸蛮替后头算。",
+    "pomodoro.break_note": "歇一歇咯，棋盘盖起，身子松一松。",
+    "pomodoro.focus_done": "咯截已经落定哒，记一笔就停。",
+    "pomodoro.break_done": "歇完哒，睇清下一步再落子。",
+    "sleep.schedule_has_classes": "头一节几点开场，先看清咯一格，收齐就困。",
+    "sleep.schedule_no_classes": "咯日冇课哒，棋子盖起，莫霸蛮熬。"
   }
 }

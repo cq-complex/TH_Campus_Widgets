@@ -43,7 +43,13 @@
     "quota_reset": "新一锅快好了，当前余量还剩一点，先做那份急的。",
     "reset_note.0": "先把这回要清掉的单子对一遍。",
     "reset_note.1": "还要用的那几张，先收进备份。",
-    "reset_note.2": "最后翻一眼，确定齐了再执行。"
+    "reset_note.2": "最后翻一眼，确定齐了再执行。",
+    "pomodoro.focus_note": "灶上先盯住这一锅，别同时揭三个盖。",
+    "pomodoro.break_note": "小火留着，人先离灶喝口水。",
+    "pomodoro.focus_done": "这盘能端了！关火歇歇，收尾留给下一趟。",
+    "pomodoro.break_done": "歇够就回来，先把下一盘要用的料摆好。",
+    "sleep.schedule_has_classes": "第一节几时开锅先看明白，书放齐了就收灶。",
+    "sleep.schedule_no_classes": "课表没开单，锅可以先盖上。醒了再想吃点什么。"
   },
   "dialect": {
     "test_message": "博士，俺递的这张小票瞧见没？先试一闷儿，到点再给您端上来。",
@@ -78,6 +84,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。交上去再看回执，甭让它在桌上搁着。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。晚到就先捎个话儿，甭叫人干等。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。集合点儿先打听明白，俺也去时好找。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。缺啥先备啥，等都全还了再开工。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。缺啥先备啥，等都全还了再开工。",
+    "pomodoro.focus_note": "俺们先盯一锅，甭挨个掀盖儿。",
+    "pomodoro.break_note": "灶上搁一闷儿，你先喝口水。",
+    "pomodoro.focus_done": "这盘做全还了，收灶歇会儿吧。",
+    "pomodoro.break_done": "歇够就回来，下一盘的料先摆上。",
+    "sleep.schedule_has_classes": "头一节几点开张先瞅明白，书拾掇齐就收灶。",
+    "sleep.schedule_no_classes": "课表没单子，俺看你先睡个全还觉吧。"
   }
 }

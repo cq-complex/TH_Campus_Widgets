@@ -71,7 +71,13 @@
     "interface.导入失败": "这份课表没读进来",
     "interface.课程测验": "小测",
     "interface.个人活动": "私人安排",
-    "event_reminder.school": "校园安排来啦！「{name}」{due}{place}，集合时间和要带的东西先写进手帐吧。"
+    "event_reminder.school": "校园安排来啦！「{name}」{due}{place}，集合时间和要带的东西先写进手帐吧。",
+    "pomodoro.focus_note": "这页手帐留给这一件事，我在边上给你留了空格。",
+    "pomodoro.break_note": "把书签夹好，起来听听窗外吧。",
+    "pomodoro.focus_done": "写到这里就可以打上勾啦，下一页等会儿翻。",
+    "pomodoro.break_done": "喝过水了吗？准备好再打开手帐。",
+    "sleep.schedule_has_classes": "我在手帐上圈了第一节，书和笔放到门边就可以睡啦。",
+    "sleep.schedule_no_classes": "这一页手帐没有课，留个空白睡到自然醒也好呀。"
   },
   "dialect": {}
 }

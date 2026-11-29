@@ -43,7 +43,13 @@
     "reset_note.1": "需要的先备份。删除后无法取回。",
     "reset_note.2": "最后确认。执行后退出。",
     "interface.测试提醒": "终端试收",
-    "interface.事件": "行程清单"
+    "interface.事件": "行程清单",
+    "pomodoro.focus_note": "只开这一单需要的页面。其他的先关掉。",
+    "pomodoro.break_note": "靠边停一会儿，目光离开屏幕。",
+    "pomodoro.focus_done": "单子结了。保存，休息。",
+    "pomodoro.break_done": "回到路线。先确认下一站。",
+    "sleep.schedule_has_classes": "先对第一节的时间和教室。包收好，就睡。",
+    "sleep.schedule_no_classes": "没课。先休息，其余醒了再排。"
   },
   "dialect": {}
 }

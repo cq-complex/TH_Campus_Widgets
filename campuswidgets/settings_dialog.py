@@ -14,7 +14,9 @@ from .theme_engine import ACCENTS, PRESETS, TONES
 from .theme_engine import DEFAULT_DAY_THRESHOLD
 from .theme_engine import DIALECTS
 from .data import KINDS
+from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
+from .pomodoro import PROGRESS_MODES
 from .interface_copy import rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
@@ -95,6 +97,11 @@ class SettingsDialog(QDialog):
         self.move_countdown_range.setChecked(window.countdown_overlay.move_range)
         self.move_countdown_range.toggled.connect(window.countdown_overlay.set_move_range)
         countdown.addRow(self.move_countdown_range)
+        self.show_countdown_current_time = QCheckBox("显示当前时间")
+        self.show_countdown_current_time.setToolTip("在课程、事件和睡眠倒计时中显示当前时间")
+        self.show_countdown_current_time.setChecked(window.countdown_overlay.show_current_time)
+        self.show_countdown_current_time.toggled.connect(window.countdown_overlay.set_show_current_time)
+        countdown.addRow(self.show_countdown_current_time)
         self.toggle(countdown, window.course_countdown_action)
         for phase, label in (("start", "上课前变红"), ("end", "下课前变天蓝")):
             duration = DurationInput(window.course_color_seconds[phase])
@@ -118,7 +125,7 @@ class SettingsDialog(QDialog):
         self.toggle(behavior, window.top_action)
         self.toggle(behavior, window.auto_topmost_action)
         self.toggle(behavior, window.lock_action)
-        self.reset_display_button = self.command("强制重置DPI", window.reset_display_action.trigger)
+        self.reset_display_button = self.command(RESTART_DISPLAY_LABEL, window.reset_display_action.trigger)
         self.reset_display_button.setToolTip("保存设置并重启程序，重新读取显示器缩放。")
         behavior.addRow(self.reset_display_button)
         self.button(behavior, "隐藏到托盘", lambda: (self.accept(), window.hide_to_tray()))
@@ -180,6 +187,26 @@ class SettingsDialog(QDialog):
         self.pomodoro_enabled = QCheckBox(self.window_owner.copy_text("pomodoro.title"))
         self.pomodoro_enabled.setChecked(options.pomodoro_enabled)
         form.addRow(self.pomodoro_enabled)
+        self.pomodoro_progress = QComboBox()
+        for mode, key in PROGRESS_MODES.items():
+            self.pomodoro_progress.addItem(self.window_owner.copy_text(key), mode)
+        self.pomodoro_progress.setCurrentIndex(self.pomodoro_progress.findData(options.pomodoro_progress_mode))
+        self.pomodoro_progress.setEnabled(options.pomodoro_enabled)
+        self.pomodoro_enabled.toggled.connect(self.pomodoro_progress.setEnabled)
+        form.addRow(self.window_owner.copy_text("pomodoro.progress_mode"), self.pomodoro_progress)
+        self.pomodoro_overlay = QCheckBox(self.window_owner.copy_text("pomodoro.overlay"))
+        self.pomodoro_overlay.setChecked(options.pomodoro_overlay)
+        self.pomodoro_overlay.setEnabled(options.pomodoro_enabled)
+        self.pomodoro_enabled.toggled.connect(self.pomodoro_overlay.setEnabled)
+        form.addRow(self.pomodoro_overlay)
+        self.pomodoro_summary = QSpinBox(minimum=0, maximum=60, suffix=" 秒")
+        self.pomodoro_summary.setSpecialValueText("关闭")
+        self.pomodoro_summary.setValue(options.pomodoro_summary_seconds)
+        self.pomodoro_summary.setEnabled(options.pomodoro_enabled and options.pomodoro_overlay)
+        for checkbox in (self.pomodoro_enabled, self.pomodoro_overlay):
+            checkbox.toggled.connect(lambda: self.pomodoro_summary.setEnabled(
+                self.pomodoro_enabled.isChecked() and self.pomodoro_overlay.isChecked()))
+        form.addRow(self.window_owner.copy_text("pomodoro.summary_duration"), self.pomodoro_summary)
         self.sleep_enabled = QCheckBox("启用作息")
         self.sleep_enabled.setChecked(options.sleep_enabled)
         form.addRow(self.sleep_enabled)
@@ -242,6 +269,9 @@ class SettingsDialog(QDialog):
     def save_widgets(self):
         self.window_owner.widgets.configure(WidgetOptions(
             pomodoro_enabled=self.pomodoro_enabled.isChecked(),
+            pomodoro_overlay=self.pomodoro_overlay.isChecked(),
+            pomodoro_summary_seconds=self.pomodoro_summary.value(),
+            pomodoro_progress_mode=self.pomodoro_progress.currentData(),
             sleep_enabled=self.sleep_enabled.isChecked(), bedtime=self.bedtime.time().toString("HH:mm:ss"),
             sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),

@@ -15,4 +15,5 @@ def font_stylesheet(font_size):
         QLabel#remaining {{ font-size: {scaled_size(26, font_size)}px; font-weight: bold; }}
         QLabel[fontRole="countdownDate"] {{ font-size: {scaled_size(11, font_size)}px; }}
         QLabel#quotaDigits {{ font-size: {scaled_size(22, font_size)}px; font-weight: bold; }}
+        QLabel#pomodoroTotalValue {{ font-size: {scaled_size(24, font_size)}px; font-weight: bold; }}
     """

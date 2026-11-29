@@ -1,4 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+
+EARLY_BEDTIME_CUTOFF = time(6)
+
+
+def bedtime_schedule_day(now):
+    if now.time() < EARLY_BEDTIME_CUTOFF:
+        return now.date(), "today"
+    return now.date() + timedelta(days=1), "tomorrow"
 
 
 def next_bedtime(now, bedtime):

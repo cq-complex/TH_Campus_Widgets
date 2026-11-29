@@ -42,7 +42,13 @@
     "reset_note.2": "请再检查一遍。我会等您确定。",
     "interface.测试提醒": "试发小便条",
     "interface.语气预览": "看看便条",
-    "event_reminder.school": "博士，学校活动「{name}」在 {due}{place}。可以先看看通知，确认要带什么。"
+    "event_reminder.school": "博士，学校活动「{name}」在 {due}{place}。可以先看看通知，确认要带什么。",
+    "pomodoro.focus_note": "博士，我给最重要的那一页夹了片小叶子。",
+    "pomodoro.break_note": "休息一下吧，小花也要有晒太阳的时间。",
+    "pomodoro.focus_done": "这件事记好了！可以先把笔轻轻放下。",
+    "pomodoro.break_done": "小叶子还夹在原处。想继续时，从那里开始就好。",
+    "sleep.schedule_has_classes": "我把第一节课圈在小花旁边了，您确认一下教室就可以睡啦。",
+    "sleep.schedule_no_classes": "这天不用为课表早起啦。让自己也像小花那样，慢慢舒展开吧。"
   },
   "dialect": {}
 }

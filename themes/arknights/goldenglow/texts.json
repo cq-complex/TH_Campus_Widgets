@@ -39,7 +39,13 @@
     "reset_note.1": "想留下的那一页，可以先导出备份。",
     "reset_note.2": "都像关店前一样对过了吗？想好了再确认哦。",
     "interface.语气预览": "苏茜的日程表预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "剪这一绺就专心看这一绺，别让杂念翘起来。",
+    "pomodoro.break_note": "放下剪刀，歇一会儿手，也歇一会儿心。",
+    "pomodoro.focus_done": "这一边理顺啦。把零散的东西扫起来，就能休息。",
+    "pomodoro.break_done": "手还累吗？不累的话，下一边从容易理的地方开始。",
+    "sleep.schedule_has_classes": "先把第一节要用的那一小份理顺啦。随后关灯，别再用眼太久。",
+    "sleep.schedule_no_classes": "没有课需要准备，今天把桌面理成想要的样子就能安心睡。"
   },
   "dialect": {}
 }

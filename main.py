@@ -21,7 +21,9 @@ from campuswidgets.course_options import CourseReminderDialog, SimilarAttendance
 from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID
 from campuswidgets.theme_engine import DAY_PREFIX, day_caption
 from campuswidgets.theme_engine import DIALECTS
-from campuswidgets.display import LoginDisplayGate, RESET_DISPLAY, RETRY_DISPLAY, prepare_windows_display, sample_display
+from campuswidgets.display import (
+    LoginDisplayGate, RESET_DISPLAY, RESTART_DISPLAY_LABEL, RETRY_DISPLAY, prepare_windows_display, sample_display,
+)
 from campuswidgets.instance import InstanceListener, send_exit_request, take_over
 from campuswidgets.quota import QuotaWindow
 from campuswidgets.profile import (
@@ -336,7 +338,13 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     raise RuntimeError("Smoke test could not switch back to full pinning")
                 blocker.close()
                 window.auto_topmost_action.setChecked(True)
-            event = store.events(event_id=card.event["id"])[0]
+            theme_mode = window.theme_mode
+            for mode in ("light", "dark", theme_mode):
+                window.set_theme_mode(mode)
+                app.processEvents()
+                if not overlay.isVisible() or not callable(card.event):
+                    raise RuntimeError("Smoke test could not update the visible countdown palette")
+            event = store.events(event_id=card.record["id"])[0]
             store.save("events", dict(event, leads=[15]))
             window.update_countdowns(now, force=True)
             if overlay.isVisible():
@@ -347,9 +355,9 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             parallel_cues = [dict(snapshot, id=str(i), due=(now + timedelta(minutes=5, seconds=i)).isoformat(),
                                   note="多行倒计时提示\n第二行提示" if i == 1 else "提示")
                              for i in reversed(range(20))]
+            window.timer.stop()
             overlay.update_events(parallel_cues, now)
             if window.window_order:
-                window.timer.stop()
                 app.processEvents()
                 overlay.selector.showPopup()
                 app.processEvents()
@@ -360,7 +368,6 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 if int(overlay.winId()) in window.window_order.windows_above(int(popup.winId())):
                     raise RuntimeError("Smoke test found the countdown overlay above its selector")
                 overlay.selector.hidePopup()
-                window.timer.start()
             overlay.selector.setCurrentIndex(5)
             if list(overlay.cards) != ["5"]:
                 raise RuntimeError("Smoke test could not switch countdowns")
@@ -407,6 +414,17 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if not overlay.isVisible():
                 raise RuntimeError("Smoke test could not restore the countdown")
             countdown_settings = SettingsDialog(window)
+            if (window.reset_display_action.text() != RESTART_DISPLAY_LABEL
+                    or countdown_settings.reset_display_button.text() != RESTART_DISPLAY_LABEL):
+                raise RuntimeError("Smoke test found an incorrect restart action label")
+            visible_card = next(iter(overlay.cards.values()))
+            countdown_settings.show_countdown_current_time.setChecked(False)
+            if (not visible_card.current.isHidden() or visible_card.target.isHidden()
+                    or settings.value("countdown_show_current_time", type=bool)):
+                raise RuntimeError("Smoke test could not hide the countdown clock while retaining the target")
+            countdown_settings.show_countdown_current_time.setChecked(True)
+            if visible_card.current.isHidden():
+                raise RuntimeError("Smoke test could not restore the countdown clock")
             overlay.minimize()
             countdown_settings.reopen_countdown_button.click()
             if not overlay.isVisible():
@@ -418,6 +436,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             overlay.restore_position()
             if settings.contains("countdown_position") or settings.contains("countdown_anchor"):
                 raise RuntimeError("Smoke test could not reset the dragged position")
+            window.timer.start()
             window.update_countdowns(now, force=True)
             next(iter(overlay.cards.values())).close_button.click()
             if store.active_countdowns(now) or overlay.isVisible():
@@ -528,6 +547,10 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.update_countdowns(clock - timedelta(minutes=5), force=True)
             if "专心听课" not in course_card.note.text() or "建议到课" not in course_card.details.text():
                 raise RuntimeError("Smoke test did not show an in-class note before the urgent threshold")
+            overlay.set_show_current_time(False)
+            if not course_card.current.isHidden() or course_card.target.isHidden():
+                raise RuntimeError("Smoke test could not hide the course clock while retaining the target")
+            overlay.set_show_current_time(True)
             course_card.close_button.click()
             if not window.course_countdown_hidden:
                 raise RuntimeError("Smoke test could not close the course countdown")
@@ -554,6 +577,10 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.update_countdowns(sleep_now, force=True)
             if overlay.cards[SLEEP_CARD_ID].remaining.text() != "00:15:01":
                 raise RuntimeError("Smoke test could not display the bedtime countdown")
+            preferences.show_countdown_current_time.setChecked(False)
+            if not overlay.cards[SLEEP_CARD_ID].current.isHidden():
+                raise RuntimeError("Smoke test could not hide the bedtime clock")
+            preferences.show_countdown_current_time.setChecked(True)
             preferences.quota_enabled.setChecked(True)
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))

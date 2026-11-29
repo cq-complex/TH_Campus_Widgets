@@ -39,7 +39,13 @@
     "reset_note.1": "想留下哪个方案，先存一份备份。",
     "reset_note.2": "都看好啦？最后一次确认由你来。",
     "interface.语气预览": "策展纸签预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "节拍先定下来，专心走过这一小段。",
+    "pomodoro.break_note": "停一停，让刚才的旋律自己落下去。",
+    "pomodoro.focus_done": "这一段舞步练完了，记好容易踩错的那一拍。",
+    "pomodoro.break_done": "脚步松下来了吗？从下一段的第一拍重新开始。",
+    "sleep.schedule_has_classes": "对好最早那节的拍点，把上课要带的物件摆整齐，便可歇下来。",
+    "sleep.schedule_no_classes": "没有排练般的课堂节拍了。睡一睡，让脚步自己找回节奏。"
   },
   "dialect": {}
 }

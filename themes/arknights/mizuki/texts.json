@@ -42,7 +42,13 @@
     "reset_note.1": "想留下的纸条先抄一份吧。",
     "reset_note.2": "确定的话，我们把这页收起来。",
     "interface.测试提醒": "试传纸条",
-    "interface.语气预览": "看看纸条"
+    "interface.语气预览": "看看纸条",
+    "pomodoro.focus_note": "把杂音留给潮水，跟住眼前这条线。",
+    "pomodoro.break_note": "退潮时就让身体轻一点，离远些看看。",
+    "pomodoro.focus_done": "这一程漂到了岸边，把找到的东西先收好。",
+    "pomodoro.break_done": "潮水回来了。下一程你想捞起哪一个念头？",
+    "sleep.schedule_has_classes": "看清第一节课在哪里靠岸。东西放好后，让杂念跟着潮水退吧。",
+    "sleep.schedule_no_classes": "课表里没有要停靠的站，交给潮水一段安静的时间吧。"
   },
   "dialect": {}
 }

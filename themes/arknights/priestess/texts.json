@@ -44,7 +44,13 @@
     "interface.事件": "日程记录",
     "interface.测试提醒": "回读测试",
     "interface.语气预览": "记录示例",
-    "event_reminder.school": "学校活动「{name}」写入 {due}{place}。请从原通知核对集合时间和地点。"
+    "event_reminder.school": "学校活动「{name}」写入 {due}{place}。请从原通知核对集合时间和地点。",
+    "pomodoro.focus_note": "在纷杂的记录里，先追踪一条经得起复核的线索。",
+    "pomodoro.break_note": "让记录静置一会儿，留一点空白给自己。",
+    "pomodoro.focus_done": "这一段已归档。请把待证的问题留在页边。",
+    "pomodoro.break_done": "可以继续读取了，从最后一条确定的信息开始。",
+    "sleep.schedule_has_classes": "将到场的最早时间记在索引上，其余页面不必今夜读完。",
+    "sleep.schedule_no_classes": "此日没有课程记载。让这张空白页暂时保持原样。"
   },
   "dialect": {}
 }

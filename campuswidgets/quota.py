@@ -15,6 +15,7 @@ from . import __version__
 
 QUOTA_LEVELS = ("充足", "足够", "告急", "即将用尽", "耗尽")
 QUOTA_LEVEL_COLORS = ("#40b777", "#d6aa28", "#eb873a", "#e9474b", "#e9474b")
+QUOTA_RESET_LABELS = ("5 小时", "每周")
 INITIALIZE_TIMEOUT_MS = 20000
 REQUEST_TIMEOUT_MS = 30000
 RETRY_DELAY_MS = 1500
@@ -44,6 +45,15 @@ class QuotaWindow:
 
     def nearing_reset(self, now):
         return bool(self.reset and 0 < (self.reset - now).total_seconds() <= self.reset_lead)
+
+
+def due_quota_resets(windows, now, attempted):
+    due = {}
+    for window in windows:
+        if (window.label in QUOTA_RESET_LABELS and window.reset is not None and window.reset <= now
+                and window.reset > attempted.get(window.label, datetime.min)):
+            due[window.label] = max(window.reset, due.get(window.label, datetime.min))
+    return due
 
 
 def parse_quota(result):

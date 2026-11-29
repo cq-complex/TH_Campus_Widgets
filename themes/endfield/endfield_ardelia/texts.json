@@ -39,7 +39,13 @@
     "reset_note.1": "将来还要对照的资料，请先留备份。",
     "reset_note.2": "最后一次确认，请您在准备好后再决定。",
     "interface.语气预览": "地层观测簿预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "管理员，先采这一组读数，重复项不用抢着做。",
+    "pomodoro.break_note": "采样暂时停下，慢慢动一动酸掉的手腕。",
+    "pomodoro.focus_done": "样本整理完成了，放进该放的盒子，才好休息。",
+    "pomodoro.break_done": "仪器准备好啦。想从哪一个待观测点重新开始？",
+    "sleep.schedule_has_classes": "管理员，先核对第一组课程时间，材料放在盒里，就能暂停观测休息。",
+    "sleep.schedule_no_classes": "这天没有课程样本需要看呢。管理员，现在可以让眼睛也休息了。"
   },
   "dialect": {}
 }

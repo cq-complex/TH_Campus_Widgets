@@ -42,7 +42,13 @@
     "reset_note.1": "要留档的记录先备份。",
     "reset_note.2": "最后确认。核对清楚再执行。",
     "interface.测试提醒": "检查通知",
-    "interface.语气预览": "通知样例"
+    "interface.语气预览": "通知样例",
+    "pomodoro.focus_note": "按清单办。先把这一项查清楚。",
+    "pomodoro.break_note": "暂时收队，喝水、走动，然后再回来。",
+    "pomodoro.focus_done": "这段可以交班了，记录要点，休息。",
+    "pomodoro.break_done": "休整完毕。确认下一项，再开计时。",
+    "sleep.schedule_has_classes": "先查清第一节上课时间和教室，准备完毕就按时休息。",
+    "sleep.schedule_no_classes": "课表无安排。先休息，醒后再确认其他事项。"
   },
   "dialect": {
     "test_message": "收到提醒未？收到就核對時間同地點，兩樣都要對得啱。",
@@ -101,6 +107,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。交咗之後睇回執，確認人哋收咗。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。如果要遲到，就早啲通知對方。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。入口同集合點分開記，唔好撈亂。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。先核對時間，再做最急嗰項。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。先核對時間，再做最急嗰項。",
+    "pomodoro.focus_note": "核對手頭呢一項。其他嘢遲啲先處理。",
+    "pomodoro.break_note": "收隊唞一唞，依家唔使睇住個芒。",
+    "pomodoro.focus_done": "呢段到鐘。存低記錄，先去休息。",
+    "pomodoro.break_done": "休整完喇，對清楚下一項再開鐘。",
+    "sleep.schedule_has_classes": "先核對第一堂嘅時間同課室。執好書包就休息。",
+    "sleep.schedule_no_classes": "課表冇堂。收埋日程，安心瞓。"
   }
 }

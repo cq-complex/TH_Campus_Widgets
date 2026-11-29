@@ -176,12 +176,48 @@ class Store:
             CREATE TABLE IF NOT EXISTS restored_event_deadlines (
                 event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, due TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS pomodoro_daily (
+                day TEXT NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('focus', 'break')),
+                milliseconds INTEGER NOT NULL CHECK (milliseconds >= 0),
+                PRIMARY KEY (day, phase)
+            );
+            CREATE TABLE IF NOT EXISTS pomodoro_pause (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                phase TEXT NOT NULL CHECK (phase IN ('focus', 'break')),
+                seconds REAL NOT NULL CHECK (seconds > 0 AND seconds <= 10800)
+            );
         """)
         if not any(row["name"] == "show_on_desktop" for row in self.db.execute("PRAGMA table_info(countdown_days)")):
             with self.db:
                 self.db.execute("ALTER TABLE countdown_days ADD COLUMN show_on_desktop INTEGER NOT NULL DEFAULT 0")
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
+
+    def add_pomodoro_time(self, phase, portions):
+        with self.db:
+            self._add_pomodoro_time(phase, portions)
+
+    def _add_pomodoro_time(self, phase, portions):
+        self.db.executemany("""
+            INSERT INTO pomodoro_daily VALUES (?, ?, ?)
+            ON CONFLICT(day, phase) DO UPDATE SET milliseconds = milliseconds + excluded.milliseconds
+        """, ((day.isoformat(), phase, elapsed) for day, elapsed in portions.items()))
+
+    def save_pomodoro_progress(self, segments, phase, paused):
+        with self.db:
+            for segment_phase, portions in segments:
+                self._add_pomodoro_time(segment_phase, portions)
+            if paused:
+                self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
+            else:
+                self.db.execute("DELETE FROM pomodoro_pause WHERE id = 1")
+
+    def pomodoro_pause(self):
+        return self.db.execute("SELECT phase, seconds FROM pomodoro_pause WHERE id = 1").fetchone()
+
+    def pomodoro_totals(self, day):
+        return dict(self.db.execute("SELECT phase, milliseconds FROM pomodoro_daily WHERE day = ?",
+                                    (day.isoformat(),)).fetchall())
 
     def _upgrade_reminder_units(self):
         if self.db.execute("PRAGMA user_version").fetchone()[0] >= 2:

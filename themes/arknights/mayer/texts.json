@@ -39,7 +39,13 @@
     "reset_note.1": "需要留的版本先导出去，回头才能重现。",
     "reset_note.2": "最后一次确认。准备好了再动手清理。",
     "interface.语气预览": "咪波工位日志预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "只挑鼬兽身上一个想测的变量，别同时转所有旋钮！",
+    "pomodoro.break_note": "工台停机，起来活动手指，零件又不会跑。",
+    "pomodoro.focus_done": "测完啦！记好读数，记得把电源切掉再去歇。",
+    "pomodoro.break_done": "工台可以重新上电。选一项还没排除的故障吧。",
+    "sleep.schedule_has_classes": "先读第一条日程！把明早要带的零件和书都归位，然后关台灯。",
+    "sleep.schedule_no_classes": "没有课表叫你来工台啦！先关电源，醒来再试新点子。"
   },
   "dialect": {}
 }

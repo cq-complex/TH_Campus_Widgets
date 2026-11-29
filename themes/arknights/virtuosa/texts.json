@@ -39,7 +39,13 @@
     "reset_note.1": "希望还能重读的段落，请先留一份。",
     "reset_note.2": "最终确认，博士。决定收弓后，这一份就不会再响了。",
     "interface.语气预览": "琴弦之间预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "只听这一条旋律，暂时别给杂音找意义。",
+    "pomodoro.break_note": "给旋律留个休止，再听听自己的呼吸。",
+    "pomodoro.focus_done": "这一乐句收住了。先闭上谱，别急着解释它。",
+    "pomodoro.break_done": "休止结束。等你选好下一段，再落第一个音。",
+    "sleep.schedule_has_classes": "先记住第一节的起拍，余下的音节留到清晨。",
+    "sleep.schedule_no_classes": "课表没有奏起一声，正好让夜色拥有完整的休止。"
   },
   "dialect": {}
 }

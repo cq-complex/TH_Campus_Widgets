@@ -9,12 +9,12 @@
   "pets": {
     "exusiai": {},
     "exusiai_the_new_covenant": {
-      "default": "pet/exusiai_the_new_covenant/default.png",
-      "interact": "pet/exusiai_the_new_covenant/interact.webm",
-      "move": "pet/exusiai_the_new_covenant/move.webm",
-      "relax": "pet/exusiai_the_new_covenant/relax.webm",
-      "sit": "pet/exusiai_the_new_covenant/sit.webm",
-      "sleep": "pet/exusiai_the_new_covenant/sleep.webm"
+      "default": "pet/exusiai_the_new_covenant/base/default.png",
+      "interact": "pet/exusiai_the_new_covenant/base/interact.webm",
+      "move": "pet/exusiai_the_new_covenant/base/move.webm",
+      "relax": "pet/exusiai_the_new_covenant/base/relax.webm",
+      "sit": "pet/exusiai_the_new_covenant/base/sit.webm",
+      "sleep": "pet/exusiai_the_new_covenant/base/sleep.webm"
     }
   }
 }

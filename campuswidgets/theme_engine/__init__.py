@@ -21,6 +21,13 @@ SAFE_TEXT = {
     "event_countdown.1": "{action}", "event_countdown.2": "{action}", "event_countdown.3": "{action}",
     "pomodoro.title": "番茄钟", "pomodoro.focus": "专注", "pomodoro.break": "休息",
     "pomodoro.focus_done": "专注结束。", "pomodoro.break_done": "休息结束。",
+    "pomodoro.focus_note": "继续专注于当前任务。", "pomodoro.break_note": "离开屏幕，稍作休息。",
+    "pomodoro.start": "开始", "pomodoro.pause": "暂停", "pomodoro.resume": "继续", "pomodoro.stop": "停止",
+    "pomodoro.overlay": "在右下角显示番茄钟", "pomodoro.statistics": "单日统计",
+    "pomodoro.totals": "专注 {focus}　休息 {break}", "pomodoro.stats_error": "读取统计失败。",
+    "pomodoro.end_time": "本段{phase}结束时间 {clock}", "pomodoro.paused": "已暂停",
+    "pomodoro.today_totals": "今日累计", "pomodoro.focus_total": "专注时间", "pomodoro.break_total": "休息时间",
+    "pomodoro.summary_duration": "停止后显示今日累计",
     "timetable.week_view": "周视图",
 }
 
@@ -212,5 +219,12 @@ def theme_colors(color, dark):
         ("#171b24", "#f0f3fb", "#242936", "#b2bdd0", "#404858", "#272d3a") if dark
         else ("#ffffff", "#17233b", "#ffffff", "#50627c", "#d1d9e6", "#f8f9fc")
     )
+    phases = {"focus": ("#ff9da7", "#ff9da7") if dark else ("#a72e47", "#d45a74"),
+              "break": ("#85cefa", "#85cefa") if dark else ("#176497", "#367fb2")}
+    pomodoro = {
+        phase: dict(text=ink, fill=fill, bg=blend(field, fill, 0.13 if dark else 0.14))
+        for phase, (ink, fill) in phases.items()
+    }
     return dict(accent=accent, bg=blend(bg, accent, 0.05), text=foreground, field=field,
-                muted=mute, border=blend(border, accent, 0.14), alt=blend(alt, accent, 0.09))
+                muted=mute, border=blend(border, accent, 0.14), alt=blend(alt, accent, 0.09),
+                pomodoro=pomodoro)

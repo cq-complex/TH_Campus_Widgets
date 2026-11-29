@@ -1,17 +1,52 @@
 import sys
 import unittest
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
 
 from campuswidgets.appearance import AVATAR_FILES, PRESETS, THEME_GROUPS, TONES
-from campuswidgets.quota import QuotaReader, QuotaWindow, parse_quota, quota_level
-from campuswidgets.routine import next_bedtime, pending_bedtime_reminder
+from campuswidgets.quota import QuotaReader, QuotaWindow, due_quota_resets, parse_quota, quota_level
+from campuswidgets.routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
+from campuswidgets.theme_engine import DIALECTS, text
 from campuswidgets.widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
 
 
 class WidgetTests(unittest.TestCase):
+    def test_only_unqueried_quota_resets_are_due(self):
+        reset = datetime(2030, 1, 8, 9, 30)
+        weekly = reset + timedelta(hours=2)
+        windows = [
+            QuotaWindow("5 小时", 50, reset),
+            QuotaWindow("每周", 30, weekly),
+            QuotaWindow("每日", 20, reset),
+        ]
+        self.assertEqual(due_quota_resets(windows, reset - timedelta(seconds=1), {}), {})
+        self.assertEqual(due_quota_resets(windows, reset, {}), {"5 小时": reset})
+        self.assertEqual(due_quota_resets(windows, reset + timedelta(seconds=1), {"5 小时": reset}), {})
+        self.assertEqual(due_quota_resets(windows, weekly, {"5 小时": reset}), {"每周": weekly})
+        self.assertEqual(due_quota_resets(windows, weekly, {}), {"5 小时": reset, "每周": weekly})
+        next_reset = reset + timedelta(hours=5)
+        self.assertEqual(due_quota_resets([QuotaWindow("5 小时", 100, next_reset)], next_reset,
+                                        {"5 小时": reset}), {"5 小时": next_reset})
+
+    def test_bedtime_schedule_keeps_the_same_day_across_midnight(self):
+        self.assertEqual(bedtime_schedule_day(datetime(2030, 1, 6, 23, 59, 59)),
+                         (date(2030, 1, 7), "tomorrow"))
+        self.assertEqual(bedtime_schedule_day(datetime(2030, 1, 7)),
+                         (date(2030, 1, 7), "today"))
+        self.assertEqual(bedtime_schedule_day(datetime(2030, 1, 7, 5, 59, 59)),
+                         (date(2030, 1, 7), "today"))
+        self.assertEqual(bedtime_schedule_day(datetime(2030, 1, 7, 6)),
+                         (date(2030, 1, 8), "tomorrow"))
+
+    def test_bedtime_schedule_copy_is_distinct_for_both_states(self):
+        tones = [*TONES, *(f"{key}/dialect" for key in DIALECTS)]
+        for outcome in ("has_classes", "no_classes"):
+            messages = [text(tone, f"sleep.schedule_{outcome}") for tone in tones]
+            self.assertTrue(all(messages))
+            self.assertEqual(len(set(messages)), len(tones))
+
     def test_bedtime_and_advance_window_cross_midnight(self):
         bedtime = time(0, 0, 10)
         target = datetime(2030, 1, 8, 0, 0, 10)

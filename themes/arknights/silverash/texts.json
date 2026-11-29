@@ -43,7 +43,13 @@
     "reset_note.1": "执行之前，请确认手中有需要的备份。",
     "reset_note.2": "若已核对完毕，请确认执行。",
     "interface.测试提醒": "演练通知",
-    "interface.事件": "日程安排"
+    "interface.事件": "日程安排",
+    "pomodoro.focus_note": "先定这一段的落点，余下的留待下一轮判断。",
+    "pomodoro.break_note": "棋局暂封。离开棋盘，才能看清下一步。",
+    "pomodoro.focus_done": "这一手已经落定，记下局面，稍作休整。",
+    "pomodoro.break_done": "棋盘已备好。下一手先想清收益，再落子。",
+    "sleep.schedule_has_classes": "先确定必须动身的时刻。凡能提前备好的，今晚到此为止。",
+    "sleep.schedule_no_classes": "此日无需为课程调整起居。空出来的时段，由你支配。"
   },
   "dialect": {}
 }

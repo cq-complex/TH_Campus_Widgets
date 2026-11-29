@@ -39,7 +39,13 @@
     "reset_note.1": "还要用的图纸和记录先备份，别混进废料。",
     "reset_note.2": "最后一次，博士。都检过了再按。",
     "interface.语气预览": "工台记事预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "只拆这一处接头，先查清是哪里有响动。",
+    "pomodoro.break_note": "机器熄火，人也出去吹吹风。",
+    "pomodoro.focus_done": "这一轮运转正常。把调过的参数记下再收工具。",
+    "pomodoro.break_done": "先听一下空转声，确认之后再挑下一处调试。",
+    "sleep.schedule_has_classes": "第一节需要的东西先集中好，别等脚踩到门口才找工具。",
+    "sleep.schedule_no_classes": "没有课催机器开工。人也该熄火一会儿，去休息。"
   },
   "dialect": {}
 }

@@ -42,7 +42,13 @@
     "reset_note.1": "还有要留的题记，先誊一份。",
     "reset_note.2": "定了就收笔。",
     "interface.测试提醒": "试笔提醒",
-    "interface.语气预览": "题记预览"
+    "interface.语气预览": "题记预览",
+    "pomodoro.focus_note": "只画眼前这一笔，别被留白牵了眼。",
+    "pomodoro.break_note": "笔搁下，墨还没干，先看看远处。",
+    "pomodoro.focus_done": "这一幅暂且收笔。修改的地方留个记号便是。",
+    "pomodoro.break_done": "墨色定了。倘若还想画，另起一笔。",
+    "sleep.schedule_has_classes": "只在第一节旁落一笔作记，别在睡前把整张课表描一遍。",
+    "sleep.schedule_no_classes": "这一日留白即可。把笔搁下，醒来再决定要不要添一笔。"
   },
   "dialect": {
     "test_message": "倷阿看得见？一笔试墨罢哉。正经事体，到辰光再提醒倷。",
@@ -77,6 +83,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。交好哉，还要看看阿收到。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。早点动身，覅叫人一直等。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。集合个地方先看好，覅走错门。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。事体一桩桩做，覅一齐摊开。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。事体一桩桩做，覅一齐摊开。",
+    "pomodoro.focus_note": "倷先画眼面前搿一笔，旁个勿急。",
+    "pomodoro.break_note": "笔搁歇哉，看看外头，眼睛也歇歇。",
+    "pomodoro.focus_done": "搿张先画到此地，记一记就好歇哉。",
+    "pomodoro.break_done": "墨色定哉，倷想好哉再落下一笔。",
+    "sleep.schedule_has_classes": "倷先看清爽头一节个辰光，书放好就歇哉。",
+    "sleep.schedule_no_classes": "搿日呒课，画留白，倷好好困一觉。"
   }
 }

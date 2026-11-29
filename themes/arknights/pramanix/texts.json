@@ -43,7 +43,13 @@
     "reset_note.1": "有想留存的安排，可以先收好副本。",
     "reset_note.2": "如果已经考虑好了，就请确认吧。",
     "interface.测试提醒": "试铃",
-    "interface.语气预览": "便笺预览"
+    "interface.语气预览": "便笺预览",
+    "pomodoro.focus_note": "钟声还远，先静下心读眼前这段。",
+    "pomodoro.break_note": "听一会儿风吧，把惦记的事先搁在案上。",
+    "pomodoro.focus_done": "这一段到这里。合上书，让心绪慢慢安静下来。",
+    "pomodoro.break_done": "钟声又近了；下一段从最清楚的那句话开始。",
+    "sleep.schedule_has_classes": "看清第一节开始之时，再让书页与钟声一同安静下来。",
+    "sleep.schedule_no_classes": "课表上没有要等的钟声，不妨给自己一个安静的清晨。"
   },
   "dialect": {}
 }

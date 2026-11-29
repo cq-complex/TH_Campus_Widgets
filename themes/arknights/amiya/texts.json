@@ -44,7 +44,13 @@
     "interface.测试提醒": "试发提醒",
     "interface.已完成": "已经完成",
     "interface.语气预览": "预览阿米娅语气",
-    "event_reminder.school": "博士，「{name}」将在 {due} 开始{place}。确认活动安排，我们早点到集合处吧。"
+    "event_reminder.school": "博士，「{name}」将在 {due} 开始{place}。确认活动安排，我们早点到集合处吧。",
+    "pomodoro.focus_note": "博士，我们把眼前这一小步走稳吧。",
+    "pomodoro.break_note": "我帮您守着资料，先松一松肩膀。",
+    "pomodoro.focus_done": "本轮记录完成了。博士，这几分钟可以留给自己。",
+    "pomodoro.break_done": "我们继续吧，先确认您最想完成哪一项。",
+    "sleep.schedule_has_classes": "博士，先看看第一节要带什么。准备妥当了，我们就安心休息吧。",
+    "sleep.schedule_no_classes": "博士，课表上留出一天空白了。您可以用自己的步调醒来。"
   },
   "dialect": {}
 }

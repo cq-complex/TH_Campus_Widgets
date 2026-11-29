@@ -39,7 +39,13 @@
     "reset_note.1": "还想留在身边的记录，请先备份一份。",
     "reset_note.2": "这是最后一次确认。我会等您决定之后再收起它们。",
     "interface.语气预览": "伞下便笺预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先把预见里最清楚的那一幕写下来，代理人。",
+    "pomodoro.break_note": "把窗帘拉开一点，让眼睛歇在光线里。",
+    "pomodoro.focus_done": "这环已经合上了，想留下的东西记在纸上再休息。",
+    "pomodoro.break_done": "下一幕未必和预见相同。我们从能确认的地方开始。",
+    "sleep.schedule_has_classes": "先记好预见中最早那节的教室，代理人，然后让夜幕落下来吧。",
+    "sleep.schedule_no_classes": "那一天的课堂尚无安排。代理人，愿你醒来时并不匆忙。"
   },
   "dialect": {}
 }

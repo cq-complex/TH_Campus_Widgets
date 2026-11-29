@@ -39,7 +39,13 @@
     "quota_reset": "下一段快进拍了。趁余量仍在，把最想留下的一句录好。",
     "reset_note.0": "先核对要撤掉的日程。",
     "reset_note.1": "想再唱的那一段，先留下底稿。",
-    "reset_note.2": "确定了的话，我们就在这一拍结束。"
+    "reset_note.2": "确定了的话，我们就在这一拍结束。",
+    "pomodoro.focus_note": "跟住这一段的节奏就好，别让别的声音抢了拍。",
+    "pomodoro.break_note": "乐句里的停顿也算节奏，先松口气。",
+    "pomodoro.focus_done": "这段唱完啦。留一拍给休息，再找下一段的起音。",
+    "pomodoro.break_done": "安静够久了呢。准备好时，从你最熟的一拍接上。",
+    "sleep.schedule_has_classes": "先对好上第一节的拍点，再把书放到伸手可及的地方。歇息也有自己的节奏呀。",
+    "sleep.schedule_no_classes": "课表没有要唱的段落呢。把耳边的声音放轻，给睡眠一拍。"
   },
   "dialect": {}
 }

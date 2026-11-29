@@ -39,7 +39,13 @@
     "reset_note.1": "要沿着旧路再走的话，先把地图备份一份。",
     "reset_note.2": "最后看看，确认后，这一份就不在入口等你了。",
     "interface.语气预览": "探井路标预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先看清这段轨迹，别急着朝每个动静转头。",
+    "pomodoro.break_note": "砂地安静了，收起目镜，看看其他地方。",
+    "pomodoro.focus_done": "这段追踪结束，标下位置就撤回歇一会儿。",
+    "pomodoro.break_done": "准备好了就沿标记再查一段，不用一口气找齐。",
+    "sleep.schedule_has_classes": "先确认最近的那个标记点，就是第一节的教室。确认后就把目镜收好。",
+    "sleep.schedule_no_classes": "没有课要循迹追赶。把记录册合上，先歇过夜再出发。"
   },
   "dialect": {}
 }

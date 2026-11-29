@@ -39,7 +39,13 @@
     "reset_note.1": "还需保留的记录应另存。",
     "reset_note.2": "这是最后一步，博士。你确认后才会执行。",
     "interface.语气预览": "流程观察记预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "博士，我帮你看着边上的动静；你只管这一件。",
+    "pomodoro.break_note": "手可以松开了。我会把还没做完的地方记好。",
+    "pomodoro.focus_done": "计时结束。成果还在，您可以先离席休息。",
+    "pomodoro.break_done": "休息完成。请指定下一件事，我会继续帮忙计时。",
+    "sleep.schedule_has_classes": "博士，我能帮您记着最早那一节。先确认教室，随后休息。",
+    "sleep.schedule_no_classes": "行程里没有课堂。博士，这回可以让您自己选醒来的节奏。"
   },
   "dialect": {}
 }

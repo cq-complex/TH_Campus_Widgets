@@ -39,7 +39,13 @@
     "quota_reset": "还有一点余量，可以趁现在把不想留下遗憾的那件事完成。",
     "reset_note.0": "我们先看看会删掉哪些记录吧。",
     "reset_note.1": "还想记得的事，请先留下副本。",
-    "reset_note.2": "如果已经想好了，就在这里确认吧。"
+    "reset_note.2": "如果已经想好了，就在这里确认吧。",
+    "pomodoro.focus_note": "这一小段是你自己的时间，我们专心走完它。",
+    "pomodoro.break_note": "现在去看看天空吧，哪怕只看一会儿。",
+    "pomodoro.focus_done": "走到这里已经很好了，留下一个记号，我们等会儿再出发。",
+    "pomodoro.break_done": "休息过了，下一段去哪里，就听你的。",
+    "sleep.schedule_has_classes": "我们先确认最早那一站的教室，再把够用的东西放在手边吧。",
+    "sleep.schedule_no_classes": "这天没有要赶去上课的地方。你可以睡一会儿，把清晨还给自己。"
   },
   "dialect": {}
 }

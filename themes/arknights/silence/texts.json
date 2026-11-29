@@ -39,7 +39,13 @@
     "reset_note.1": "日后还要复查的内容应先保留一份。",
     "reset_note.2": "最后一次确认。资料移除后，这里不能再恢复。",
     "interface.语气预览": "观察与交接预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先把观察表的这一栏填完，其他工作排到下一轮。",
+    "pomodoro.break_note": "实验可暂停。记得离开座位，而后喝点水。",
+    "pomodoro.focus_done": "本次观察结束。请保存数据，并留出休整时间。",
+    "pomodoro.break_done": "回来后先读最后一笔记录，选定下一项观察。",
+    "sleep.schedule_has_classes": "看过第一节课的位置，再把要用的记录备好。今天的准备到此为止。",
+    "sleep.schedule_no_classes": "课表没有新的观察安排。建议把空余时间用来恢复体力。"
   },
   "dialect": {}
 }

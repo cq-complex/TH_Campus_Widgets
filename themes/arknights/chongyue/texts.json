@@ -43,7 +43,13 @@
     "quota_reset": "轮换在即，尚有余量。先做完手边那一步，落稳再歇。",
     "reset_note.0": "清理哪些内容，先逐项看明白。",
     "reset_note.1": "日后仍要查阅的，请先保存副本。",
-    "reset_note.2": "核对既毕，再作最后确认。"
+    "reset_note.2": "核对既毕，再作最后确认。",
+    "pomodoro.focus_note": "先立好架势，再循着一式做到头。",
+    "pomodoro.break_note": "松肩，缓息。间歇也是功夫。",
+    "pomodoro.focus_done": "这一式已收，记住重心，再舒展片刻。",
+    "pomodoro.break_done": "气息已匀，择下一式重立起手。",
+    "sleep.schedule_has_classes": "先明第一节的时辰，整束书具，再安心调息入睡。",
+    "sleep.schedule_no_classes": "这一日课表清静。晨起不急练新式，先让心息养足。"
   },
   "dialect": {
     "test_message": "提示收到冇？收到就好。莫慌，把时辰定准，再一步步来。",
@@ -78,6 +84,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。做好就交，确认收到了冇。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。早点走，冇得必要一路赶。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。集合在么地方先问准，到了再找反倒耽误。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。先看眼前要做么事，一件件来。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。先看眼前要做么事，一件件来。",
+    "pomodoro.focus_note": "就练眼下这一式，莫忙着换。",
+    "pomodoro.break_note": "松一下肩撒，先把气喘匀。",
+    "pomodoro.focus_done": "这一式练完了，把重心记到，再歇一下。",
+    "pomodoro.break_done": "歇好了就起手，下一式慢慢来，莫慌。",
+    "sleep.schedule_has_classes": "先把第一节的时辰看清白，书收好就歇撒。",
+    "sleep.schedule_no_classes": "没课咧，莫忙着起个大早，先把觉睡够。"
   }
 }

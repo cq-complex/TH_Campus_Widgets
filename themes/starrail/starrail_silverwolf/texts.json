@@ -39,7 +39,13 @@
     "quota_reset": "体力快刷新了。要刷的主任务现在开，别把余量留在这轮。",
     "reset_note.0": "检查一下清理范围。",
     "reset_note.1": "还有要留的存档？现在就备份。",
-    "reset_note.2": "这是最后一次确认。"
+    "reset_note.2": "这是最后一次确认。",
+    "pomodoro.focus_note": "只追踪一个任务，别给自己叠一屏幕挂机进程。",
+    "pomodoro.break_note": "暂停匹配！眨眨眼，离开屏幕等队列清空。",
+    "pomodoro.focus_done": "这关结算了。存档，然后选暂停关多久。",
+    "pomodoro.break_done": "血条回来了。下一关想刷什么，挑一个就行。",
+    "sleep.schedule_has_classes": "首个课堂任务的坐标已标记。把包配装好，就该离线了。",
+    "sleep.schedule_no_classes": "任务栏没刷课程，别再开新副本了，关机睡觉正合适。"
   },
   "dialect": {}
 }

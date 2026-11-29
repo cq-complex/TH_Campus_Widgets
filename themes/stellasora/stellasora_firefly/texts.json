@@ -39,7 +39,13 @@
     "quota_reset": "补给快换新啦。趁还剩一点，把路上最要紧的东西捡起来！",
     "reset_note.0": "今天收好的记录也在清单里。",
     "reset_note.1": "要留下的东西先放进另一个包。",
-    "reset_note.2": "最后看看，真的收拾妥当了吗？"
+    "reset_note.2": "最后看看，真的收拾妥当了吗？",
+    "pomodoro.focus_note": "火垂给你把灯打亮一点，这段就做手边这一件。",
+    "pomodoro.break_note": "凑过来看火可以，脑袋不用再贴着纸啦。",
+    "pomodoro.focus_done": "已经照到终点了！把做好的那部分好好收起，先歇。",
+    "pomodoro.break_done": "灯还亮着，要不要从下一步比较容易的地方做起？",
+    "sleep.schedule_has_classes": "火垂把灯挪近啦，照着第一节的名字看看地点，准备完就熄灯。",
+    "sleep.schedule_no_classes": "没课要赶呢。灯可以调低一点，留给自己一个慢慢醒的早晨。"
   },
   "dialect": {}
 }

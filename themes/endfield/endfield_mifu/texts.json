@@ -39,7 +39,13 @@
     "reset_note.1": "要留的自己留一份，删掉就别找了。",
     "reset_note.2": "最后问一遍，确定要清再动手。",
     "interface.语气预览": "武陵巡卫值次预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先试面前这条好走的路，别被岔口分了心。",
+    "pomodoro.break_note": "这会儿想去哪儿透口气？别把计时器也抱走呀。",
+    "pomodoro.focus_done": "打了个小小的通关标记啦！走开一会儿再回来。",
+    "pomodoro.break_done": "回来看看地图吧，要不要先去那个没试过的角落？",
+    "sleep.schedule_has_classes": "管理员，先在最早那节旁边画个小箭头，衣服和书都摆好就休息啦。",
+    "sleep.schedule_no_classes": "这日不用把路线排到教室，留一觉的空档给自己探点好梦吧。"
   },
   "dialect": {}
 }

@@ -42,7 +42,13 @@
     "reset_note.1": "留下你和同伴之后还要用到的记录。",
     "reset_note.2": "如果都已交代妥当，再作最后确认。",
     "interface.测试提醒": "试收留言",
-    "interface.语气预览": "留言样例"
+    "interface.语气预览": "留言样例",
+    "pomodoro.focus_note": "先照看这一小段行程，别让远处的事耗尽力气。",
+    "pomodoro.break_note": "让火熄低一点，留出一段安静的时间。",
+    "pomodoro.focus_done": "到这里就能收拢队伍了，先把人和物都安顿好。",
+    "pomodoro.break_done": "火还在。选一件你愿意继续承担的事。",
+    "sleep.schedule_has_classes": "先把第一节需要的书放在一处，给自己也留一段安稳的夜。",
+    "sleep.schedule_no_classes": "没有课要赶，那就让这团火安静一些，放心歇一会儿。"
   },
   "dialect": {}
 }

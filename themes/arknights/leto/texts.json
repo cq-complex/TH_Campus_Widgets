@@ -39,7 +39,13 @@
     "reset_note.1": "有想带走的？赶快抄一份备份。",
     "reset_note.2": "都收妥啦？最后一次，由你说清不清。",
     "interface.语气预览": "外勤小抄预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "上路！先踩稳这一下，别一开场就抢拍。",
+    "pomodoro.break_note": "中场到啦，跳下来走两步，脚底也要喘气。",
+    "pomodoro.focus_done": "这段节奏完整落地了。把最好的一拍记住再歇！",
+    "pomodoro.break_done": "下半场预备，挑一句你想从头跟上的节奏。",
+    "sleep.schedule_has_classes": "第一节开场在哪儿？确认一下，把书都放在伸手能拿的地方！",
+    "sleep.schedule_no_classes": "这一日没有课程节拍要抢。先让脚底和脑袋都睡个够吧。"
   },
   "dialect": {}
 }

@@ -1,14 +1,17 @@
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, time, timedelta
+import logging
+import sqlite3
 
 from PySide6.QtCore import QProcess, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .theme_engine import ACCENTS, ENGINE, text
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
-from .quota import QuotaReader, quota_level
-from .pomodoro import PomodoroPanel
-from .routine import next_bedtime, pending_bedtime_reminder
+from .quota import QuotaReader, due_quota_resets, quota_level
+from .pomodoro import PROGRESS_MODES, PomodoroPanel
+from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
+from .timetable import week_number
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,9 @@ class WidgetOptions:
     quota_interval: int = 60
     codex_path: str = ""
     pomodoro_enabled: bool = True
+    pomodoro_overlay: bool = True
+    pomodoro_summary_seconds: int = 5
+    pomodoro_progress_mode: str = "increase"
 
     @classmethod
     def load(cls, settings):
@@ -34,21 +40,26 @@ class WidgetOptions:
             values["bedtime"] = cls.bedtime
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
+        values["pomodoro_summary_seconds"] = min(60, max(0, values["pomodoro_summary_seconds"]))
+        if values["pomodoro_progress_mode"] not in PROGRESS_MODES:
+            values["pomodoro_progress_mode"] = cls.pomodoro_progress_mode
         return cls(**values)
 
 
 class WidgetsPanel(QWidget):
     changed = Signal()
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, *, store):
         super().__init__(parent)
         self.settings = settings
+        self.store = store
         self.options = WidgetOptions.load(settings)
         self.tone = "default"
         self.quota_green = ACCENTS["green"].light
         self.last_check = None
         self.hidden_bedtime = None
         self.reader = QuotaReader(self)
+        self.attempted_quota_resets = {}
         self.reader.changed.connect(self.update_quota)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_quota)
@@ -58,7 +69,8 @@ class WidgetsPanel(QWidget):
         self.empty = QLabel("在「设置 → 小部件」启用番茄钟、作息或额度查询。", wordWrap=True,
                             alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.empty)
-        self.pomodoro = PomodoroPanel(settings)
+        self.pomodoro = PomodoroPanel(settings, store, progress_mode=self.options.pomodoro_progress_mode)
+        self.pomodoro.changed.connect(self.changed)
         layout.addWidget(self.pomodoro)
         self.sleep_box = QGroupBox("作息")
         sleep_layout = QVBoxLayout(self.sleep_box)
@@ -97,6 +109,7 @@ class WidgetsPanel(QWidget):
     def configure(self, options):
         previous = self.options
         self.options = options
+        self.pomodoro.progress_mode = options.pomodoro_progress_mode
         for key, value in asdict(options).items():
             self.settings.setValue(f"widgets/{key}", value)
         self.settings.sync()
@@ -105,7 +118,10 @@ class WidgetsPanel(QWidget):
         self.last_check = None
         if previous.pomodoro_enabled and not options.pomodoro_enabled:
             self.pomodoro.reset()
+        else:
+            self.pomodoro.update_clock()
         if not options.quota_enabled or previous.codex_path != options.codex_path:
+            self.attempted_quota_resets.clear()
             self.reader.clear()
         self.refresh_visibility()
         self.start()
@@ -121,6 +137,7 @@ class WidgetsPanel(QWidget):
             self.timer.stop()
 
     def stop(self):
+        self.pomodoro.shutdown()
         self.timer.stop()
         self.reader.blockSignals(True)
         self.reader.clear()
@@ -131,7 +148,15 @@ class WidgetsPanel(QWidget):
         if self.options.quota_enabled:
             self.refresh_quota_once()
 
-    def refresh_quota_once(self):
+    def refresh_quota_once(self, *, at_reset=None):
+        if self.reader.pending:
+            return
+        if self.options.quota_enabled:
+            due = at_reset if at_reset is not None else due_quota_resets(
+                self.reader.windows, datetime.now(), self.attempted_quota_resets)
+            if due:
+                self.attempted_quota_resets.update(due)
+                self.timer.start(self.options.quota_interval * 1000)
         self.reader.refresh(self.options.codex_path)
 
     def quota_result(self):
@@ -180,9 +205,11 @@ class WidgetsPanel(QWidget):
         self.quota_status.setText(self.quota_text(now))
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 
-    def set_tone(self, tone, dark):
+    def set_tone(self, tone, dark, colors):
         self.tone = tone
+        self.pomodoro.set_colors(colors)
         self.pomodoro.set_tone(tone)
+        self.quota_rings.set_colors(colors)
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
         self.render(datetime.now())
 
@@ -200,6 +227,10 @@ class WidgetsPanel(QWidget):
         return next_bedtime(now, time.fromisoformat(self.options.bedtime))
 
     def tick(self, now):
+        if self.options.quota_enabled and not self.reader.pending:
+            due = due_quota_resets(self.reader.windows, now, self.attempted_quota_resets)
+            if due:
+                self.refresh_quota_once(at_reset=due)
         second = now.replace(microsecond=0)
         if self.last_check == second:
             return None
@@ -216,14 +247,39 @@ class WidgetsPanel(QWidget):
             return self.sleep_copy()[0].format(time=f"{target:%H:%M:%S}")
         return None
 
-    def overlay_cards(self, now):
+    def sleep_schedule(self, now, term):
+        target, label = bedtime_schedule_day(now)
+        try:
+            if term:
+                rows = self.store.timetable.day_courses(term, week_number(term, target), target.weekday())
+            else:
+                rows = self.store.courses(target.weekday())
+        except sqlite3.Error:
+            logging.exception("Could not load the bedtime timetable")
+            return (text(self.tone, f"sleep.schedule_{label}", day=f"{target:%m-%d}"),
+                    text(self.tone, "sleep.schedule_error"), ())
+        lessons = []
+        for row in sorted(rows, key=lambda item: (item["start"], item["end"], item["name"])):
+            details = " · ".join(filter(None, (row.get("room"), row.get("teacher"))))
+            line = f'{row["start"]}–{row["end"]}  {row["name"]}'
+            lessons.append(f"{line} · {details}" if details else line)
+        return (text(self.tone, f"sleep.schedule_{label}", day=f"{target:%m-%d}"),
+                text(self.tone, "sleep.schedule_has_classes" if lessons else "sleep.schedule_no_classes"),
+                tuple(lessons))
+
+    def overlay_cards(self, now, term=None):
         options = self.options
         cards = []
+        if options.pomodoro_enabled and options.pomodoro_overlay:
+            card = self.pomodoro.overlay_card(now)
+            if card:
+                cards.append(card)
         if options.sleep_enabled and options.sleep_overlay:
             target = self.target(now)
             due = target.isoformat(timespec="seconds")
             if due != self.hidden_bedtime and target - now <= timedelta(seconds=options.sleep_lead or 60):
-                cards.append(dict(id=SLEEP_CARD_ID, name="睡眠倒计时", due=due, note=self.sleep_copy()[1]))
+                cards.append(dict(id=SLEEP_CARD_ID, name="睡眠倒计时", due=due, note=self.sleep_copy()[1],
+                                  sleep_schedule=self.sleep_schedule(now, term)))
         if options.quota_enabled and options.quota_overlay:
             resets = [window.reset for window in self.reader.windows if window.reset and window.reset > now]
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""

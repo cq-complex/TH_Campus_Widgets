@@ -39,7 +39,13 @@
     "reset_note.1": "能用到的资料先另外备一份。",
     "reset_note.2": "请做最后一次确认，博士，删除后这一份就找不回来了。",
     "interface.语气预览": "医务室计时预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先立一个可以复核的观察点，别一齐动所有样本。",
+    "pomodoro.break_note": "离开实验桌，洗手，补点水。",
+    "pomodoro.focus_done": "观察结束。标签贴好，剩下的留给下一轮。",
+    "pomodoro.break_done": "休息完毕。开始前看一眼刚才记的对照组。",
+    "sleep.schedule_has_classes": "第一节的材料先别忘了标记，核对完成就该离开工作台。",
+    "sleep.schedule_no_classes": "课表没有课程样本要连夜核查。自觉点，先去休息。"
   },
   "dialect": {}
 }

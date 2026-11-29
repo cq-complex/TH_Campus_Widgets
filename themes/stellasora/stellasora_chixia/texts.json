@@ -49,7 +49,13 @@
     "reset_note.1": "还要留的那几页，另存一份，别跟这叠符纸一起清掉。",
     "reset_note.2": "最后一遍核对。确定留好的东西都能找到了，再落这一笔。",
     "interface.测试提醒": "试画报时符",
-    "interface.语气预览": "符纸试读"
+    "interface.语气预览": "符纸试读",
+    "pomodoro.focus_note": "架好符纸！这一道从起笔到收锋，先别分心。",
+    "pomodoro.break_note": "毛笔搁在笔架上吧，人也从案前挪一挪。",
+    "pomodoro.focus_done": "这张符画好了！等墨干的工夫，该你活动活动。",
+    "pomodoro.break_done": "纸面已干，下一道想画什么，你来选。",
+    "sleep.schedule_has_classes": "在第一节那格落个记号吧。书包就是行囊，本道符画完也该睡了。",
+    "sleep.schedule_no_classes": "课表留了一张没画的符纸。暂时别下笔，先做个好梦。"
   },
   "dialect": {}
 }

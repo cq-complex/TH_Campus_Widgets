@@ -39,7 +39,13 @@
     "reset_note.1": "想留下的风景，先寄一份给自己。",
     "reset_note.2": "想好了？那么，这一站就到此为止。",
     "interface.语气预览": "旅程邮戳预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "把这段时间借给一件事，先收好其他邀请。",
+    "pomodoro.break_note": "让我替你看一会儿钟，你去看看外面。",
+    "pomodoro.focus_done": "借来的这段已经走完。记下走到哪，再去歇。",
+    "pomodoro.break_done": "时针继续往前，你决定下一小段借给什么。",
+    "sleep.schedule_has_classes": "给第一节留好路上的时间。其余指针，可以暂时由我替你看着。",
+    "sleep.schedule_no_classes": "这天没有课要同钟表约见。把空下来的时辰完整地留给自己。"
   },
   "dialect": {}
 }

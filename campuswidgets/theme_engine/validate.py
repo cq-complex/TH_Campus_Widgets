@@ -11,7 +11,11 @@ empty_courses empty_events reminder_title course_reminder_title test_title test_
 countdown_title countdown_note countdown_urgent countdown_course_entry course_start_urgent
 course_end_urgent term_list_empty countdown_day quota_reset pomodoro.title pomodoro.focus
 pomodoro.break pomodoro.focus_done pomodoro.break_done pomodoro.start pomodoro.pause
-pomodoro.resume pomodoro.reset timetable.week_view
+pomodoro.resume pomodoro.reset pomodoro.stop pomodoro.overlay pomodoro.statistics pomodoro.stats_error
+pomodoro.focus_note pomodoro.break_note pomodoro.paused timetable.week_view
+pomodoro.today_totals pomodoro.focus_total pomodoro.break_total pomodoro.summary_duration
+pomodoro.progress_mode pomodoro.progress_increase pomodoro.progress_decrease pomodoro.progress_earn_rest
+pomodoro.restore_default_durations sleep.schedule_has_classes sleep.schedule_no_classes sleep.schedule_error
 """.split()
 FIELDS = {key: frozenset() for key in NO_FIELDS}
 FIELDS.update({
@@ -20,7 +24,8 @@ FIELDS.update({
         "event_place": "location", "course_reminder": "name due location", "reminder_more": "count",
         "course_end_clock": "name", "course_start_clock": "name", "completed_event": "name",
         "remove_event_question": "name", "remove_term_question": "name", "term_list_detail": "start weeks",
-        "widget.0": "time",
+        "widget.0": "time", "pomodoro.totals": "focus break", "pomodoro.end_time": "phase clock",
+        "timetable.current_period": "name", "sleep.schedule_today": "day", "sleep.schedule_tomorrow": "day",
     }.items()
 })
 FIELDS.update({f"event_countdown.{i}": frozenset(("action",)) for i in range(4)})
@@ -32,6 +37,8 @@ EVENT_FIELDS = frozenset(("name", "due", "kind", "place", "location"))
 REQUIRED = set(FIELDS) | {"event_reminder", "school_reminder"}
 PERSONAL = {key for key in REQUIRED if key.startswith(("attendance.", "event_countdown.", "widget.", "quota."))}
 PERSONAL.update(("test_message", "empty_courses", "countdown_day", "quota_reset"))
+PERSONAL.update(("pomodoro.focus_note", "pomodoro.break_note", "pomodoro.focus_done", "pomodoro.break_done"))
+PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 
 
 def placeholders(key, template):

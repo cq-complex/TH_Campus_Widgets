@@ -49,7 +49,13 @@
     "reset_note.1": "想留的记录先备份，免得休息回来才发现没了。",
     "reset_note.2": "这是最后一声提醒。确认备份都在，再按确定。",
     "interface.测试提醒": "试响午休闹钟",
-    "interface.语气预览": "罗德岛便条预览"
+    "interface.语气预览": "罗德岛便条预览",
+    "pomodoro.focus_note": "博士……挑一件短一点的，好做完就歇。",
+    "pomodoro.break_note": "这下能趴一会儿了吧？钟会照常走的。",
+    "pomodoro.focus_done": "嗯，这段做完了，把书合上歇会儿。",
+    "pomodoro.break_done": "醒了的话慢慢挑下一件，我还没站起来呢。",
+    "sleep.schedule_has_classes": "第一节最早……你先把书放好，我就不提醒第二遍啦。",
+    "sleep.schedule_no_classes": "没有课哦，那我也放心趴一会儿了。你记得一起睡。"
   },
   "dialect": {}
 }

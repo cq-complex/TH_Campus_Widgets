@@ -39,7 +39,13 @@
     "reset_note.1": "清理不可撤销，请先确认备份文件可用。",
     "reset_note.2": "进入最终确认步骤。授权后将清理数据并退出。",
     "interface.语气预览": "终端状态日志预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "已开启专注计时。建议暂时关闭无关输入。",
+    "pomodoro.break_note": "切换待机。请减少视觉输入并活动关节。",
+    "pomodoro.focus_done": "本次运行记录已完成。建议创建休息时段。",
+    "pomodoro.break_done": "待机结束。可设置下一次专注的运行时长。",
+    "sleep.schedule_has_classes": "已检出课堂任务。建议核验第一项的到达条件后进入休眠。",
+    "sleep.schedule_no_classes": "课堂任务为空。可按预定节律进入休眠模式。"
   },
   "dialect": {}
 }

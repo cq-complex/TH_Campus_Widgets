@@ -39,7 +39,13 @@
     "reset_note.1": "以后还要找的地方，留一份备份。",
     "reset_note.2": "最后看看。都确认了再让这些记号消失。",
     "interface.语气预览": "雪林行标预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "管理员，标一段可以走完的路线，我看着时间。",
+    "pomodoro.break_note": "停在视野开阔的地方，让呼吸跟上脚步。",
+    "pomodoro.focus_done": "这段路清理好了，把路标留下，先歇。",
+    "pomodoro.break_done": "补给完毕。下一个落脚点，先在地图上圈出来。",
+    "sleep.schedule_has_classes": "管理员，第一节在哪儿我已经标出。把路线记好，就可以扎营。",
+    "sleep.schedule_no_classes": "路线图没有课堂落脚点。管理员，留一点空给睡眠吧。"
   },
   "dialect": {}
 }

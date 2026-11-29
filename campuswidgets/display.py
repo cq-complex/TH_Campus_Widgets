@@ -9,6 +9,7 @@ from time import monotonic
 
 RETRY_DISPLAY = 83
 RESET_DISPLAY = 84
+RESTART_DISPLAY_LABEL = "重启程序(可能修复部分DPI问题)"
 
 
 def prepare_windows_display():

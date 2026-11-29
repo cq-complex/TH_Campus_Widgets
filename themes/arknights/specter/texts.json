@@ -39,7 +39,13 @@
     "reset_note.1": "想再端详的成品，记得留一份备份。",
     "reset_note.2": "最后一次确认，博士。决定好了再收走这一份。",
     "interface.语气预览": "雕刻余刻预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "把这一刀刻在该落下的地方，余下交给稍后。",
+    "pomodoro.break_note": "让尘屑落尽，工具可以留在台面。",
+    "pomodoro.focus_done": "这一段的形已经出来了，隔阵子再来看细处。",
+    "pomodoro.break_done": "现在看得更清了。下一刀打算从哪里起？",
+    "sleep.schedule_has_classes": "第一节的时刻已经刻下。现在把工具搁稳，让自己睡一会儿。",
+    "sleep.schedule_no_classes": "这页课表没有落刀的线。让它保持干净，先歇下吧。"
   },
   "dialect": {}
 }

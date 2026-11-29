@@ -39,7 +39,13 @@
     "reset_note.1": "仍想留住的，就另存一份。",
     "reset_note.2": "最后决定吧，管理员。要把这页留在过去吗？",
     "interface.语气预览": "帝江号行迹预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "先把这一项炼到成形，别为旁枝添火。",
+    "pomodoro.break_note": "余热够用，把火降下来，手也松开。",
+    "pomodoro.focus_done": "锻这一轮已够。标记还未成形的位置，稍后再续。",
+    "pomodoro.break_done": "炉温稳了。决定下一处要修什么，再伸手。",
+    "sleep.schedule_has_classes": "看清首节作业的地点，备好书具。炉火可以先熄下去。",
+    "sleep.schedule_no_classes": "这天没有课堂需要开炉，留点余温，人先休息。"
   },
   "dialect": {}
 }

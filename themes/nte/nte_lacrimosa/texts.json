@@ -39,7 +39,13 @@
     "quota_reset": "下一场快开机了，趁额度还有，把想留的最后一镜拍完呀！",
     "reset_note.0": "有好几个镜头要从排期里撤下啦。",
     "reset_note.1": "想重看的画面记得另外保存。",
-    "reset_note.2": "最后一遍确认。准备收工了吗？"
+    "reset_note.2": "最后一遍确认。准备收工了吗？",
+    "pomodoro.focus_note": "这一镜只盯手头这件事。希望导演别临时加戏哦。",
+    "pomodoro.break_note": "中场！番茄酱可以有，工作群先别点。",
+    "pomodoro.focus_done": "这镜杀青啦！素材别忘了存，你先决定休息多久。",
+    "pomodoro.break_done": "场记准备！下一镜要拍什么，你给我报个数吧。",
+    "sleep.schedule_has_classes": "第一镜课堂几点开拍？确认那个地址，然后去睡，番茄酱醒了再找！",
+    "sleep.schedule_no_classes": "课表没有开机通知。导演没喊你呢，放心把睡觉排进片酬。"
   },
   "dialect": {}
 }

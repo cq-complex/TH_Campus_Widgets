@@ -39,7 +39,13 @@
     "reset_note.1": "留档的都备份好！别清完了才来找。",
     "reset_note.2": "最后确认一次。都核对过了，再自己按确定。",
     "interface.语气预览": "近卫局值班簿预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "本轮只认清单上的第一件，做完会给你打勾。",
+    "pomodoro.break_note": "可以下班几分钟啦，水记得喝！",
+    "pomodoro.focus_done": "这笔正式结了，回执放好，不准顺手再开一单。",
+    "pomodoro.break_done": "歇够了吗？把下一件摆到最前面，我再开钟。",
+    "sleep.schedule_has_classes": "把首单上课时间确认好，书包装齐！这会儿可以打卡下班了。",
+    "sleep.schedule_no_classes": "课表没单子，今晚不准给自己偷偷加班，早点睡。"
   },
   "dialect": {
     "test_message": "博士，值班提醒收到未？收到就打個剔啦。手頭啲嘢搞掂咗，再諗食乜！",
@@ -101,6 +107,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。定稿交咗未？睇埋回執先算搞掂呀。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。就算遲少少都早啲講聲，唔好要人乾等。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。由邊個入口入？集合點同簽到問清楚先走。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。急嗰件先嚟，我幫你睇住時間！"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。急嗰件先嚟，我幫你睇住時間！",
+    "pomodoro.focus_note": "呢一節淨係做清單頭嗰件，做完打剔！",
+    "pomodoro.break_note": "收工幾分鐘呀，唔好一路睇住個鐘。",
+    "pomodoro.focus_done": "呢單結咗喇！回執收好，先唞一唞。",
+    "pomodoro.break_done": "返嚟啦！先揀好下一單，我再幫你開鐘。",
+    "sleep.schedule_has_classes": "第一堂幾點記好未？執好書包，而家就打卡收工！",
+    "sleep.schedule_no_classes": "課表冇單呀！唔使偷偷加班，熄燈瞓覺啦。"
   }
 }

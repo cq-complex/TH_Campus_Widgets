@@ -49,7 +49,13 @@
     "reset_note.1": "以后还要用的记录，记得先备份好再回来。",
     "reset_note.2": "最后确认一次！备份已经收好、确实要清除，就在这里确定。",
     "interface.测试提醒": "试报消息",
-    "interface.语气预览": "报信预览"
+    "interface.语气预览": "报信预览",
+    "pomodoro.focus_note": "巡逻开始！伙伴，先把眼前这一处查清楚。",
+    "pomodoro.break_note": "这段路归我看着，你先喝口水，看看远处。",
+    "pomodoro.focus_done": "巡到站点啦！记好进展，余下的休息后再巡。",
+    "pomodoro.break_done": "集合时间到！下一段走哪条街，你来定。",
+    "sleep.schedule_has_classes": "伙伴，第一站巡到哪间教室？书包准备好，晚上就先收队！",
+    "sleep.schedule_no_classes": "这天没排课堂巡逻，今州的夜班先交给我，你快去睡。"
   },
   "dialect": {}
 }

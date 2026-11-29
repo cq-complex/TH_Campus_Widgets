@@ -39,7 +39,13 @@
     "reset_note.1": "还想留在手边的，请先另备一份。",
     "reset_note.2": "最后再看一遍。想好了，就由你来确认。",
     "interface.语气预览": "谢拉格窗边便笺预览",
-    "interface.测试提醒": "试送提醒"
+    "interface.测试提醒": "试送提醒",
+    "pomodoro.focus_note": "来，先把眼前的小事放在手心，像拢一捧暖雪。",
+    "pomodoro.break_note": "泡口热茶吧，隔着窗看一眼雪也好。",
+    "pomodoro.focus_done": "忙碌这会儿已过去啦，把记好的那页压在茶杯旁。",
+    "pomodoro.break_done": "茶喝完了？还有一份暖和劲儿，可以留给下一轮。",
+    "sleep.schedule_has_classes": "课表的第一行已写好啦，确认读书的地方，便把暖茶喝完睡下吧。",
+    "sleep.schedule_no_classes": "没有课来敲门呢。暖和一点，睡到你自己想起来的时候吧。"
   },
   "dialect": {}
 }

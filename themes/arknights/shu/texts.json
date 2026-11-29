@@ -42,7 +42,13 @@
     "reset_note.1": "要紧的事另留一份，免得日后找不到。",
     "reset_note.2": "都收好了吗？想清楚再按确定。",
     "interface.测试提醒": "试捎口信",
-    "interface.语气预览": "口信示例"
+    "interface.语气预览": "口信示例",
+    "pomodoro.focus_note": "这垄地先照看好，别边播边惦记下一垄。",
+    "pomodoro.break_note": "手上的活儿放一放，喝水的功夫总有。",
+    "pomodoro.focus_done": "这一垄理好了。把工具归拢，再歇歇手。",
+    "pomodoro.break_done": "歇好了就回来，下一小片地咱们慢慢理。",
+    "sleep.schedule_has_classes": "像理好早起要用的种子一样，把第一节课要带的东西齐一齐。",
+    "sleep.schedule_no_classes": "这天不用赶课。睡够了再起来做想做的事，地也有歇的时候。"
   },
   "dialect": {
     "test_message": "博士，有看着无？有就好。咱先共时辰记落来，到时再提醒你。",
@@ -77,6 +83,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。共作业交出去，阁看有收到无。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。若有约，提早出门，毋通予人等。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。先问集合佇佗位，逐家才会合。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。眼前的先做好，其他毋免一齐来。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。眼前的先做好，其他毋免一齐来。",
+    "pomodoro.focus_note": "这垄先料理好，别垄毋免赶。",
+    "pomodoro.break_note": "手头放咧，食一喙水，歇一下。",
+    "pomodoro.focus_done": "这垄做煞矣，工具拢一拢，才来歇。",
+    "pomodoro.break_done": "歇好矣，再选一小垄，咱慢慢做。",
+    "sleep.schedule_has_classes": "头一节啥时阵，先看清楚。册仔收好，就歇。",
+    "sleep.schedule_no_classes": "无课矣，毋免赶早。先好好困一眠。"
   }
 }

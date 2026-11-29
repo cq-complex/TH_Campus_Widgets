@@ -41,7 +41,13 @@
     "reset_note.1": "",
     "reset_note.2": "",
     "interface.测试提醒": "试寄一笺",
-    "interface.语气预览": "案头样稿"
+    "interface.语气预览": "案头样稿",
+    "pomodoro.focus_note": "留一卷给这一念，旁的先不翻。",
+    "pomodoro.break_note": "把卷轴放稳，听一阵风便好。",
+    "pomodoro.focus_done": "这一卷写到这儿，后半句醒一醒再续。",
+    "pomodoro.break_done": "时辰到了。若有新念头，便从头一行起笔。",
+    "sleep.schedule_has_classes": "把头一节的时辰记在卷首，后面的留待醒时翻看。",
+    "sleep.schedule_no_classes": "无课的一日，正好让这一卷合上，先听风入梦。"
   },
   "dialect": {
     "test_message": "博士，笺到咧？那就嫽。先试这么一回，到了时辰再来喊你。",
@@ -76,6 +82,12 @@
     "event_reminder.assignment": "{kind} · {name} · {due}{place}。交了再看回执，可别空谝自己交妥咧。",
     "event_reminder.personal": "{kind} · {name} · {due}{place}。有约就早些走，迟了先捎句话。",
     "event_reminder.school": "{kind} · {name} · {due}{place}。先把集合的地界问明白咧，再同行。",
-    "event_reminder.other": "{kind} · {name} · {due}{place}。莫急着谝后头的，先办最近的一件。"
+    "event_reminder.other": "{kind} · {name} · {due}{place}。莫急着谝后头的，先办最近的一件。",
+    "pomodoro.focus_note": "时辰留给眼面前这一卷，别个嫑忙着翻。",
+    "pomodoro.break_note": "先歇一阵咧，卷放下，咱听听风。",
+    "pomodoro.focus_done": "这卷写到这里咧，余下的过会儿再写。",
+    "pomodoro.break_done": "歇够咧，下一卷从你想写的那行起。",
+    "sleep.schedule_has_classes": "头一节啥时辰先记下咧，书都收好，咱就歇。",
+    "sleep.schedule_no_classes": "这日没课咧，卷先合上，嫑再熬咧。"
   }
 }

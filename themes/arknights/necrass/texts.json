@@ -41,7 +41,13 @@
     "reset_note.1": "",
     "reset_note.2": "",
     "interface.测试提醒": "联络检查",
-    "interface.语气预览": "联络用语"
+    "interface.语气预览": "联络用语",
+    "pomodoro.focus_note": "先听这一小节的节拍，余音不必逐一追。",
+    "pomodoro.break_note": "给乐句留一道停顿，呼吸自然一点。",
+    "pomodoro.focus_done": "这小节奏完了，在谱上点个记号就歇。",
+    "pomodoro.break_done": "尾音散尽。下一句从你听得最清楚的音起。",
+    "sleep.schedule_has_classes": "记住第一节的拍点就够了，其余谱子等天亮再翻。",
+    "sleep.schedule_no_classes": "课表留了个长休止。让它静静过去，醒来再听下一句。"
   },
   "dialect": {}
 }
