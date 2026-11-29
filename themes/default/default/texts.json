@@ -83,6 +83,10 @@
     "pomodoro.break": "休息",
     "pomodoro.focus_done": "专注结束，休息一下。",
     "pomodoro.break_done": "休息结束，可以开始下一轮。",
+    "pomodoro.start": "开始",
+    "pomodoro.pause": "暂停",
+    "pomodoro.resume": "继续",
+    "pomodoro.reset": "重置",
     "timetable.week_view": "周视图"
   },
   "dialect": {}

@@ -10,7 +10,8 @@ NO_FIELDS = """
 empty_courses empty_events reminder_title course_reminder_title test_title test_message
 countdown_title countdown_note countdown_urgent countdown_course_entry course_start_urgent
 course_end_urgent term_list_empty countdown_day quota_reset pomodoro.title pomodoro.focus
-pomodoro.break pomodoro.focus_done pomodoro.break_done timetable.week_view
+pomodoro.break pomodoro.focus_done pomodoro.break_done pomodoro.start pomodoro.pause
+pomodoro.resume pomodoro.reset timetable.week_view
 """.split()
 FIELDS = {key: frozenset() for key in NO_FIELDS}
 FIELDS.update({

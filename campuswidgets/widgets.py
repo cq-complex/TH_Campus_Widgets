@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 from .theme_engine import ACCENTS, ENGINE, text
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
 from .quota import QuotaReader, quota_level
+from .pomodoro import PomodoroPanel
 from .routine import next_bedtime, pending_bedtime_reminder
 
 
@@ -21,6 +22,7 @@ class WidgetOptions:
     quota_overlay: bool = False
     quota_interval: int = 60
     codex_path: str = ""
+    pomodoro_enabled: bool = True
 
     @classmethod
     def load(cls, settings):
@@ -53,9 +55,11 @@ class WidgetsPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.empty = QLabel("在「设置 → 小部件」启用作息或额度查询。", wordWrap=True,
+        self.empty = QLabel("在「设置 → 小部件」启用番茄钟、作息或额度查询。", wordWrap=True,
                             alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.empty)
+        self.pomodoro = PomodoroPanel(settings)
+        layout.addWidget(self.pomodoro)
         self.sleep_box = QGroupBox("作息")
         sleep_layout = QVBoxLayout(self.sleep_box)
         self.sleep_status = self.description()
@@ -86,7 +90,9 @@ class WidgetsPanel(QWidget):
     def refresh_visibility(self):
         self.sleep_box.setVisible(self.options.sleep_enabled)
         self.quota_box.setVisible(self.options.quota_enabled)
-        self.empty.setVisible(not (self.options.sleep_enabled or self.options.quota_enabled))
+        self.pomodoro.setVisible(self.options.pomodoro_enabled)
+        self.empty.setVisible(not (self.options.sleep_enabled or self.options.quota_enabled
+                                   or self.options.pomodoro_enabled))
 
     def configure(self, options):
         previous = self.options
@@ -97,6 +103,8 @@ class WidgetsPanel(QWidget):
         if previous.bedtime != options.bedtime or (options.sleep_overlay and not previous.sleep_overlay):
             self.hidden_bedtime = None
         self.last_check = None
+        if previous.pomodoro_enabled and not options.pomodoro_enabled:
+            self.pomodoro.reset()
         if not options.quota_enabled or previous.codex_path != options.codex_path:
             self.reader.clear()
         self.refresh_visibility()
@@ -174,6 +182,7 @@ class WidgetsPanel(QWidget):
 
     def set_tone(self, tone, dark):
         self.tone = tone
+        self.pomodoro.set_tone(tone)
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
         self.render(datetime.now())
 

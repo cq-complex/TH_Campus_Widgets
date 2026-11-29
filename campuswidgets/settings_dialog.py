@@ -177,6 +177,9 @@ class SettingsDialog(QDialog):
             dialog.deleteLater()
 
     def widget_settings(self, form, options):
+        self.pomodoro_enabled = QCheckBox(self.window_owner.copy_text("pomodoro.title"))
+        self.pomodoro_enabled.setChecked(options.pomodoro_enabled)
+        form.addRow(self.pomodoro_enabled)
         self.sleep_enabled = QCheckBox("启用作息")
         self.sleep_enabled.setChecked(options.sleep_enabled)
         form.addRow(self.sleep_enabled)
@@ -238,6 +241,7 @@ class SettingsDialog(QDialog):
 
     def save_widgets(self):
         self.window_owner.widgets.configure(WidgetOptions(
+            pomodoro_enabled=self.pomodoro_enabled.isChecked(),
             sleep_enabled=self.sleep_enabled.isChecked(), bedtime=self.bedtime.time().toString("HH:mm:ss"),
             sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),

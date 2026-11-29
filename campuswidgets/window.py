@@ -34,7 +34,7 @@ from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
-from .timetable_grid import render_timetable
+from .timetable_grid import render_timetable, render_week
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
 
@@ -411,6 +411,10 @@ class CampusWindow(QWidget):
                 self.day_label.setProperty("tone_dynamic", True)
                 controls.addWidget(self.day_label, 1)
                 page_layout.addLayout(controls)
+                self.week_view_button = QPushButton(self.copy_text("timetable.week_view"))
+                self.week_view_button.setProperty("tone_dynamic", True)
+                self.week_view_button.clicked.connect(self.show_week_grid)
+                controls.addWidget(self.week_view_button)
             table = QTableWidget(0, len(headers))
             table.setHorizontalHeaderLabels(headers)
             table.verticalHeader().hide()
@@ -442,6 +446,7 @@ class CampusWindow(QWidget):
         self.countdown_days.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
         self.pages.addWidget(self.countdown_days)
         self.widgets = WidgetsPanel(settings, self)
+        self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=3))
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
         self.quota_tray_pending = False
         self.widgets.reader.changed.connect(self.show_tray_quota_result)
@@ -783,6 +788,7 @@ class CampusWindow(QWidget):
         rephrase_widgets(self.countdown_overlay, text_tone)
         self.countdown_overlay.set_theme(colors, self.copy_text, text_tone)
         self.widgets.set_tone(text_tone, dark)
+        self.week_view_button.setText(self.copy_text("timetable.week_view"))
         bg, text, muted, field, border, accent, alt = (colors[key] for key in (
             "bg", "text", "muted", "field", "border", "accent", "alt"
         ))
@@ -1016,11 +1022,32 @@ class CampusWindow(QWidget):
         if term is None:
             message(parent, "information", "学期课表", "请先选择一个学期。")
             return
+        self.show_schedule_grid(term["name"] + " · 学期课表（全部周次）",
+                                render_timetable(term, self.store.timetable.records(term["id"]), self.colors),
+                                parent)
+
+    def show_week_grid(self):
+        term = self.current_term()
+        day = self.schedule_date(date.today(), term)
+        monday = day - timedelta(days=day.weekday())
+        week = week_number(term, day) if term else None
+        title = f'{self.copy_text("timetable.week_view")} · {monday:%m-%d} – {monday + timedelta(days=6):%m-%d}'
+        if term:
+            title = f'{term["name"]} · {title}'
+        try:
+            courses = self.store.timetable.records(term["id"]) if term else self.store.courses()
+        except sqlite3.Error:
+            logging.exception("Could not read weekly schedule")
+            message(self, "warning", self.copy_text("timetable.week_view"), "读取失败，详情见日志")
+            return
+        self.show_schedule_grid(title, render_week(term, courses, monday, week, self.colors), self)
+
+    def show_schedule_grid(self, title, html, parent):
         dialog = QDialog(parent)
-        dialog.setWindowTitle(term["name"] + " · 学期课表（全部周次）")
+        dialog.setWindowTitle(title)
         layout = QVBoxLayout(dialog)
         browser = QTextBrowser()
-        browser.setHtml(render_timetable(term, self.store.timetable.records(term["id"]), self.colors))
+        browser.setHtml(html)
         layout.addWidget(browser)
         close = QPushButton("关闭")
         close.clicked.connect(dialog.accept)
