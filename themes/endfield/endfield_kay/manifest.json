@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "endfield_kay",
+  "game": "endfield",
+  "name": "小刻",
+  "tone_name": "小刻",
+  "accent": "orange",
+  "counterpart": "ceobe",
+  "avatar": "kay.png"
+}

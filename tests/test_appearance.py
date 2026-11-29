@@ -25,11 +25,11 @@ class AppearanceTests(unittest.TestCase):
                 self.assertNotEqual(phrasing(original, "empty_courses"), phrasing(counterpart, "empty_courses"))
 
     def test_ukusik_and_territoriya_have_separate_avatars_and_voices(self):
-        self.assertEqual(PRESETS["territoriya"], ("乌啾", "purple", "territoriya"))
+        self.assertEqual(PRESETS["ukusik"], ("乌啾", "purple", "ukusik"))
         self.assertEqual(PRESETS["arknights_territoriya"], ("国度", "dark_gray", "arknights_territoriya"))
-        self.assertEqual(AVATAR_FILES["territoriya"], "arknights/ukusik.png")
+        self.assertEqual(AVATAR_FILES["ukusik"], "arknights/ukusik.png")
         self.assertEqual(AVATAR_FILES["arknights_territoriya"], "arknights/territoriya.png")
-        self.assertNotEqual(phrasing("territoriya", "test_message"), phrasing("arknights_territoriya", "test_message"))
+        self.assertNotEqual(phrasing("ukusik", "test_message"), phrasing("arknights_territoriya", "test_message"))
 
     def test_endfield_theme_presets_and_rhodes_island_ceobe(self):
         endfield = (
@@ -76,7 +76,7 @@ class AppearanceTests(unittest.TestCase):
             ("kjera", "耶拉", "blue"), ("croissant", "可颂", "orange"), ("horn", "号角", "orange"),
             ("mayer", "梅尔", "orange"), ("fiammetta", "菲亚梅塔", "red"),
             ("surtr", "史尔特尔", "red"),
-            ("territoriya", "乌啾", "purple"), ("toska", "冻河", "green"),
+            ("ukusik", "乌啾", "purple"), ("toska", "冻河", "green"),
             ("pepe", "佩佩", "brown"), ("titi", "缇缇", "brown"), ("narantuya", "娜仁图亚", "red"),
             ("arknights_territoriya", "国度", "dark_gray"), ("eunectes", "森蚺", "yellow"),
             ("bison", "拜松", "orange"), ("blaze", "煌/烛煌", "deep_blue"),
@@ -94,7 +94,7 @@ class AppearanceTests(unittest.TestCase):
             with self.subTest(tone=key):
                 self.assertIn(key, THEME_GROUPS["明日方舟"])
                 self.assertEqual(PRESETS[key], (name, color, key))
-                avatar = "ukusik" if key == "territoriya" else key.removeprefix("arknights_")
+                avatar = "ukusik" if key == "ukusik" else key.removeprefix("arknights_")
                 self.assertEqual(AVATAR_FILES[key], f"arknights/{avatar}.png")
                 self.assertTrue(phrasing(key, "test_message"))
                 self.assertNotEqual(phrasing(key, "course_end_urgent"), phrasing("default", "course_end_urgent"))

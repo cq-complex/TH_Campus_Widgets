@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "wang",
+  "game": "arknights",
+  "name": "望",
+  "tone_name": "望",
+  "accent": "dark_gray",
+  "avatar": "wang.png",
+  "dialect": {
+    "name": "长沙话",
+    "classification": "湘语·长益片"
+  }
+}

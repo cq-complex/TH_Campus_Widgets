@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (
     QAbstractButton, QComboBox, QGroupBox, QLabel, QMessageBox, QTabWidget, QTableWidget, QWidget,
 )
 
-from .appearance import interface_text
+from .theme_engine import interface_text
 
 
 def message(parent, method, title, body):

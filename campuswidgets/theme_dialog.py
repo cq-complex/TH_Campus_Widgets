@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (
@@ -7,8 +5,8 @@ from PySide6.QtWidgets import (
     QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from .appearance import ACCENTS, AVATAR_DIRECTORY, AVATAR_FILES, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS, phrasing
-from .dialects import DIALECTS
+from .theme_engine import ACCENTS, ENGINE, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS, phrasing
+from .theme_engine import DIALECTS
 
 
 ORIGINAL_THEMES = {retraveller: original for original, retraveller in RETRAVELLER_THEMES.items()}
@@ -87,9 +85,8 @@ class ThemeDialog(QDialog):
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ratio = self.devicePixelRatioF()
         pixels = round(68 * ratio)
-        filename = AVATAR_FILES.get(key)
-        if filename:
-            path = Path(__file__).resolve().parent.parent / AVATAR_DIRECTORY / filename
+        path = ENGINE.avatar_path(key)
+        if path:
             pixmap = QPixmap(str(path)).scaled(pixels, pixels, Qt.AspectRatioMode.KeepAspectRatio,
                                                Qt.TransformationMode.SmoothTransformation)
         else:

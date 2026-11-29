@@ -1,0 +1,103 @@
+"""Validate packaged themes with python -m campuswidgets.theme_engine.validate."""
+
+from pathlib import Path
+import re
+from string import Formatter
+
+from . import EVENT_KINDS, RESOURCE_ROOT, ThemeEngine
+
+NO_FIELDS = """
+empty_courses empty_events reminder_title course_reminder_title test_title test_message
+countdown_title countdown_note countdown_urgent countdown_course_entry course_start_urgent
+course_end_urgent term_list_empty countdown_day quota_reset pomodoro.title pomodoro.focus
+pomodoro.break pomodoro.focus_done pomodoro.break_done timetable.week_view
+""".split()
+FIELDS = {key: frozenset() for key in NO_FIELDS}
+FIELDS.update({
+    key: frozenset(fields.split()) for key, fields in {
+        "next_course": "name", "countdown_extra": "count", "clock_now": "clock", "clock_due": "clock",
+        "event_place": "location", "course_reminder": "name due location", "reminder_more": "count",
+        "course_end_clock": "name", "course_start_clock": "name", "completed_event": "name",
+        "remove_event_question": "name", "remove_term_question": "name", "term_list_detail": "start weeks",
+        "widget.0": "time",
+    }.items()
+})
+FIELDS.update({f"event_countdown.{i}": frozenset(("action",)) for i in range(4)})
+for prefix, count in (("attendance", 6), ("widget", 3), ("quota", 5), ("reset_warning", 3), ("reset_note", 3),
+                      *((f"event_action.{kind}", 4) for kind in EVENT_KINDS)):
+    for index in range(count):
+        FIELDS.setdefault(f"{prefix}.{index}", frozenset())
+EVENT_FIELDS = frozenset(("name", "due", "kind", "place", "location"))
+REQUIRED = set(FIELDS) | {"event_reminder", "school_reminder"}
+PERSONAL = {key for key in REQUIRED if key.startswith(("attendance.", "event_countdown.", "widget.", "quota."))}
+PERSONAL.update(("test_message", "empty_courses", "countdown_day", "quota_reset"))
+
+
+def placeholders(key, template):
+    fields = set()
+    for _, field, spec, conversion in Formatter().parse(template):
+        if field is not None:
+            if spec or conversion or not field.isidentifier():
+                raise ValueError("unsupported placeholder syntax")
+            fields.add(field)
+    if key == "event_reminder" or key in {f"{kind}_reminder" for kind in EVENT_KINDS} or key in {
+        f"event_reminder.{kind}" for kind in EVENT_KINDS
+    }:
+        if not {"name", "due"} <= fields <= EVENT_FIELDS:
+            raise ValueError(f"incorrect reminder fields: {fields}")
+    elif key.startswith("interface.") and key.removeprefix("interface.").strip():
+        if fields:
+            raise ValueError("interface text must have no placeholders")
+    elif key not in FIELDS or fields != FIELDS[key]:
+        raise ValueError(f"unknown key or incorrect fields: {fields}")
+
+
+def validate(root=RESOURCE_ROOT):
+    engine = ThemeEngine(Path(root), strict=True)
+    default = engine.themes.get("default")
+    failures = []
+    coverage = {}
+    if not default or (missing := REQUIRED - default.normal.keys()):
+        failures.append(f"Default theme missing: {sorted(missing if default else REQUIRED)}")
+    expected = {theme.folder.resolve() for theme in engine.themes.values()}
+    discovered = {path.parent.resolve() for path in Path(root).glob("*/*/manifest.json")}
+    if expected != discovered:
+        failures.append(f"Unregistered theme packages: {sorted(map(str, discovered - expected))}")
+    for key, accent in engine.accents.items():
+        if not all(re.fullmatch(r"#[0-9a-fA-F]{6}", value) for value in (accent.light, accent.dark)):
+            failures.append(f"Invalid palette: {key}")
+    for theme in engine.themes.values():
+        if theme.id != "default" and not theme.avatar:
+            failures.append(f"Missing avatar: {theme.id}")
+        if theme.counterpart:
+            counterpart = engine.themes.get(theme.counterpart)
+            if not counterpart or counterpart.counterpart != theme.id or counterpart.game == theme.game:
+                failures.append(f"Invalid counterpart: {theme.id}")
+        if bool(theme.dialect_info) != bool(theme.dialect):
+            failures.append(f"Dialect manifest and text disagree: {theme.id}")
+        for section, strings in (("normal", theme.normal), ("dialect", theme.dialect)):
+            if section == "normal" or strings:
+                coverage[(theme.id, section)] = len(PERSONAL & strings.keys()), len(PERSONAL)
+            for key, template in strings.items():
+                try:
+                    placeholders(key, template)
+                except ValueError as error:
+                    failures.append(f"{theme.id}/{section}/{key}: {error}")
+    return failures, coverage
+
+
+def main():
+    try:
+        issues, coverage = validate()
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(error)
+        return 1
+    for (theme, section), (present, total) in coverage.items():
+        print(f"{theme}/{section}: {present}/{total} personalized keys")
+    for issue in issues:
+        print(issue)
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

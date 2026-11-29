@@ -14,15 +14,16 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .appearance import ACCENTS, PRESETS, TONES, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
+from .theme_engine import ACCENTS, PRESETS, TONES, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
-from .day_copy import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
+from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
 from .course_options import AttendanceEditor, CourseReminderDialog, format_duration
 from .data import KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
-from .dialects import DIALECTS
+from .theme_engine import DIALECTS
+from .theme_engine.migration import canonical_id
 from .display import RESET_DISPLAY
 from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
@@ -295,7 +296,10 @@ class CampusWindow(QWidget):
         appearance = settings.value("appearance", {})
         appearance = appearance if isinstance(appearance, dict) else {}
         self.theme_color = appearance.get("color", "blue")
-        self.tone = appearance.get("tone", "default")
+        saved_tone = appearance.get("tone", "default")
+        self.tone = canonical_id(saved_tone)
+        if not compatibility and isinstance(saved_tone, str) and saved_tone != self.tone:
+            settings.setValue("appearance", {**appearance, "tone": self.tone})
         if not settings.value("zhuangfangyi_grass_green_migrated", False, type=bool):
             if (self.theme_color, self.tone) == ("green", "endfield_zhuangfangyi"):
                 self.theme_color = PRESETS[self.tone][1]
@@ -715,6 +719,7 @@ class CampusWindow(QWidget):
         return dialog.exec()
 
     def set_appearance(self, color, tone):
+        tone = canonical_id(tone)
         self.theme_color, self.tone = color, tone
         self.settings.setValue("appearance", dict(color=color, tone=tone))
         self.apply_theme()

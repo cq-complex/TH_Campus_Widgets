@@ -2,7 +2,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from random import choice
 
-from .appearance import PRESETS
+from .theme_engine import PRESETS
+from .theme_engine.migration import canonical_presets
 from .retention import RETENTION_FIELDS, Retention
 
 MODES = {"custom": "自定义间隔", "daily": "每天 00:00", "weekly": "每周 00:00",
@@ -27,8 +28,8 @@ class RotationOptions:
         for key, _, maximum in RETENTION_FIELDS:
             value = period.get(key, 0)
             fields[key] = min(max(0, value), maximum) if type(value) is int else 0
-        presets = raw.get("presets", ())
-        presets = tuple(key for key in PRESETS if key in presets) if isinstance(presets, (tuple, list)) else ()
+        saved = canonical_presets(raw.get("presets"))
+        presets = tuple(key for key in PRESETS if key in saved)
         mode = raw.get("mode")
         mode = mode if isinstance(mode, str) and mode in MODES else "daily"
         enabled = raw.get("enabled") is True and len(presets) >= 2 and (mode != "custom" or any(fields.values()))

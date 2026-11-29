@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "yu",
+  "game": "arknights",
+  "name": "余",
+  "tone_name": "余",
+  "accent": "magenta",
+  "avatar": "yu.png",
+  "dialect": {
+    "name": "济南话",
+    "classification": "冀鲁官话·石济片"
+  }
+}

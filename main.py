@@ -14,13 +14,13 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from campuswidgets import __version__
-from campuswidgets.appearance import ACCENTS, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS
+from campuswidgets.theme_engine import ACCENTS, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS
 from campuswidgets.data import Store
 from campuswidgets.data_reset import remove_data_files
 from campuswidgets.course_options import CourseReminderDialog, SimilarAttendanceDialog
 from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID
-from campuswidgets.day_copy import DAY_PREFIX, day_caption
-from campuswidgets.dialects import DIALECTS
+from campuswidgets.theme_engine import DAY_PREFIX, day_caption
+from campuswidgets.theme_engine import DIALECTS
 from campuswidgets.display import LoginDisplayGate, RESET_DISPLAY, RETRY_DISPLAY, prepare_windows_display, sample_display
 from campuswidgets.instance import InstanceListener, send_exit_request, take_over
 from campuswidgets.quota import QuotaWindow
@@ -684,7 +684,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     raise RuntimeError("Smoke test could not display the ordered theme groups and placeholders")
             for first, second in (("stellasora_firefly", "starrail_firefly"), ("stellasora_chixia", "wuwa_chixia"),
                                   ("arknights_durin", "genshin_durin"), ("ceobe", "endfield_kay"),
-                                  ("territoriya", "arknights_territoriya"), *RETRAVELLER_THEMES.items()):
+                                  ("ukusik", "arknights_territoriya"), *RETRAVELLER_THEMES.items()):
                 if gallery.avatars[first].pixmap().toImage() == gallery.avatars[second].pixmap().toImage():
                     raise RuntimeError(f"Smoke test loaded the same avatar for {PRESETS[first][0]} and {PRESETS[second][0]}")
             for key in PRESETS:

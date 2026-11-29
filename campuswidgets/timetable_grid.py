@@ -2,7 +2,7 @@ from collections import defaultdict
 from html import escape
 from itertools import groupby
 
-from .appearance import theme_colors
+from .theme_engine import theme_colors
 from .markdown_timetable import DAYS
 
 

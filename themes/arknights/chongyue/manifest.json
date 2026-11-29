@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "chongyue",
+  "game": "arknights",
+  "name": "重岳",
+  "tone_name": "重岳",
+  "accent": "brown",
+  "avatar": "chongyue.png",
+  "dialect": {
+    "name": "武汉话",
+    "classification": "西南官话·湖广片"
+  }
+}

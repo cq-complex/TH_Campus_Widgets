@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "starrail_firefly",
+  "game": "starrail",
+  "name": "流萤",
+  "tone_name": "流萤",
+  "accent": "teal",
+  "avatar": "firefly.png"
+}

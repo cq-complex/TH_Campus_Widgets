@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "surtr",
+  "game": "arknights",
+  "name": "史尔特尔",
+  "tone_name": "史尔特尔",
+  "accent": "red",
+  "counterpart": "endfield_laevatain",
+  "avatar": "surtr.png"
+}

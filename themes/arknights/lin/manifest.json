@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "lin",
+  "game": "arknights",
+  "name": "林",
+  "tone_name": "林",
+  "accent": "lavender",
+  "avatar": "lin.png",
+  "dialect": {
+    "name": "粤语",
+    "classification": "粤语·广府片"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "horn",
+  "game": "arknights",
+  "name": "号角",
+  "tone_name": "号角",
+  "accent": "orange",
+  "avatar": "horn.png"
+}

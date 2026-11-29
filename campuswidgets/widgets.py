@@ -4,12 +4,10 @@ from datetime import datetime, time, timedelta
 from PySide6.QtCore import QProcess, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .appearance import ACCENTS
+from .theme_engine import ACCENTS, ENGINE, text
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
-from .dialects import dialect_variant
 from .quota import QuotaReader, quota_level
 from .routine import next_bedtime, pending_bedtime_reminder
-from .widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
 
 
 @dataclass(frozen=True)
@@ -45,7 +43,6 @@ class WidgetsPanel(QWidget):
         self.settings = settings
         self.options = WidgetOptions.load(settings)
         self.tone = "default"
-        self.dialect = None
         self.quota_green = ACCENTS["green"].light
         self.last_check = None
         self.hidden_bedtime = None
@@ -151,9 +148,9 @@ class WidgetsPanel(QWidget):
         near = [window.label for window in reader.windows if window.nearing_reset(now) and window.remaining > 0]
         reset_note = ""
         if near and not reader.restricted:
-            note = self.dialect.quota_reset if self.dialect else QUOTA_RESET_VOICES[self.tone]
+            note = text(self.tone, "quota_reset")
             reset_note = f"{'、'.join(near)}即将重置。{note}"
-        messages = self.dialect.quota if self.dialect else QUOTA_VOICES[self.tone]
+        messages = tuple(text(self.tone, f"quota.{i}") for i in range(5))
         return "\n".join(filter(None, (
             *(window.text() for window in reader.windows),
             "当前账户暂不能使用包含额度。" if reader.restricted else "",
@@ -176,12 +173,12 @@ class WidgetsPanel(QWidget):
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 
     def set_tone(self, tone, dark):
-        self.tone, self.dialect = dialect_variant(tone)
+        self.tone = tone
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
         self.render(datetime.now())
 
     def sleep_copy(self):
-        return self.dialect.widgets if self.dialect else WIDGET_COPY[self.tone]
+        return tuple(next(ENGINE.candidates(self.tone, f"widget.{i}")) for i in range(3))
 
     def render(self, now):
         if self.options.sleep_enabled:

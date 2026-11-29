@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 from campuswidgets import __version__
-from campuswidgets.appearance import AVATAR_DIRECTORY, AVATAR_FILES
 
 
 def main():
@@ -36,14 +35,10 @@ VSVersionInfo(
     ],
 )
 """, encoding="utf-8")
-    avatar_args = []
-    for name in AVATAR_FILES.values():
-        avatar = Path(AVATAR_DIRECTORY) / name
-        avatar_args.extend(("--add-data", f"{avatar.as_posix()}:{avatar.parent.as_posix()}"))
     return subprocess.call(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
          "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
-         "--version-file", str(version_file), "--manifest", "windows.manifest", *avatar_args, "main.py"],
+         "--version-file", str(version_file), "--manifest", "windows.manifest", "--add-data", "themes:themes", "main.py"],
         cwd=project, env=env,
     )
 

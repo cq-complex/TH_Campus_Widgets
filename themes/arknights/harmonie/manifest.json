@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "harmonie",
+  "game": "arknights",
+  "name": "和弦",
+  "tone_name": "和弦",
+  "accent": "light_green",
+  "avatar": "harmonie.png"
+}

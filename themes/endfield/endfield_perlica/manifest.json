@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "endfield_perlica",
+  "game": "endfield",
+  "name": "佩丽卡",
+  "tone_name": "佩丽卡",
+  "accent": "light_yellow",
+  "avatar": "perlica.png"
+}

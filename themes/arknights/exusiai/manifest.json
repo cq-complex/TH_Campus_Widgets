@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "exusiai",
+  "game": "arknights",
+  "name": "能天使/新约能天使",
+  "tone_name": "能天使/新约能天使",
+  "accent": "red",
+  "avatar": "exusiai.png",
+  "pets": {
+    "exusiai": {},
+    "exusiai_the_new_covenant": {
+      "default": "pet/exusiai_the_new_covenant/default.png",
+      "interact": "pet/exusiai_the_new_covenant/interact.webm",
+      "move": "pet/exusiai_the_new_covenant/move.webm",
+      "relax": "pet/exusiai_the_new_covenant/relax.webm",
+      "sit": "pet/exusiai_the_new_covenant/sit.webm",
+      "sleep": "pet/exusiai_the_new_covenant/sleep.webm"
+    }
+  }
+}

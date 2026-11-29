@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "ling",
+  "game": "arknights",
+  "name": "令",
+  "tone_name": "令",
+  "accent": "blue",
+  "avatar": "ling.png",
+  "dialect": {
+    "name": "西安话",
+    "classification": "中原官话·关中片"
+  }
+}

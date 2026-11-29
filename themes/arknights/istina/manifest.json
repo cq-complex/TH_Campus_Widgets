@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "istina",
+  "game": "arknights",
+  "name": "真理",
+  "tone_name": "真理",
+  "accent": "light_cyan",
+  "avatar": "istina.png"
+}

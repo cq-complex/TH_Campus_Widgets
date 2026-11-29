@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "stellasora_firefly",
+  "game": "stellasora",
+  "name": "火垂",
+  "tone_name": "火垂",
+  "accent": "orange",
+  "avatar": "firefly.png"
+}

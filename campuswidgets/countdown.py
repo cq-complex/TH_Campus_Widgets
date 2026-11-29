@@ -8,9 +8,9 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from .appearance import course_attendance_text, phrasing
-from .day_copy import DAY_PREFIX, day_caption
-from .event_countdown_copy import event_countdown_text
+from .theme_engine import course_attendance_text, phrasing
+from .theme_engine import DAY_PREFIX, day_caption
+from .theme_engine import event_countdown_text
 from .event_options import route_url, valid_link
 from .interface_copy import rephrase_widgets
 from .quota import QUOTA_LEVEL_COLORS, quota_level

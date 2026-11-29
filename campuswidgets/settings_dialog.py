@@ -10,9 +10,9 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .appearance import ACCENTS, PRESETS, TONES
-from .day_copy import DEFAULT_DAY_THRESHOLD
-from .dialects import DIALECTS
+from .theme_engine import ACCENTS, PRESETS, TONES
+from .theme_engine import DEFAULT_DAY_THRESHOLD
+from .theme_engine import DIALECTS
 from .data import KINDS
 from .event_editor import EventColorDialog
 from .interface_copy import rephrase_widgets

@@ -137,3 +137,20 @@ JSON 使用 UTF-8，导出格式版本为 3，包含每周课表 `courses`、事
 ```
 
 Windows 工作流位于 `.github/workflows/windows.yml`。将 **CampusWidgets 项目目录作为仓库根目录**时，GitHub Actions 会在推送、拉取请求及手动运行时执行测试、构建 EXE、试运行打包程序，并上传名为 `CampusWidgets-Windows-x64` 的构建产物。试运行使用临时数据库与虚构记录。
+# 主题资源开发
+
+`themes/catalog.json` 定义游戏页签顺序、主题清单和配色。每个主题在
+`themes/<game>/<id>/` 下拥有独立的 `manifest.json`、`texts.json` 和资源文件。
+清单的 `schema_version` 独立于应用版本。头像和桌宠路径相对于清单所在目录，
+`counterpart` 存放原型干员或再旅者的主题 ID。能天使的 `pets` 仅注册预留素材。
+
+新功能通过 `campuswidgets.theme_engine.text(tone, key, **values)` 查询文案。
+查询依次使用已启用的方言、角色普通话、默认主题、内置安全回退。
+`texts.json` 中的 `historical` 保留旧版被覆盖的原文，供查阅。
+新增功能键时先在默认包提供文案，再更新校验合同。角色可以按需补充。
+
+使用 `python -m campuswidgets.theme_engine.validate` 校验资源包和查看角色文案覆盖率。
+旧文案接口自 0.17.0 起弃用，计划在 0.18.0 移除。
+历史 ID 转换独立保留在 `theme_engine.migration`，其中 `territoriya` 自动解析为乌啾的 `ukusik`，
+国度继续使用 `arknights_territoriya`。
+

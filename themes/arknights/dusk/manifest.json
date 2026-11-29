@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "dusk",
+  "game": "arknights",
+  "name": "夕",
+  "tone_name": "夕",
+  "accent": "teal",
+  "avatar": "dusk.png",
+  "dialect": {
+    "name": "苏州话",
+    "classification": "吴语·太湖片"
+  }
+}

@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "games": [
+    {
+      "id": "default",
+      "name": "默认",
+      "themes": [
+        "default"
+      ]
+    },
+    {
+      "id": "arknights",
+      "name": "明日方舟",
+      "themes": [
+        "kaltsit",
+        "haruka",
+        "amiya",
+        "priestess",
+        "exusiai",
+        "lemuen",
+        "angelina",
+        "suzuran",
+        "pramanix",
+        "texas",
+        "lappland",
+        "silverash",
+        "hooh",
+        "hoshiguma",
+        "mizuki",
+        "shu",
+        "dusk",
+        "clementia",
+        "typhon",
+        "archetto",
+        "ling",
+        "necrass",
+        "reed",
+        "eyjafjalla",
+        "chen",
+        "talulah",
+        "arknights_durin",
+        "w",
+        "nian",
+        "chongyue",
+        "yu",
+        "wang",
+        "kjera",
+        "croissant",
+        "horn",
+        "mayer",
+        "fiammetta",
+        "surtr",
+        "arknights_territoriya",
+        "eunectes",
+        "ukusik",
+        "toska",
+        "pepe",
+        "titi",
+        "narantuya",
+        "bison",
+        "blaze",
+        "mon3tr",
+        "ray",
+        "ceobe",
+        "rosmontis",
+        "goldenglow",
+        "vulpisfoglia",
+        "leizi",
+        "zima",
+        "leto",
+        "istina",
+        "harmonie",
+        "warfarin",
+        "lin",
+        "lapluma",
+        "mostima",
+        "ptilopsis",
+        "silence",
+        "skadi",
+        "specter",
+        "virtuosa",
+        "swire"
+      ]
+    },
+    {
+      "id": "endfield",
+      "name": "明日方舟：终末地",
+      "themes": [
+        "endfield_laevatain",
+        "endfield_typhoeus",
+        "endfield_ardelia",
+        "endfield_gilberta",
+        "endfield_xaihi",
+        "endfield_mifu",
+        "endfield_tangtang",
+        "endfield_rossi",
+        "endfield_kay",
+        "endfield_si",
+        "endfield_zhuangfangyi",
+        "endfield_chenqianyu",
+        "endfield_perlica"
+      ]
+    },
+    {
+      "id": "starrail",
+      "name": "崩坏：星穹铁道",
+      "themes": [
+        "starrail_firefly",
+        "starrail_silverwolf",
+        "starrail_danheng"
+      ]
+    },
+    {
+      "id": "zzz",
+      "name": "绝区零",
+      "themes": [
+        "zzz_vivian",
+        "zzz_norma"
+      ]
+    },
+    {
+      "id": "genshin",
+      "name": "原神",
+      "themes": [
+        "genshin_durin"
+      ]
+    },
+    {
+      "id": "honkai3",
+      "name": "崩坏3",
+      "themes": []
+    },
+    {
+      "id": "wuwa",
+      "name": "鸣潮",
+      "themes": [
+        "wuwa_chixia"
+      ]
+    },
+    {
+      "id": "punishing",
+      "name": "战双帕弥什",
+      "themes": []
+    },
+    {
+      "id": "nte",
+      "name": "异环",
+      "themes": [
+        "nte_lacrimosa",
+        "nte_akanerin",
+        "nte_elyms"
+      ]
+    },
+    {
+      "id": "bluearchive",
+      "name": "蔚蓝档案",
+      "themes": []
+    },
+    {
+      "id": "stellasora",
+      "name": "星塔旅人",
+      "themes": [
+        "stellasora_noya",
+        "stellasora_firenze",
+        "stellasora_firefly",
+        "stellasora_chixia"
+      ]
+    },
+    {
+      "id": "reality",
+      "name": "现实人物",
+      "themes": [
+        "reality_leijun",
+        "reality_wangteng",
+        "reality_chiangkaishek"
+      ]
+    }
+  ],
+  "accents": {
+    "blue": {
+      "label": "蓝色",
+      "light": "#2655a6",
+      "dark": "#7daaff"
+    },
+    "green": {
+      "label": "绿色",
+      "light": "#236744",
+      "dark": "#83d5a5"
+    },
+    "red": {
+      "label": "红色",
+      "light": "#a63440",
+      "dark": "#ff9da7"
+    },
+    "pink": {
+      "label": "粉色",
+      "light": "#a13371",
+      "dark": "#f4a3d0"
+    },
+    "teal": {
+      "label": "蓝绿色",
+      "light": "#17666c",
+      "dark": "#78d4d0"
+    },
+    "yellow": {
+      "label": "黄色",
+      "light": "#795606",
+      "dark": "#f4d577"
+    },
+    "purple": {
+      "label": "紫色",
+      "light": "#6443a0",
+      "dark": "#c3adff"
+    },
+    "lime": {
+      "label": "黄绿色",
+      "light": "#516714",
+      "dark": "#c0df71"
+    },
+    "lavender": {
+      "label": "淡紫色",
+      "light": "#6f518f",
+      "dark": "#dec7fc"
+    },
+    "orange": {
+      "label": "橙色",
+      "light": "#a04913",
+      "dark": "#ffb57b"
+    },
+    "snow_blue": {
+      "label": "雪蓝色",
+      "light": "#3e6584",
+      "dark": "#c4e7fb"
+    },
+    "blue_gray": {
+      "label": "蓝灰色",
+      "light": "#485d74",
+      "dark": "#a9bdd3"
+    },
+    "gray": {
+      "label": "灰色",
+      "light": "#565b63",
+      "dark": "#cfd1d5"
+    },
+    "sky_blue": {
+      "label": "天蓝色",
+      "light": "#176497",
+      "dark": "#85cefa"
+    },
+    "sea_blue": {
+      "label": "海蓝色",
+      "light": "#07557a",
+      "dark": "#76d3ed"
+    },
+    "wheat_yellow": {
+      "label": "麦黄色",
+      "light": "#81561c",
+      "dark": "#efc67d"
+    },
+    "light_cyan": {
+      "label": "浅青色",
+      "light": "#24727a",
+      "dark": "#a6eceb"
+    },
+    "grass_green": {
+      "label": "草绿色",
+      "light": "#456d24",
+      "dark": "#a9db73"
+    },
+    "blue_violet": {
+      "label": "蓝紫色",
+      "light": "#4d4da5",
+      "dark": "#aaa6ff"
+    },
+    "ink_green": {
+      "label": "墨绿色",
+      "light": "#22564c",
+      "dark": "#72c6aa"
+    },
+    "magenta": {
+      "label": "洋红色",
+      "light": "#a32a60",
+      "dark": "#ff9bc7"
+    },
+    "bright_blue": {
+      "label": "亮蓝色",
+      "light": "#065dbf",
+      "dark": "#6cbbff"
+    },
+    "deep_blue": {
+      "label": "深蓝色",
+      "light": "#203a74",
+      "dark": "#a0b1f5"
+    },
+    "red_purple": {
+      "label": "红紫色",
+      "light": "#8c286e",
+      "dark": "#ed91dc"
+    },
+    "brown": {
+      "label": "棕色",
+      "light": "#784833",
+      "dark": "#d9aa92"
+    },
+    "dark_gray": {
+      "label": "深灰色",
+      "light": "#3e4148",
+      "dark": "#9da1a9"
+    },
+    "deep_red": {
+      "label": "深红色",
+      "light": "#81243d",
+      "dark": "#ed809b"
+    },
+    "light_green": {
+      "label": "浅绿色",
+      "light": "#41723c",
+      "dark": "#b3e5a5"
+    },
+    "light_yellow": {
+      "label": "浅黄色",
+      "light": "#78652c",
+      "dark": "#f9e7a7"
+    }
+  }
+}

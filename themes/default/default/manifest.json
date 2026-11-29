@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "default",
+  "game": "default",
+  "name": "默认主题",
+  "tone_name": "默认语气",
+  "accent": "blue"
+}
