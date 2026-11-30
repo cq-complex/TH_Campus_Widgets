@@ -25,6 +25,7 @@ from .theme_dialog import ThemeDialog
 from .theme_rotation_dialog import ThemeRotationDialog
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 from .course_options import DurationInput
+from .todo import MAX_RECYCLE_HOURS
 from .widgets import WidgetOptions
 
 
@@ -163,6 +164,15 @@ class SettingsDialog(QDialog):
         data.addRow("回收站保留时间", retention)
         retention.setToolTip("月份按日历计算。全部为 0 时，删除的项目无保留时间。")
         self.button(data, "应用保留时间", self.save_retention)
+        self.todo_auto_recycle = QCheckBox("已完成待办自动移入回收站")
+        self.todo_auto_recycle.setChecked(window.todo_auto_recycle)
+        self.todo_recycle_delay = DurationInput(window.todo_recycle_delay, maximum_hours=MAX_RECYCLE_HOURS)
+        self.todo_recycle_delay.setToolTip("从勾选完成时起计算。设为 0 时，会在下次检查时移入回收站。")
+        self.todo_recycle_delay.setEnabled(window.todo_auto_recycle)
+        self.todo_auto_recycle.toggled.connect(self.todo_recycle_delay.setEnabled)
+        data.addRow(self.todo_auto_recycle)
+        data.addRow("待办完成后保留", self.todo_recycle_delay)
+        self.button(data, "应用待办回收设置", self.save_todo_recycling)
         if window.compatibility:
             data.addRow(QLabel("兼容模式。本次修改会在退出时丢弃。"))
         else:
@@ -338,6 +348,16 @@ class SettingsDialog(QDialog):
             window.settings.sync()
             window.last_event_expiry = None
             window.tick()
+
+    def save_todo_recycling(self):
+        window = self.window_owner
+        window.todo_auto_recycle = self.todo_auto_recycle.isChecked()
+        window.todo_recycle_delay = self.todo_recycle_delay.seconds()
+        window.settings.setValue("todo_auto_recycle", window.todo_auto_recycle)
+        window.settings.setValue("todo_recycle_delay", window.todo_recycle_delay)
+        window.settings.sync()
+        window.last_event_expiry = None
+        window.tick()
 
     def page(self, name):
         page = QWidget()

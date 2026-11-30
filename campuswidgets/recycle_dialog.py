@@ -4,7 +4,7 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QLabel, QMessageBox, QPushButton,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
@@ -18,6 +18,12 @@ class RecycleDialog(QDialog):
         self.setWindowTitle("回收站")
         self.resize(690, 355)
         layout = QVBoxLayout(self)
+        filters = QFormLayout()
+        self.category = QComboBox()
+        for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",))):
+            self.category.addItem(label, kinds)
+        filters.addRow("类别", self.category)
+        layout.addLayout(filters)
         self.empty = QLabel("回收站为空")
         layout.addWidget(self.empty)
         self.table = QTableWidget(0, 4)
@@ -43,6 +49,7 @@ class RecycleDialog(QDialog):
         buttons.addButton(self.discard_button, QDialogButtonBox.ButtonRole.ActionRole)
         layout.addWidget(buttons)
         self.items = None
+        self.category.currentIndexChanged.connect(self.refresh)
         self.table.itemSelectionChanged.connect(self.update_button)
         self.table.cellDoubleClicked.connect(lambda *_: self.restore_selected())
         self.refresh()
@@ -67,15 +74,19 @@ class RecycleDialog(QDialog):
         except sqlite3.Error:
             logging.exception("Could not read the recycle bin")
             return
+        kinds = self.category.currentData()
+        if kinds is not None:
+            items = [item for item in items if item["kind"] in kinds]
+        self.empty.setText("该类别没有项目" if kinds is not None else "回收站为空")
         if items == self.items:
             return
         selected = self.selected()
         self.table.clearSelection()
         self.items = items
         self.table.setRowCount(len(items))
-        labels = {"term": "学期", "event": "事件", "legacy": "旧版事件"}
+        labels = {"term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办"}
         for index, item in enumerate(items):
-            for column, value in enumerate((item["name"], labels[item["kind"]], item["deleted_at"].replace("T", " "),
+            for column, value in enumerate((item["name"], labels.get(item["kind"], item["kind"]), item["deleted_at"].replace("T", " "),
                                             item["expires_at"].replace("T", " "))):
                 self.table.setItem(index, column, QTableWidgetItem(value))
             if selected and selected["id"] == item["id"]:
@@ -87,7 +98,10 @@ class RecycleDialog(QDialog):
         item = self.selected()
         if item:
             owner = self.window_owner
-            owner.perform(lambda: owner.store.restore_recycled(item["id"], owner.retention, datetime.now()), parent=self)
+            if owner.perform(lambda: owner.store.restore_recycled(item["id"], owner.retention, datetime.now()), parent=self):
+                if item["kind"] == "todo":
+                    owner.todo.refresh()
+                    owner.todo.changed.emit()
             self.refresh()
 
     def discard_selected(self):

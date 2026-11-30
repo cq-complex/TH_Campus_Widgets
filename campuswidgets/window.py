@@ -36,6 +36,7 @@ from .settings_dialog import SettingsDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .todo_panel import TodoPanel
+from .todo import DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
@@ -338,6 +339,9 @@ class CampusWindow(QWidget):
             key: min(maximum, max(0, settings.value(f"recycle_retention/{key}", getattr(defaults, key), type=int)))
             for key, _, maximum in RETENTION_FIELDS
         })
+        self.todo_auto_recycle = settings.value("todo_auto_recycle", True, type=bool)
+        self.todo_recycle_delay = min(MAX_RECYCLE_DELAY, max(0, settings.value(
+            "todo_recycle_delay", DEFAULT_RECYCLE_DELAY, type=int)))
         self.course_countdown_hidden = False
         self.last_course_check = None
         self.setWindowTitle(f"CampusWidgets {__version__}" + (" · 兼容模式" if compatibility else ""))
@@ -458,6 +462,7 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.countdown_days)
         self.todo = TodoPanel(store.todos, self.copy_text, self)
         self.todo.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
+        self.countdown_overlay.todo_checked.connect(self.todo.set_completion, Qt.ConnectionType.QueuedConnection)
         self.pages.addWidget(self.todo)
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
@@ -1476,14 +1481,19 @@ class CampusWindow(QWidget):
         now = datetime.now()
         self.rotate_theme(now)
         expired = 0
+        recycled_todos = False
         second = now.replace(microsecond=0)
         if self.last_event_expiry != second:
             try:
                 expired = self.store.delete_due_events(now)
+                if self.todo_auto_recycle:
+                    recycled_todos = self.store.todos.recycle_completed(self.todo_recycle_delay, now)
                 self.store.recycle_items(self.retention, now)
             except sqlite3.Error:
-                logging.exception("Could not remove events at their scheduled time")
+                logging.exception("Could not process scheduled recycling")
             self.last_event_expiry = second
+        if recycled_todos:
+            self.todo.refresh()
         if expired or self.last_view != now.replace(second=0, microsecond=0):
             self.refresh(now)
         reminders = []
@@ -1497,7 +1507,7 @@ class CampusWindow(QWidget):
                 reminders = self.store.claim_reminders(now)
         except sqlite3.Error:
             logging.exception("Could not check event reminders")
-        self.update_countdowns(now, force=bool(reminders))
+        self.update_countdowns(now, force=bool(reminders) or recycled_todos)
         try:
             notices = self.check_course_notices(now)
         except sqlite3.Error:

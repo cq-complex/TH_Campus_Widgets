@@ -16,12 +16,12 @@ def format_duration(seconds):
 
 
 class DurationInput(QWidget):
-    def __init__(self, seconds=0):
+    def __init__(self, seconds=0, *, maximum_hours=24):
         super().__init__()
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         self.parts = []
-        for value, maximum, scale, label in ((seconds // 3600, 24, 3600, "小时"),
+        for value, maximum, scale, label in ((seconds // 3600, maximum_hours, 3600, "小时"),
                                              (seconds // 60 % 60, 59, 60, "分钟"),
                                              (seconds % 60, 59, 1, "秒")):
             spin = QSpinBox()
@@ -31,8 +31,9 @@ class DurationInput(QWidget):
             spin.setValue(value)
             row.addWidget(spin)
             self.parts.append((scale, spin))
-        self.parts[0][1].valueChanged.connect(self.limit_minutes)
-        self.limit_minutes(self.parts[0][1].value())
+        if maximum_hours == 24:
+            self.parts[0][1].valueChanged.connect(self.limit_minutes)
+            self.limit_minutes(self.parts[0][1].value())
 
     def limit_minutes(self, hours):
         for _, spin in self.parts[1:]:

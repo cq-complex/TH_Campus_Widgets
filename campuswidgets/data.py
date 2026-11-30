@@ -203,7 +203,7 @@ class Store:
                 self.db.execute("ALTER TABLE countdown_days ADD COLUMN show_on_desktop INTEGER NOT NULL DEFAULT 0")
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
-        self.todos = TodoStore(self.db)
+        self.todos = TodoStore(self.db, self._write_transaction, self._archive)
 
     def claim_wake_greeting(self, day):
         with self.db:
@@ -446,7 +446,9 @@ class Store:
                 raise ValueError("该回收站项目已过期或已恢复。")
             payload = json.loads(row["payload"])
             record, kind = payload["record"], row["kind"]
-            if kind == "term":
+            if kind == "todo":
+                self.todos.restore(record, payload["children"])
+            elif kind == "term":
                 existing_courses = {course["id"] for course in self.timetable.records()}
                 if any(term["id"] == record["id"] for term in self.timetable.terms()) or any(
                     course["id"] in existing_courses for course in payload["courses"]

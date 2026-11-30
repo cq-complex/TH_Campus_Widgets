@@ -1,9 +1,11 @@
-from datetime import date, datetime, time
+from contextlib import closing
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 from campuswidgets.data import Store
+from campuswidgets.retention import Retention
 from campuswidgets.routine import pending_wake_greeting
 from campuswidgets.theme_engine import DIALECTS, TONES, text
 
@@ -22,10 +24,49 @@ class TodoAndRoutineTests(unittest.TestCase):
         stamps = {row["id"]: row["completed_at"] for row in todo.rows()}
         self.assertEqual(stamps, {parent: now.isoformat(), a: old.isoformat(),
                                   b: now.isoformat(), unrelated: None})
-        self.assertEqual(todo.preview()[0], ("Parent", True, False, "2/2"))
+        self.assertEqual(todo.preview()[0], (parent, "Parent", True, None, "2/2"))
         todo.complete(parent, False)
         self.assertTrue(all(row["completed_at"] is None for row in todo.rows()))
-        self.assertEqual(todo.preview()[0], ("Parent", False, False, "0/2"))
+        self.assertEqual(todo.preview()[0], (parent, "Parent", False, None, "0/2"))
+
+    def test_completed_task_recycles_at_cutoff_and_restores_its_subtasks(self):
+        todo = self.store.todos
+        parent = todo.add("Parent")
+        child = todo.add("Child", parent)
+        completed = datetime(2030, 1, 1, 23, 58, 20, 200000)
+        todo.complete(parent, True, completed)
+        delay = 3600 + 120 + 7
+        cutoff = completed + timedelta(seconds=delay)
+        with closing(Store(self.path).db) as other_db:
+            stamp = other_db.execute("SELECT completed_at FROM todos WHERE id = ?", (parent,)).fetchone()[0]
+            self.assertEqual(stamp, completed.isoformat())
+        self.assertFalse(todo.recycle_completed(delay, cutoff - timedelta(milliseconds=1)))
+        self.assertTrue(todo.recycle_completed(delay, cutoff))
+        self.assertEqual(todo.rows(), [])
+        item, = self.store.recycle_items(Retention(), cutoff)
+        self.assertEqual((item["kind"], item["name"]), ("todo", "Parent"))
+        self.store.restore_recycled(item["id"], Retention(), cutoff)
+        self.assertEqual({row["id"]: row["parent_id"] for row in todo.rows()}, {parent: None, child: parent})
+        self.assertFalse(todo.recycle_completed(delay, cutoff))
+        self.assertTrue(all(row["completed_at"] is None for row in todo.rows()))
+
+    def test_reopened_subtask_keeps_parent_active_and_deleted_subtask_can_be_restored(self):
+        todo = self.store.todos
+        parent = todo.add("Parent")
+        child = todo.add("Child", parent)
+        other = todo.add("Reopened", parent)
+        now = datetime(2030, 1, 1, 23, 58, 20)
+        todo.complete(parent, True, now)
+        todo.complete(other, False)
+        self.assertTrue(todo.recycle_completed(0, now))
+        self.assertFalse(todo.recycle_completed(0, now))
+        self.assertEqual({row["id"] for row in todo.rows()}, {parent, other})
+        item, = self.store.recycle_items(Retention(), now)
+        self.store.restore_recycled(item["id"], Retention(), now)
+        todo.delete(child, now)
+        item, = self.store.recycle_items(Retention(), now)
+        self.store.restore_recycled(item["id"], Retention(), now)
+        self.assertEqual(next(row for row in todo.rows() if row["id"] == child)["parent_id"], parent)
 
     def setUp(self):
         folder = TemporaryDirectory()

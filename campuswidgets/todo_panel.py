@@ -12,6 +12,71 @@ from PySide6.QtWidgets import (
 from .interface_copy import message
 
 
+class TodoTree(QTreeWidget):
+    def __init__(self):
+        super().__init__()
+        self.setUniformRowHeights(True)
+        self.setStyleSheet("""
+            QTreeWidget::item { padding: 3px 0; }
+            QTreeWidget::indicator { width: 16px; height: 16px; }
+        """)
+
+    @staticmethod
+    def show_check(row, checked):
+        row.setCheckState(0, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        font = row.font(0)
+        font.setStrikeOut(checked)
+        row.setFont(0, font)
+
+
+class TodoOverlayList(TodoTree):
+    checked = Signal(str, bool)
+
+    def __init__(self):
+        super().__init__()
+        self.setColumnCount(1)
+        self.setHeaderHidden(True)
+        self.setIndentation(14)
+        self.setRootIsDecorated(False)
+        self.setItemsExpandable(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.items = {}
+        self.rows = None
+        self.itemChanged.connect(self.mark)
+
+    def mark(self, item, column):
+        self.checked.emit(item.data(0, Qt.ItemDataRole.UserRole), item.checkState(0) == Qt.CheckState.Checked)
+
+    def update_rows(self, rows):
+        if rows != self.rows:
+            shape = [(key, parent) for key, _, _, parent, _ in rows]
+            with QSignalBlocker(self):
+                if shape != [(key, parent) for key, _, _, parent, _ in self.rows or ()]:
+                    scroll = self.verticalScrollBar().value()
+                    self.items.clear()
+                    self.clear()
+                    for key, _, _, parent, _ in rows:
+                        item = QTreeWidgetItem(self.items[parent] if parent else self)
+                        item.setData(0, Qt.ItemDataRole.UserRole, key)
+                        self.items[key] = item
+                    self.expandAll()
+                    self.doItemsLayout()
+                    self.verticalScrollBar().setValue(scroll)
+                for key, title, checked, _, progress in rows:
+                    item = self.items[key]
+                    item.setText(0, f"{title} · {progress}" if progress else title)
+                    item.setToolTip(0, title)
+                    self.show_check(item, checked)
+            self.rows = rows
+        if rows:
+            with QSignalBlocker(self):
+                for key, _, checked, _, _ in rows:
+                    if (self.items[key].checkState(0) == Qt.CheckState.Checked) != checked:
+                        self.show_check(self.items[key], checked)
+            height = self.sizeHintForRow(0)
+            self.setFixedHeight(min(6, len(rows)) * height + 2 * self.frameWidth())
+
+
 class TodoPanel(QWidget):
     changed = Signal()
 
@@ -21,7 +86,7 @@ class TodoPanel(QWidget):
         self.copy_text = copy_text
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.tree = QTreeWidget()
+        self.tree = TodoTree()
         self.tree.setColumnCount(3)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -92,10 +157,7 @@ class TodoPanel(QWidget):
     @staticmethod
     def show_completion(row, stamp):
         completed = datetime.fromisoformat(stamp).strftime("%m-%d %H:%M:%S") if stamp else ""
-        row.setCheckState(0, Qt.CheckState.Checked if stamp else Qt.CheckState.Unchecked)
-        font = row.font(0)
-        font.setStrikeOut(bool(stamp))
-        row.setFont(0, font)
+        TodoTree.show_check(row, bool(stamp))
         row.setText(2, completed)
         row.setToolTip(2, stamp.replace("T", " ") if stamp else "")
 
@@ -148,6 +210,7 @@ class TodoPanel(QWidget):
         current = self.tree.currentItem()
         if current is None:
             return
+        key = current.data(0, Qt.ItemDataRole.UserRole)
         prompt = self.copy_text("todo.confirm_delete" if current.childCount() else "todo.confirm_item",
                                 name=current.text(0))
         dialog = QMessageBox(QMessageBox.Icon.Question, self.copy_text("todo.delete"), prompt,
@@ -155,7 +218,6 @@ class TodoPanel(QWidget):
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setDefaultButton(QMessageBox.StandardButton.No)
         if dialog.exec() == QMessageBox.StandardButton.Yes:
-            key = current.data(0, Qt.ItemDataRole.UserRole)
             self.perform(lambda: self.store.delete(key))
 
     def mark(self, item, column):
@@ -163,6 +225,9 @@ class TodoPanel(QWidget):
             return
         key = item.data(0, Qt.ItemDataRole.UserRole)
         checked = item.checkState(0) == Qt.CheckState.Checked
+        self.set_completion(key, checked)
+
+    def set_completion(self, key, checked):
         try:
             self.store.complete(key, checked)
             stamps = {row["id"]: row["completed_at"] for row in self.store.rows()}
@@ -172,17 +237,22 @@ class TodoPanel(QWidget):
             return
         # The delegate still owns the clicked index until itemChanged returns.
         # Keep every item alive during the signal and only update its data.
-        parent = item.parent() or item
-        children = [parent.child(i) for i in range(parent.childCount())]
         with QSignalBlocker(self.tree):
-            for row in (parent, *children):
-                self.show_completion(row, stamps.get(row.data(0, Qt.ItemDataRole.UserRole)))
-            if children:
-                parent.setText(1, f"{sum(row.checkState(0) == Qt.CheckState.Checked for row in children)}/{len(children)}")
+            for index in range(self.tree.topLevelItemCount()):
+                parent = self.tree.topLevelItem(index)
+                children = [parent.child(i) for i in range(parent.childCount())]
+                for row in (parent, *children):
+                    stamp = stamps.get(row.data(0, Qt.ItemDataRole.UserRole))
+                    if row.toolTip(2) != (stamp.replace("T", " ") if stamp else ""):
+                        self.show_completion(row, stamp)
+                if children:
+                    count = sum(row.checkState(0) == Qt.CheckState.Checked for row in children)
+                    parent.setText(1, f"{count}/{len(children)}")
         self.changed.emit()
 
     def restore_after_error(self):
         self.refresh()
+        self.changed.emit()
         message(self, "warning", self.copy_text("todo.tab"), self.copy_text("todo.error"))
 
     def move(self, offset):

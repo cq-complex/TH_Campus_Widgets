@@ -572,19 +572,37 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.show_todo_overlay.click()
             todo_card = overlay.cards[TODO_CARD_ID]
             parent_item = window.todo.tree.topLevelItem(0)
+            overlay_item = todo_card.todo_preview.topLevelItem(0)
             parent_item.setCheckState(0, Qt.CheckState.Checked)
             if (parent_item.child(0).checkState(0) != Qt.CheckState.Checked
-                    or "1/1" not in todo_card.todo_preview.toPlainText()):
+                    or "1/1" not in overlay_item.text(0)
+                    or overlay_item.child(0).checkState(0) != Qt.CheckState.Checked):
                 raise RuntimeError("Smoke test could not synchronize parent and preview completion")
-            parent_item.setCheckState(0, Qt.CheckState.Unchecked)
+            overlay_item.setCheckState(0, Qt.CheckState.Unchecked)
+            app.processEvents()
             if (parent_item.child(0).checkState(0) != Qt.CheckState.Unchecked
-                    or "0/1" not in todo_card.todo_preview.toPlainText()):
+                    or parent_item.checkState(0) != Qt.CheckState.Unchecked
+                    or "0/1" not in overlay_item.text(0)
+                    or overlay_item.child(0).checkState(0) != Qt.CheckState.Unchecked):
                 raise RuntimeError("Smoke test could not clear parent and preview completion")
             todo_card.close_button.click()
             if preferences.show_todo_overlay.isChecked() or TODO_CARD_ID in [entry["id"] for entry in overlay.events]:
                 raise RuntimeError("Smoke test could not hide the todo preview")
-            store.todos.delete(todo_id)
-            window.todo.refresh()
+            preferences.todo_recycle_delay.set_seconds(3723)
+            preferences.save_todo_recycling()
+            if settings.value("todo_recycle_delay", type=int) != 3723:
+                raise RuntimeError("Smoke test could not save the hour, minute and second recycle delay")
+            preferences.todo_recycle_delay.set_seconds(0)
+            preferences.todo_auto_recycle.setChecked(False)
+            preferences.save_todo_recycling()
+            parent_item.setCheckState(0, Qt.CheckState.Checked)
+            window.tick()
+            if not store.todos.rows():
+                raise RuntimeError("Smoke test recycled a task while automatic recycling was disabled")
+            preferences.todo_auto_recycle.setChecked(True)
+            preferences.save_todo_recycling()
+            if store.todos.rows() or window.todo.tree.topLevelItemCount():
+                raise RuntimeError("Smoke test could not automatically recycle the completed task")
             preferences.sleep_enabled.setChecked(True)
             preferences.bedtime.setTime(QTime(23, 15))
             preferences.save_widgets()
@@ -677,6 +695,15 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if list(preferences.retention_parts) != ["months", "days", "hours", "minutes", "seconds"]:
                 raise RuntimeError("Smoke test could not open the full retention controls")
             recycle = RecycleDialog(window, preferences)
+            recycle.category.setCurrentIndex(recycle.category.findText("待办"))
+            if recycle.table.rowCount() != 1 or recycle.items[0]["kind"] != "todo":
+                raise RuntimeError("Smoke test could not filter the recycle bin by todo")
+            recycle.table.selectRow(0)
+            recycle.restore_button.click()
+            root = window.todo.tree.topLevelItem(0)
+            if recycle.table.rowCount() or root is None or root.childCount() != 1 or root.checkState(0) != Qt.CheckState.Unchecked:
+                raise RuntimeError("Smoke test could not restore the task and its child as incomplete")
+            recycle.category.setCurrentIndex(recycle.category.findText("事件"))
             if recycle.table.rowCount() < 1:
                 raise RuntimeError("Smoke test could not display deleted events in the recycle bin")
             recycle.table.selectRow(0)

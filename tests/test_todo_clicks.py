@@ -23,36 +23,52 @@ def exercise_clicks():
 
     from campuswidgets.data import Store
     from campuswidgets.theme_engine import text
-    from campuswidgets.todo_panel import TodoPanel
+    from campuswidgets.todo_panel import TodoOverlayList, TodoPanel
 
     app = QApplication([])
     with TemporaryDirectory() as folder:
         store = Store(Path(folder) / "test.sqlite3")
         with closing(store.db):
             parent = store.todos.add("Parent")
-            store.todos.add("First", parent)
-            store.todos.add("Second", parent)
+            first = store.todos.add("First", parent)
+            second = store.todos.add("Second", parent)
             panel = TodoPanel(store.todos, lambda key, **values: text("default", key, **values))
+            overlay = TodoOverlayList()
+            overlay.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+                                   | Qt.WindowType.WindowStaysOnTopHint)
+            overlay.update_rows(store.todos.preview())
+            overlay.checked.connect(panel.set_completion, Qt.ConnectionType.QueuedConnection)
+            panel.changed.connect(lambda: overlay.update_rows(store.todos.preview()))
             panel.resize(690, 410)
             panel.show()
+            overlay.show()
             app.processEvents()
-            tree = panel.tree
-            top = tree.topLevelItem(0)
-            rows = (top, top.child(0), top.child(1))
-            for index in range(120):
-                item = rows[index % len(rows)]
-                option = QStyleOptionViewItem()
-                option.initFrom(tree)
-                option.rect = tree.visualRect(tree.indexFromItem(item, 0))
-                option.features |= QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
-                indicator = tree.style().subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, tree)
-                before = item.checkState(0)
-                QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=indicator.center())
-                assert tree.topLevelItem(0) is top
-                assert item.checkState(0) != before
-                if item is top:
-                    assert all(child.checkState(0) == top.checkState(0) for child in rows[1:])
-                assert item.font(0).strikeOut() == (item.checkState(0) == Qt.CheckState.Checked)
+            for tree, counterpart in ((panel.tree, overlay), (overlay, panel.tree)):
+                top = tree.topLevelItem(0)
+                rows = (top, top.child(0), top.child(1))
+                for index in range(120):
+                    item = rows[index % len(rows)]
+                    option = QStyleOptionViewItem()
+                    option.initFrom(tree)
+                    option.rect = tree.visualRect(tree.indexFromItem(item, 0))
+                    option.features |= QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+                    indicator = tree.style().subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, tree)
+                    assert indicator.width() >= 16
+                    assert option.rect.height() >= indicator.height() + 4
+                    before = item.checkState(0)
+                    QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=indicator.center())
+                    app.processEvents()
+                    assert tree.topLevelItem(0) is top
+                    assert item.checkState(0) != before
+                    if item is top:
+                        assert all(child.checkState(0) == top.checkState(0) for child in rows[1:])
+                    stamps = {row["id"]: bool(row["completed_at"]) for row in store.todos.rows()}
+                    other_top = counterpart.topLevelItem(0)
+                    other_rows = (other_top, other_top.child(0), other_top.child(1))
+                    for key, local, remote in zip((parent, first, second), rows, other_rows):
+                        assert local.checkState(0) == remote.checkState(0)
+                        assert local.font(0).strikeOut() == remote.font(0).strikeOut() == stamps[key]
+            overlay.close()
             panel.close()
 
 

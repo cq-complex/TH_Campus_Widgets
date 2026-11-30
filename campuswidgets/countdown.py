@@ -1,12 +1,11 @@
 from datetime import datetime
-from html import escape
 from math import ceil
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QScrollArea, QSizePolicy, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from .theme_engine import course_attendance_text, phrasing, theme_colors
@@ -16,6 +15,7 @@ from .event_options import route_url, valid_link
 from .interface_copy import rephrase_widgets
 from .pomodoro import POMODORO_CARD_ID, PomodoroProgress, PomodoroTotals, time_display
 from .quota import QUOTA_LEVEL_COLORS, QUOTA_NOT_STARTED, quota_level
+from .todo_panel import TodoOverlayList
 from .typography import DEFAULT_FONT_SIZE, scaled_size
 
 URGENT_SECONDS = 60
@@ -219,10 +219,8 @@ class CountdownCard(QFrame):
             self.sleep_courses = None
         self.todo_preview = None
         if card_id == TODO_CARD_ID:
-            self.todo_preview = QTextEdit(readOnly=True)
+            self.todo_preview = TodoOverlayList()
             self.todo_preview.setFrameShape(QFrame.Shape.NoFrame)
-            self.todo_preview.setProperty("tone_dynamic", True)
-            self.todo_rows = None
             layout.addWidget(self.todo_preview)
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
                                        {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗"}
@@ -284,14 +282,19 @@ class CountdownCard(QFrame):
         if self.pomodoro_controls is not None:
             self.pomodoro_progress.set_colors(colors)
             self.pomodoro_totals.set_colors(colors)
-        editor = self.todo_preview if self.todo_preview is not None else getattr(self, "sleep_course_list", None)
+        if self.todo_preview is not None:
+            palette = self.todo_preview.palette()
+            palette.setColor(QPalette.ColorRole.Text, QColor(colors["text"]))
+            palette.setColor(QPalette.ColorRole.Base, QColor(colors["bg"]))
+            self.todo_preview.setPalette(palette)
+        editor = getattr(self, "sleep_course_list", None)
         if editor is not None:
             palette = editor.palette()
             palette.setColor(QPalette.ColorRole.Text, QColor(colors["text"]))
             palette.setColor(QPalette.ColorRole.Base, QColor(colors["bg"]))
             editor.setPalette(palette)
             editor.setStyleSheet(f"""
-                QPlainTextEdit, QTextEdit {{ color: {colors['text']}; background: {colors['bg']}; }}
+                QPlainTextEdit {{ color: {colors['text']}; background: {colors['bg']}; }}
                 QScrollBar:vertical {{ background: {colors['alt']}; width: 9px; margin: 0; }}
                 QScrollBar::handle:vertical {{
                     background: {colors['muted']}; border-radius: 3px; min-height: 18px;
@@ -378,22 +381,7 @@ class CountdownCard(QFrame):
         if not rows:
             self.note.setText(self.copy_text("todo.empty"))
         self.todo_preview.setVisible(bool(rows))
-        if rows != self.todo_rows:
-            lines = []
-            for title, completed, is_child, progress in rows:
-                line = escape(title)
-                if completed:
-                    line = f"<s>{line}</s>"
-                if progress:
-                    line += f" · {progress}"
-                lines.append(("  ↳ " if is_child else "") + line)
-            scrollbar = self.todo_preview.verticalScrollBar()
-            previous = scrollbar.value()
-            self.todo_preview.setHtml("<br>".join(lines))
-            scrollbar.setValue(previous)
-            self.todo_rows = rows
-        height = self.todo_preview.fontMetrics().lineSpacing()
-        self.todo_preview.setFixedHeight(min(7, len(rows) + 1) * height + 8)
+        self.todo_preview.update_rows(rows)
 
     def update_sleep_schedule(self, schedule):
         if not schedule:
@@ -567,6 +555,7 @@ class CountdownOverlay(QWidget):
     complete = Signal(str, str)
     refresh_quota = Signal()
     pomodoro_action = Signal(str, str, int)
+    todo_checked = Signal(str, bool)
     availability_changed = Signal(bool)
     shown = Signal()
 
@@ -798,6 +787,8 @@ class CountdownOverlay(QWidget):
                                      self.refresh_quota.emit, self.pomodoro_action.emit, colors=self.colors,
                                      show_current_time=self.show_current_time)
                 card.setParent(self.body)
+                if card.todo_preview is not None:
+                    card.todo_preview.checked.connect(self.todo_checked)
             else:
                 card.update_clock(event, self.now, show_current_time=self.show_current_time)
             card.setFixedWidth(card_width)
