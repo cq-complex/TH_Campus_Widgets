@@ -46,6 +46,11 @@ def clean_record(group, record, version=2):
                 raise ValueError
             course = dict(id=record_id, name=name, weekday=weekday, start=start_time.isoformat(timespec="minutes"),
                           end=end_time.isoformat(timespec="minutes"), room=room.strip())
+            teacher = record.get("teacher", "")
+            if not isinstance(teacher, str) or len(teacher.strip()) > 120:
+                raise ValueError
+            if teacher.strip():
+                course["teacher"] = teacher.strip()
             attendance = checked_attendance(record)
             if attendance != DEFAULT_ATTENDANCE:
                 course["attendance"] = attendance
@@ -131,6 +136,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS courses (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, weekday INTEGER NOT NULL,
                 start TEXT NOT NULL, end TEXT NOT NULL, room TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS course_teachers (
+                course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+                teacher TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS events (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
@@ -240,13 +249,26 @@ class Store:
             self.db.execute("PRAGMA user_version = 2")
 
     def courses(self, weekday=None):
-        query = """SELECT c.*, a.attendance FROM courses c LEFT JOIN course_attendance a
-                   ON a.scope = 'legacy' AND a.course_id = c.id"""
+        query = """SELECT c.*, a.attendance, t.teacher FROM courses c LEFT JOIN course_attendance a
+                   ON a.scope = 'legacy' AND a.course_id = c.id
+                   LEFT JOIN course_teachers t ON t.course_id = c.id"""
         params = ()
         if weekday is not None:
             query += " WHERE weekday = ?"
             params = (weekday,)
-        return [attendance_fields(row) for row in self.db.execute(query + " ORDER BY weekday, start, name, id", params)]
+        courses = [attendance_fields(row) for row in self.db.execute(query + " ORDER BY weekday, start, name, id", params)]
+        for course in courses:
+            if course["teacher"] is None:
+                course.pop("teacher")
+        return courses
+
+    def set_legacy_teachers(self, ids, teacher):
+        if teacher:
+            self.db.executemany("""INSERT INTO course_teachers SELECT id, ? FROM courses WHERE id = ?
+                                   ON CONFLICT(course_id) DO UPDATE SET teacher=excluded.teacher""",
+                                ((teacher, course_id) for course_id in ids))
+        else:
+            self.db.executemany("DELETE FROM course_teachers WHERE course_id = ?", ((course_id,) for course_id in ids))
 
     def events(self, after=None, *, event_id=None, repeating_at=None):
         query = """
@@ -289,6 +311,7 @@ class Store:
                     start=excluded.start, end=excluded.end, room=excluded.room
             """, record)
             self.timetable.set_attendance("legacy", (record["id"],), checked_attendance(record))
+            self.set_legacy_teachers((record["id"],), record.get("teacher", ""))
         elif group == "events":
             self.db.execute("""
                 INSERT INTO events VALUES (:id, :name, :kind, :due, :leads)
@@ -324,12 +347,18 @@ class Store:
         else:
             raise ValueError("未知记录类型。")
 
-    def save(self, group, record, related_ids=()):
+    def save(self, group, record, related_ids=(), related_fields=("attendance",)):
         validated = clean_record(group, record)
         with self.db:
             self._upsert(group, validated)
             if group == "courses" and related_ids:
-                self.timetable.set_attendance("legacy", related_ids, checked_attendance(validated))
+                if "room" in related_fields:
+                    self.db.executemany("UPDATE courses SET room = ? WHERE id = ?",
+                                        ((validated["room"], course_id) for course_id in related_ids))
+                if "teacher" in related_fields:
+                    self.set_legacy_teachers(related_ids, validated.get("teacher", ""))
+                if "attendance" in related_fields:
+                    self.timetable.set_attendance("legacy", related_ids, checked_attendance(validated))
 
     def delete(self, group, record_id, now=None):
         if group not in ("courses", "events", "term_courses"):

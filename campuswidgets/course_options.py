@@ -112,6 +112,8 @@ class CourseReminderDialog(QDialog):
 
 
 class AttendanceEditor:
+    FIELD_LABELS = {"room": "教室", "teacher": "教师", "attendance": "到课类型"}
+
     def __init__(self, form, record):
         self.initial = record.get("attendance", DEFAULT_ATTENDANCE)
         self.choice = QComboBox()
@@ -120,31 +122,44 @@ class AttendanceEditor:
             self.choice.addItem(name, key)
         self.choice.setCurrentIndex(self.choice.findData(self.initial))
         form.addRow("到课类型", self.choice)
-        self.batch = QCheckBox("同时设置同名或相似课程")
-        self.choice.currentIndexChanged.connect(lambda: self.batch.setChecked(self.choice.currentData() != self.initial))
-        form.addRow(self.batch)
+        self.batch = {}
+        options = QHBoxLayout()
+        for field, label in self.FIELD_LABELS.items():
+            checkbox = QCheckBox(label)
+            checkbox.setAccessibleName(f"同时设置{label}")
+            self.batch[field] = checkbox
+            options.addWidget(checkbox)
+        form.addRow("同时设置同名或相似课程", options)
 
     def related_ids(self, records, edited, parent, tone):
-        if not self.batch.isChecked():
-            return []
+        fields = tuple(key for key, checkbox in self.batch.items() if checkbox.isChecked())
+        if not fields:
+            return (), ()
         candidates = similar_courses(edited["name"], records, edited.get("id"))
         if not candidates:
-            return []
-        dialog = SimilarAttendanceDialog(candidates, self.choice.currentData(), parent)
+            return (), ()
+        labels = "、".join(self.FIELD_LABELS[key] for key in fields)
+        dialog = SimilarAttendanceDialog(candidates, self.choice.currentData(), parent,
+                                         fields=fields, labels=labels)
         rephrase_widgets(dialog, tone)
-        return dialog.selection if dialog.exec() else []
+        return (dialog.selection, fields) if dialog.exec() else ((), ())
 
 
 class SimilarAttendanceDialog(QDialog):
-    def __init__(self, candidates, attendance, parent):
+    def __init__(self, candidates, attendance, parent, *, fields=("attendance",), labels="到课类型"):
         super().__init__(parent)
         self.candidates = candidates
         self.selection = []
         self.has_weeks = "weeks" in candidates[0]
+        self.edit_weeks = self.has_weeks and "attendance" in fields
         self.setWindowTitle("同时设置相似课程")
         layout = QVBoxLayout(self)
-        intro = QLabel(f'选择要设为「{ATTENDANCE[attendance]}」的课程及生效周次。其余周次会保留原设置。'
-                       if self.has_weeks else f'选择也要设为「{ATTENDANCE[attendance]}」的每周课程。')
+        note = f"选择要同步{labels}的课程。"
+        if "attendance" in fields:
+            note += f" 到课类型将设为「{ATTENDANCE[attendance]}」。"
+        if self.edit_weeks:
+            note += " 生效周次只用于到课类型，教室和教师应用于该课程的全部上课周次。"
+        intro = QLabel(note)
         intro.setWordWrap(True)
         layout.addWidget(intro)
         controls = QHBoxLayout()
@@ -154,7 +169,9 @@ class SimilarAttendanceDialog(QDialog):
             controls.addWidget(button)
         controls.addStretch(1)
         layout.addLayout(controls)
-        headers = ["课程与节次", "教师", "上课周次", "生效周次"] if self.has_weeks else ["课程与时段", "教师", "上课周次"]
+        headers = ["课程与时段", "教师", "上课周次"]
+        if self.edit_weeks:
+            headers.append("到课类型生效周次")
         self.table = QTableWidget(len(candidates), len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         self.table.verticalHeader().hide()
@@ -175,7 +192,7 @@ class SimilarAttendanceDialog(QDialog):
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.table.setItem(row, col, item)
             self.table.item(row, 0).setCheckState(Qt.CheckState.Unchecked)
-            if self.has_weeks:
+            if self.edit_weeks:
                 edit = QLineEdit(weeks)
                 edit.setAccessibleName(f'{course["name"]}的生效周次')
                 edit.setMinimumWidth(130)
@@ -199,7 +216,7 @@ class SimilarAttendanceDialog(QDialog):
     def apply_selected(self):
         chosen = [(index, course) for index, course in enumerate(self.candidates)
                   if self.table.item(index, 0).checkState() == Qt.CheckState.Checked]
-        if not self.has_weeks:
+        if not self.edit_weeks:
             self.selection = [course["id"] for _, course in chosen]
         else:
             weeks_by_course = {}

@@ -16,6 +16,8 @@ from . import __version__
 QUOTA_LEVELS = ("充足", "足够", "告急", "即将用尽", "耗尽")
 QUOTA_LEVEL_COLORS = ("#40b777", "#d6aa28", "#eb873a", "#e9474b", "#e9474b")
 QUOTA_RESET_LABELS = ("5 小时", "每周")
+QUOTA_WINDOW_SECONDS = {"5 小时": 5 * 3600, "每周": 7 * 86400}
+QUOTA_NOT_STARTED = "未开始使用"
 INITIALIZE_TIMEOUT_MS = 20000
 REQUEST_TIMEOUT_MS = 30000
 RETRY_DELAY_MS = 1500
@@ -33,9 +35,11 @@ class QuotaWindow:
     label: str
     remaining: float
     reset: datetime | None
+    not_started: bool = False
 
     def text(self):
-        suffix = f" · {self.reset:%m-%d %H:%M:%S} 重置" if self.reset else ""
+        suffix = f" · {self.reset:%m-%d %H:%M:%S} 重置" if self.reset else (
+            f" · {QUOTA_NOT_STARTED}" if self.not_started else "")
         level = QUOTA_LEVELS[quota_level(self.remaining)]
         return f"{self.label} · 状态：{level}{suffix}"
 
@@ -82,7 +86,11 @@ def parse_quota(result):
             except (OverflowError, OSError, ValueError):
                 pass
         remaining = value if key == "individualLimit" else 100 - value
-        windows.append(QuotaWindow(label, remaining, reset))
+        # A present zero-usage window with an explicit null anchor is distinct
+        # from a missing window, an omitted anchor, or a rounded active reading.
+        not_started = (key != "individualLimit" and label in QUOTA_WINDOW_SECONDS
+                       and value == 0 and "resetsAt" in raw and timestamp is None)
+        windows.append(QuotaWindow(label, remaining, reset, not_started))
     return windows
 
 

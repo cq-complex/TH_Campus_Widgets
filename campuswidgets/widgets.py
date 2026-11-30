@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 
 from .theme_engine import ACCENTS, ENGINE, text
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
-from .quota import QuotaReader, due_quota_resets, quota_level
+from .quota import QUOTA_NOT_STARTED, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
 from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
 from .timetable import week_number
@@ -194,8 +194,13 @@ class WidgetsPanel(QWidget):
         )))
 
     def quota_countdown_rows(self, now):
-        return [(window.label, seconds_left(now, window.reset), window.reset_lead, now >= window.reset)
-                for window in self.reader.windows if window.reset is not None]
+        rows = []
+        for window in self.reader.windows:
+            if window.reset is not None:
+                rows.append((window.label, seconds_left(now, window.reset), window.reset_lead, now >= window.reset))
+            elif window.not_started and window.label in QUOTA_WINDOW_SECONDS:
+                rows.append((window.label, QUOTA_WINDOW_SECONDS[window.label], 0, QUOTA_NOT_STARTED))
+        return rows
 
     def quota_remaining(self):
         return {window.label: window.remaining for window in self.reader.windows}

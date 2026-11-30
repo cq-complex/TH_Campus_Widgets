@@ -181,6 +181,9 @@ class RecordDialog(QDialog):
             self.room = QLineEdit(self.record.get("room", ""))
             self.room.setMaxLength(120)
             form.addRow("教室", self.room)
+            self.teacher = QLineEdit(self.record.get("teacher", ""))
+            self.teacher.setMaxLength(120)
+            form.addRow("教师", self.teacher)
             self.attendance = AttendanceEditor(form, self.record)
         else:
             self.kind = QComboBox()
@@ -247,7 +250,7 @@ class RecordDialog(QDialog):
         record = dict(self.record, name=self.name.text())
         if self.group == "courses":
             record.update(weekday=self.weekday.currentIndex(), start=self.start.time().toString("HH:mm"),
-                          end=self.end.time().toString("HH:mm"), room=self.room.text())
+                          end=self.end.time().toString("HH:mm"), room=self.room.text(), teacher=self.teacher.text())
             record["attendance"] = self.attendance.choice.currentData()
         else:
             leads = self.reminders.values()
@@ -260,9 +263,9 @@ class RecordDialog(QDialog):
                 record.pop("completed", None)
         try:
             if self.group == "courses":
-                related = self.attendance.related_ids(self.store.courses(), record, self,
+                related, fields = self.attendance.related_ids(self.store.courses(), record, self,
                                                       getattr(self.parent(), "tone", "default"))
-                self.store.save(self.group, record, related_ids=related)
+                self.store.save(self.group, record, related_ids=related, related_fields=fields)
             elif self.record.get("legacy_countdown"):
                 self.store.recover_legacy_event(record)
             else:

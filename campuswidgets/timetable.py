@@ -160,7 +160,7 @@ class Timetable:
         """, (term_id,))
         self.db.execute("DELETE FROM terms WHERE id = ?", (term_id,))
 
-    def save_course(self, record, related_ids=()):
+    def save_course(self, record, related_ids=(), related_fields=("attendance",)):
         attendance = checked_attendance(record)
         try:
             term = next((term for term in self.terms() if term["id"] == record["term_id"]), None)
@@ -190,10 +190,15 @@ class Timetable:
         self.db.executemany("INSERT INTO term_attendance_weeks VALUES (?, ?, ?)", (
             (course_id, int(week), label) for week, label in overrides.items() if label != attendance
         ))
-        if isinstance(related_ids, dict):
-            self.apply_attendance_weeks(term["id"], related_ids, attendance)
-        else:
-            self.set_attendance("term", related_ids, attendance)
+        for column in ("room", "teacher"):
+            if column in related_fields:
+                self.db.executemany(f"UPDATE term_courses SET {column} = ? WHERE id = ? AND term_id = ?",
+                                    ((field(record[column]), selected, term["id"]) for selected in related_ids))
+        if "attendance" in related_fields:
+            if isinstance(related_ids, dict):
+                self.apply_attendance_weeks(term["id"], related_ids, attendance)
+            else:
+                self.set_attendance("term", related_ids, attendance)
 
     def apply_attendance_weeks(self, term_id, selections, attendance):
         for course in self.records(term_id):

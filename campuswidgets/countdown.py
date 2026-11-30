@@ -14,7 +14,7 @@ from .theme_engine import event_countdown_text
 from .event_options import route_url, valid_link
 from .interface_copy import rephrase_widgets
 from .pomodoro import POMODORO_CARD_ID, PomodoroProgress, PomodoroTotals, time_display
-from .quota import QUOTA_LEVEL_COLORS, quota_level
+from .quota import QUOTA_LEVEL_COLORS, QUOTA_NOT_STARTED, quota_level
 from .typography import DEFAULT_FONT_SIZE, scaled_size
 
 URGENT_SECONDS = 60
@@ -462,9 +462,10 @@ class QuotaCountdownDisplay(QWidget):
             self.layout().addWidget(heading)
             self.layout().addWidget(digits)
             self.layout().addWidget(progress)
-        for (heading, digits, progress), (label, remaining, total, passed) in zip(self.rows, clocks):
+        for (heading, digits, progress), (label, remaining, total, reset_status) in zip(self.rows, clocks):
             color = green if 0 < remaining <= total else ""
-            heading.setText(f"{label}重置倒计时" + (" · 等待刷新" if passed else ""))
+            status = QUOTA_NOT_STARTED if reset_status == QUOTA_NOT_STARTED else "等待刷新" if reset_status else ""
+            heading.setText(f"{label}重置倒计时" + (f" · {status}" if status else ""))
             digits.setText(duration_text(remaining))
             style = f"color: {color};" if color else ""
             if style != digits.styleSheet():

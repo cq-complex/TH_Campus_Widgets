@@ -108,7 +108,8 @@ def render_week(term, courses, monday, week, colors, *, today=None, clock=None, 
     by_slot = {tuple(period): defaultdict(list) for period in default_periods}
     for course in sorted(courses, key=lambda row: (row["name"], row.get("id", ""))):
         slot = course["start"], course["end"]
-        content = f'<b>{escape(course["name"])}</b><br>{escape(course.get("room", ""))}'
+        details = " · ".join(filter(None, (course.get("room"), course.get("teacher"))))
+        content = f'<b>{escape(course["name"])}</b><br>{escape(details)}'
         by_slot.setdefault(slot, defaultdict(list))[course["weekday"]].append(course_link(course, content, colors))
     rows = ["<tr><th>时间</th>" + weekday_headers(monday, today_column, colors) + "</tr>"]
     for (start, end), days in sorted(by_slot.items()):

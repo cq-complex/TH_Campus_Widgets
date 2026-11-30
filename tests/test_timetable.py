@@ -9,6 +9,32 @@ from campuswidgets.timetable import MAX_WEEKS, week_number
 
 
 class TimetableTests(unittest.TestCase):
+    def test_batch_sync_only_changes_selected_fields_and_attendance_weeks(self):
+        self.add_course(weekday=0, weeks=[1, 2], teacher="王老师", room="A101", attendance="required")
+        self.add_course(weekday=1, weeks=[1, 2], teacher="李老师", room="B201", attendance="optional")
+        first, second = self.schedule.records(self.term_id)
+        with self.store.db:
+            self.schedule.save_course(first, related_ids=[second["id"]], related_fields=("teacher",))
+        changed = self.schedule.records(self.term_id)[1]
+        self.assertEqual((changed["teacher"], changed["room"], changed["attendance"]), ("王老师", "B201", "optional"))
+        with self.store.db:
+            self.schedule.save_course(first, related_ids={second["id"]: [2]}, related_fields=("room", "attendance"))
+        changed = self.schedule.records(self.term_id)[1]
+        self.assertEqual(changed["room"], "A101")
+        self.assertEqual(changed["attendance"], "optional")
+        self.assertEqual(changed["attendance_weeks"], {"2": "required"})
+
+    def test_legacy_batch_teacher_can_be_set_and_cleared(self):
+        from uuid import uuid4
+
+        first = dict(id=str(uuid4()), name="物理", weekday=0, start="08:00", end="08:45", room="A101", teacher="王老师")
+        second = dict(first, id=str(uuid4()), weekday=1, room="B201", teacher="李老师")
+        self.store.save("courses", second)
+        self.store.save("courses", first, related_ids=[second["id"]], related_fields=("teacher",))
+        self.assertEqual((self.store.courses(1)[0]["teacher"], self.store.courses(1)[0]["room"]), ("王老师", "B201"))
+        self.store.save("courses", dict(first, teacher=""), related_ids=[second["id"]], related_fields=("teacher",))
+        self.assertNotIn("teacher", self.store.courses(1)[0])
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

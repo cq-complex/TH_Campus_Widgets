@@ -186,6 +186,6 @@ class TermCourseDialog(ScheduleDialog):
         elif "attendance_weeks" in course:
             course["attendance_weeks"] = {key: label for key, label in course["attendance_weeks"].items()
                                           if int(key) in course["weeks"]}
-        related = self.attendance.related_ids(self.timetable.records(self.term["id"]), course, self,
+        related, fields = self.attendance.related_ids(self.timetable.records(self.term["id"]), course, self,
                                               getattr(self.parent(), "tone", "default"))
-        self.timetable.save_course(course, related_ids=related)
+        self.timetable.save_course(course, related_ids=related, related_fields=fields)

@@ -13,6 +13,30 @@ from campuswidgets.widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_C
 
 
 class WidgetTests(unittest.TestCase):
+    def test_quota_not_started_requires_explicit_null_and_known_zero_usage_window(self):
+        from types import SimpleNamespace
+
+        from campuswidgets.countdown import duration_text
+        from campuswidgets.widgets import WidgetsPanel
+
+        now = datetime(2030, 1, 8, 9, 30)
+        primary = {"usedPercent": 0, "windowDurationMins": 300}
+        secondary = {"usedPercent": 0, "windowDurationMins": 10080, "resetsAt": None}
+        self.assertFalse(parse_quota({"rateLimits": {"primary": primary}})[0].not_started)
+        for invalid in (0, "", False):
+            self.assertFalse(parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=invalid)}})[0].not_started)
+        windows = parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=None), "secondary": secondary}})
+        panel = SimpleNamespace(reader=SimpleNamespace(windows=windows))
+        rows = WidgetsPanel.quota_countdown_rows(panel, now)
+        self.assertEqual([duration_text(row[1]) for row in rows], ["05:00:00", "7 天 00:00:00"])
+        self.assertEqual(rows, WidgetsPanel.quota_countdown_rows(panel, now + timedelta(minutes=5)))
+        self.assertTrue(all("未开始使用" in window.text() for window in windows))
+        active = dict(primary, resetsAt=now.timestamp() + 300)
+        panel.reader.windows = parse_quota({"rateLimits": {"primary": active}})
+        self.assertEqual(panel.reader.windows[0].remaining, 100)
+        self.assertFalse(panel.reader.windows[0].not_started)
+        self.assertEqual(WidgetsPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
+
     def test_only_unqueried_quota_resets_are_due(self):
         reset = datetime(2030, 1, 8, 9, 30)
         weekly = reset + timedelta(hours=2)
