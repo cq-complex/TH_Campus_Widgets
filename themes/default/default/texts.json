@@ -128,7 +128,10 @@
     "todo.down": "下移",
     "todo.error": "无法更新待办清单，详情见日志。",
     "todo.confirm_delete": "删除「{name}」及其全部子任务？",
-    "todo.confirm_item": "删除「{name}」？"
+    "todo.confirm_item": "删除「{name}」？",
+    "todo.show_overlay": "在右下角显示待办清单",
+    "todo.hide_overlay": "隐藏待办清单",
+    "todo.empty": "还没有待办任务。"
   },
   "dialect": {}
 }

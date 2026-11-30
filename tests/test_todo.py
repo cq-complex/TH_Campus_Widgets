@@ -9,6 +9,24 @@ from campuswidgets.theme_engine import DIALECTS, TONES, text
 
 
 class TodoAndRoutineTests(unittest.TestCase):
+    def test_parent_cascades_completion_and_preserves_existing_stamps(self):
+        todo = self.store.todos
+        parent = todo.add("Parent")
+        a = todo.add("A", parent)
+        b = todo.add("B", parent)
+        unrelated = todo.add("Other")
+        old = datetime(2030, 1, 7, 7)
+        now = old.replace(hour=8)
+        todo.complete(a, True, old)
+        todo.complete(parent, True, now)
+        stamps = {row["id"]: row["completed_at"] for row in todo.rows()}
+        self.assertEqual(stamps, {parent: now.isoformat(), a: old.isoformat(),
+                                  b: now.isoformat(), unrelated: None})
+        self.assertEqual(todo.preview()[0], ("Parent", True, False, "2/2"))
+        todo.complete(parent, False)
+        self.assertTrue(all(row["completed_at"] is None for row in todo.rows()))
+        self.assertEqual(todo.preview()[0], ("Parent", False, False, "0/2"))
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

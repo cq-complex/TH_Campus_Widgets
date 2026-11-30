@@ -17,7 +17,7 @@ from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
-from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, CountdownOverlay
+from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
 from .course_options import AttendanceEditor, CourseReminderDialog, format_duration
@@ -40,6 +40,9 @@ from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, rend
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
 from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
+
+
+TODO_PAGE, WIDGETS_PAGE = 3, 4
 
 
 class ReminderEditor(QWidget):
@@ -373,7 +376,7 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "倒数日", "小部件", self.copy_text("todo.tab"))):
+        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
@@ -453,8 +456,12 @@ class CampusWindow(QWidget):
         self.countdown_days = CountdownDays(store, self)
         self.countdown_days.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
         self.pages.addWidget(self.countdown_days)
+        self.todo = TodoPanel(store.todos, self.copy_text, self)
+        self.todo.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
+        self.pages.addWidget(self.todo)
+        self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
-        self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=3))
+        self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=WIDGETS_PAGE))
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
         self.quota_tray_pending = False
@@ -465,9 +472,6 @@ class CampusWindow(QWidget):
         self.widgets_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.widgets_scroll.setWidget(self.widgets)
         self.pages.addWidget(self.widgets_scroll)
-        self.todo = TodoPanel(store.todos, self.copy_text, self)
-        self.pages.addWidget(self.todo)
-        self.tabs[4].setProperty("tone_dynamic", True)
         footer = QHBoxLayout()
         self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
@@ -530,6 +534,9 @@ class CampusWindow(QWidget):
                                                          settings.value("course_countdown", False, type=bool),
                                                          self.set_course_countdown)
         self.restore_course_countdown_action.setEnabled(self.course_countdown_action.isChecked())
+        self.todo_overlay_action = self.toggle_action(self.copy_text("todo.show_overlay"),
+                                                      settings.value("todo_overlay", False, type=bool),
+                                                      self.set_todo_overlay)
         self.settings_dialog = None
         self.reset_requested = False
 
@@ -568,7 +575,7 @@ class CampusWindow(QWidget):
 
     @property
     def group(self):
-        return ("courses", "events", "days", "widgets", "todos")[self.pages.currentIndex()]
+        return ("courses", "events", "days", "todos", "widgets")[self.pages.currentIndex()]
 
     def switch(self, index):
         self.pages.setCurrentIndex(index)
@@ -799,7 +806,7 @@ class CampusWindow(QWidget):
         rephrase_widgets(self, text_tone)
         rephrase_widgets(self.countdown_overlay, text_tone)
         self.week_view_button.setText(self.copy_text("timetable.week_view"))
-        self.tabs[4].setText(self.copy_text("todo.tab"))
+        self.tabs[TODO_PAGE].setText(self.copy_text("todo.tab"))
         self.todo.apply_copy()
         bg, text, muted, field, border, accent, alt = (colors[key] for key in (
             "bg", "text", "muted", "field", "border", "accent", "alt"
@@ -842,6 +849,9 @@ class CampusWindow(QWidget):
         menu.exec(position)
 
     def complete_countdown(self, event_id, due):
+        if event_id == TODO_CARD_ID:
+            self.todo_overlay_action.setChecked(False)
+            return
         if event_id == POMODORO_CARD_ID:
             self.widgets.pomodoro.stop()
             return
@@ -879,12 +889,18 @@ class CampusWindow(QWidget):
         self.course_countdown_hidden = False
         self.update_countdowns(datetime.now(), force=True)
         if enabled:
-            self.countdown_overlay.reveal_courses()
+            self.countdown_overlay.reveal_entry(COURSE_COUNTDOWN_ID)
 
     def restore_course_countdown(self):
         self.course_countdown_hidden = False
         self.update_countdowns(datetime.now(), force=True)
-        self.countdown_overlay.reveal_courses()
+        self.countdown_overlay.reveal_entry(COURSE_COUNTDOWN_ID)
+
+    def set_todo_overlay(self, enabled):
+        self.settings.setValue("todo_overlay", enabled)
+        self.update_countdowns(datetime.now(), force=True)
+        if enabled:
+            self.countdown_overlay.reveal_entry(TODO_CARD_ID)
 
     def set_reminders(self, enabled):
         self.settings.setValue("reminders", enabled)
@@ -1475,7 +1491,7 @@ class CampusWindow(QWidget):
         sleep_reminder = self.widgets.tick(now)
         greeting = self.widgets.wake_greeting(now)
         if greeting:
-            self.notify(self.copy_text("routine.wake_title"), greeting, page=3)
+            self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
         try:
             if self.reminder_action.isChecked():
                 reminders = self.store.claim_reminders(now)
@@ -1502,7 +1518,8 @@ class CampusWindow(QWidget):
                 title = "作息提醒"
             else:
                 title = self.copy_text("course_reminder_title" if notices and not reminders else "reminder_title")
-            self.notify(title, "\n".join(message), page=3 if sleep_reminder and not reminders and not notices else 1)
+            self.notify(title, "\n".join(message),
+                        page=WIDGETS_PAGE if sleep_reminder and not reminders and not notices else 1)
     def update_countdowns(self, now, force=False):
         if self.exiting:
             return
@@ -1542,6 +1559,9 @@ class CampusWindow(QWidget):
                         clock["attendance_label"] = ATTENDANCE[clock["attendance"]]
                     events.insert(0, dict(clocks[0], id=COURSE_COUNTDOWN_ID, other_course=clocks[1] if len(clocks) > 1 else None,
                                           selector_name=self.copy_text("countdown_course_entry")))
+            if self.todo_overlay_action.isChecked():
+                events.append(dict(id=TODO_CARD_ID, name=self.copy_text("todo.tab"), due="",
+                                   sort_due=datetime.min.isoformat(), todo_rows=self.store.todos.preview()))
         except sqlite3.Error:
             logging.exception("Could not load active countdowns")
             return

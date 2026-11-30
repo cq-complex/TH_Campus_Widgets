@@ -103,6 +103,7 @@ class SettingsDialog(QDialog):
         self.show_countdown_current_time.toggled.connect(window.countdown_overlay.set_show_current_time)
         countdown.addRow(self.show_countdown_current_time)
         self.toggle(countdown, window.course_countdown_action)
+        self.show_todo_overlay = self.toggle(countdown, window.todo_overlay_action)
         for phase, label in (("start", "上课前变红"), ("end", "下课前变天蓝")):
             duration = DurationInput(window.course_color_seconds[phase])
             for _, spin in duration.parts:
@@ -384,6 +385,7 @@ class SettingsDialog(QDialog):
         checkbox.clicked.connect(lambda: action.trigger())
         action.toggled.connect(checkbox.setChecked)
         form.addRow(checkbox)
+        return checkbox
 
     @staticmethod
     def button(form, label, callback):

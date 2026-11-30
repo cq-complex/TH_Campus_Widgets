@@ -18,7 +18,7 @@ from campuswidgets.theme_engine import ACCENTS, PRESETS, RETRAVELLER_THEMES, THE
 from campuswidgets.data import Store
 from campuswidgets.data_reset import remove_data_files
 from campuswidgets.course_options import CourseReminderDialog, SimilarAttendanceDialog
-from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID
+from campuswidgets.countdown import EDGE_MARGIN, QUOTA_CARD_ID, SLEEP_CARD_ID, TODO_CARD_ID
 from campuswidgets.theme_engine import DAY_PREFIX, day_caption
 from campuswidgets.theme_engine import DIALECTS
 from campuswidgets.display import (
@@ -41,7 +41,7 @@ from campuswidgets.theme_rotation import RotationOptions
 from campuswidgets.theme_rotation_dialog import ThemeRotationDialog
 from campuswidgets.startup import WindowsStartup
 from campuswidgets.typography import DEFAULT_FONT_SIZE, scaled_size
-from campuswidgets.window import CampusWindow, RecordDialog
+from campuswidgets.window import TODO_PAGE, WIDGETS_PAGE, CampusWindow, RecordDialog
 from campuswidgets.widgets import WidgetOptions
 
 
@@ -563,10 +563,32 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.show()
             if preferences.tabs.count() != 6 or preferences.colors.count() != len(ACCENTS):
                 raise RuntimeError("Smoke test could not open categorized settings")
+            todo_id = store.todos.add("Smoke task")
+            store.todos.add("Smoke child", todo_id)
+            window.todo.refresh()
+            window.switch(TODO_PAGE)
+            if window.group != "todos" or TODO_PAGE + 1 != WIDGETS_PAGE:
+                raise RuntimeError("Smoke test could not open the todo tab before widgets")
+            preferences.show_todo_overlay.click()
+            todo_card = overlay.cards[TODO_CARD_ID]
+            parent_item = window.todo.tree.topLevelItem(0)
+            parent_item.setCheckState(0, Qt.CheckState.Checked)
+            if (parent_item.child(0).checkState(0) != Qt.CheckState.Checked
+                    or "1/1" not in todo_card.todo_preview.toPlainText()):
+                raise RuntimeError("Smoke test could not synchronize parent and preview completion")
+            parent_item.setCheckState(0, Qt.CheckState.Unchecked)
+            if (parent_item.child(0).checkState(0) != Qt.CheckState.Unchecked
+                    or "0/1" not in todo_card.todo_preview.toPlainText()):
+                raise RuntimeError("Smoke test could not clear parent and preview completion")
+            todo_card.close_button.click()
+            if preferences.show_todo_overlay.isChecked() or TODO_CARD_ID in [entry["id"] for entry in overlay.events]:
+                raise RuntimeError("Smoke test could not hide the todo preview")
+            store.todos.delete(todo_id)
+            window.todo.refresh()
             preferences.sleep_enabled.setChecked(True)
             preferences.bedtime.setTime(QTime(23, 15))
             preferences.save_widgets()
-            window.switch(3)
+            window.switch(WIDGETS_PAGE)
             if (window.group != "widgets" or not window.widgets.sleep_box.isVisible()
                     or any(button.isVisible() for button in window.record_buttons)):
                 raise RuntimeError("Smoke test could not display the widgets tab")

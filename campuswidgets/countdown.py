@@ -1,11 +1,12 @@
 from datetime import datetime
+from html import escape
 from math import ceil
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .theme_engine import course_attendance_text, phrasing, theme_colors
@@ -22,6 +23,7 @@ EDGE_MARGIN = 14
 COURSE_COUNTDOWN_ID = "courses"
 SLEEP_CARD_ID = "sleep-routine"
 QUOTA_CARD_ID = "agent-quota"
+TODO_CARD_ID = "todo-list"
 
 
 def countdown_sort_key(event):
@@ -215,6 +217,13 @@ class CountdownCard(QFrame):
                 widget.setProperty("tone_dynamic", True)
                 layout.addWidget(widget)
             self.sleep_courses = None
+        self.todo_preview = None
+        if card_id == TODO_CARD_ID:
+            self.todo_preview = QTextEdit(readOnly=True)
+            self.todo_preview.setFrameShape(QFrame.Shape.NoFrame)
+            self.todo_preview.setProperty("tone_dynamic", True)
+            self.todo_rows = None
+            layout.addWidget(self.todo_preview)
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
                                        {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗"}
                                        .get(card_id, "关闭此倒计时"))
@@ -225,6 +234,9 @@ class CountdownCard(QFrame):
         }.get(card_id, "将任务标记为已完成并停止后续提醒"))
         if card_id.startswith(DAY_PREFIX):
             self.close_button.setToolTip("可在编辑倒数日时重新启用右下角显示")
+        if card_id == TODO_CARD_ID:
+            self.close_button.setProperty("tone_dynamic", True)
+            self.close_button.setToolTip("")
         self.close_button.clicked.connect(lambda: finish(
             self.record["id"], self.record.get("completion_due", self.record["due"])))
         self.link_button = QPushButton("打开链接")
@@ -272,14 +284,14 @@ class CountdownCard(QFrame):
         if self.pomodoro_controls is not None:
             self.pomodoro_progress.set_colors(colors)
             self.pomodoro_totals.set_colors(colors)
-        if hasattr(self, "sleep_course_list"):
-            editor = self.sleep_course_list
+        editor = self.todo_preview if self.todo_preview is not None else getattr(self, "sleep_course_list", None)
+        if editor is not None:
             palette = editor.palette()
             palette.setColor(QPalette.ColorRole.Text, QColor(colors["text"]))
             palette.setColor(QPalette.ColorRole.Base, QColor(colors["bg"]))
             editor.setPalette(palette)
             editor.setStyleSheet(f"""
-                QPlainTextEdit {{ color: {colors['text']}; background: {colors['bg']}; }}
+                QPlainTextEdit, QTextEdit {{ color: {colors['text']}; background: {colors['bg']}; }}
                 QScrollBar:vertical {{ background: {colors['alt']}; width: 9px; margin: 0; }}
                 QScrollBar::handle:vertical {{
                     background: {colors['muted']}; border-radius: 3px; min-height: 18px;
@@ -299,6 +311,9 @@ class CountdownCard(QFrame):
         self.quota_refresh_button.setEnabled(not event.get("quota_pending", False))
         if self.pomodoro_controls is not None:
             self.update_pomodoro(event)
+            return
+        if self.todo_preview is not None:
+            self.update_todo_preview(event["todo_rows"])
             return
         if event["id"] == QUOTA_CARD_ID:
             for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
@@ -352,6 +367,33 @@ class CountdownCard(QFrame):
                                             color)
             self.other_note.setText(note)
             self.other_note.setVisible(bool(note))
+
+    def update_todo_preview(self, rows):
+        for widget in (self.remaining, self.current, self.target, self.next_course, self.other_note,
+                       self.details, self.progress, self.other_progress, self.quota_countdown, self.quota_rings):
+            widget.hide()
+        self.todo_preview.setAccessibleName(self.title.text())
+        self.close_button.setText(self.copy_text("todo.hide_overlay"))
+        self.note.setVisible(not rows)
+        if not rows:
+            self.note.setText(self.copy_text("todo.empty"))
+        self.todo_preview.setVisible(bool(rows))
+        if rows != self.todo_rows:
+            lines = []
+            for title, completed, is_child, progress in rows:
+                line = escape(title)
+                if completed:
+                    line = f"<s>{line}</s>"
+                if progress:
+                    line += f" · {progress}"
+                lines.append(("  ↳ " if is_child else "") + line)
+            scrollbar = self.todo_preview.verticalScrollBar()
+            previous = scrollbar.value()
+            self.todo_preview.setHtml("<br>".join(lines))
+            scrollbar.setValue(previous)
+            self.todo_rows = rows
+        height = self.todo_preview.fontMetrics().lineSpacing()
+        self.todo_preview.setFixedHeight(min(7, len(rows) + 1) * height + 8)
 
     def update_sleep_schedule(self, schedule):
         if not schedule:
@@ -695,12 +737,12 @@ class CountdownOverlay(QWidget):
         self.minimized = False
         self.render()
 
-    def reveal_courses(self):
+    def reveal_entry(self, card_id):
         self.reveal()
-        index = self.selector.findData(COURSE_COUNTDOWN_ID)
+        index = self.selector.findData(card_id)
         if index >= 0:
             self.selector.setCurrentIndex(index)
-            if self.mode != "switch" and self.move_range and COURSE_COUNTDOWN_ID not in self.cards:
+            if self.mode != "switch" and self.move_range and card_id not in self.cards:
                 self.range_start = index
                 self.render()
 

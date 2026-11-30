@@ -3,7 +3,7 @@ import sqlite3
 from collections import defaultdict
 from datetime import datetime
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout, QHeaderView, QInputDialog, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
@@ -13,6 +13,8 @@ from .interface_copy import message
 
 
 class TodoPanel(QWidget):
+    changed = Signal()
+
     def __init__(self, store, copy_text, parent=None):
         super().__init__(parent)
         self.store = store
@@ -81,17 +83,21 @@ class TodoPanel(QWidget):
 
     @staticmethod
     def insert(parent, task):
-        stamp = task["completed_at"]
-        completed = datetime.fromisoformat(stamp).strftime("%m-%d %H:%M:%S") if stamp else ""
-        row = QTreeWidgetItem(parent, [task["title"], "", completed])
+        row = QTreeWidgetItem(parent, [task["title"], "", ""])
         row.setData(0, Qt.ItemDataRole.UserRole, task["id"])
+        row.setToolTip(0, task["title"])
+        TodoPanel.show_completion(row, task["completed_at"])
+        return row
+
+    @staticmethod
+    def show_completion(row, stamp):
+        completed = datetime.fromisoformat(stamp).strftime("%m-%d %H:%M:%S") if stamp else ""
         row.setCheckState(0, Qt.CheckState.Checked if stamp else Qt.CheckState.Unchecked)
         font = row.font(0)
         font.setStrikeOut(bool(stamp))
         row.setFont(0, font)
-        row.setToolTip(0, task["title"])
+        row.setText(2, completed)
         row.setToolTip(2, stamp.replace("T", " ") if stamp else "")
-        return row
 
     def sync_actions(self):
         current = self.tree.currentItem()
@@ -113,6 +119,9 @@ class TodoPanel(QWidget):
             message(self, "warning", self.copy_text("todo.tab"), self.copy_text("todo.error"))
         else:
             selected = created or selected
+            self.refresh(selected)
+            self.changed.emit()
+            return
         self.refresh(selected)
 
     def add(self, *, child=False):
@@ -150,10 +159,31 @@ class TodoPanel(QWidget):
             self.perform(lambda: self.store.delete(key))
 
     def mark(self, item, column):
-        if column == 0:
-            key = item.data(0, Qt.ItemDataRole.UserRole)
-            checked = item.checkState(0) == Qt.CheckState.Checked
-            self.perform(lambda: self.store.complete(key, checked), key)
+        if column != 0:
+            return
+        key = item.data(0, Qt.ItemDataRole.UserRole)
+        checked = item.checkState(0) == Qt.CheckState.Checked
+        try:
+            self.store.complete(key, checked)
+            stamps = {row["id"]: row["completed_at"] for row in self.store.rows()}
+        except sqlite3.Error:
+            logging.exception("Could not update todo checkbox")
+            QTimer.singleShot(0, self.restore_after_error)
+            return
+        # The delegate still owns the clicked index until itemChanged returns.
+        # Keep every item alive during the signal and only update its data.
+        parent = item.parent() or item
+        children = [parent.child(i) for i in range(parent.childCount())]
+        with QSignalBlocker(self.tree):
+            for row in (parent, *children):
+                self.show_completion(row, stamps.get(row.data(0, Qt.ItemDataRole.UserRole)))
+            if children:
+                parent.setText(1, f"{sum(row.checkState(0) == Qt.CheckState.Checked for row in children)}/{len(children)}")
+        self.changed.emit()
+
+    def restore_after_error(self):
+        self.refresh()
+        message(self, "warning", self.copy_text("todo.tab"), self.copy_text("todo.error"))
 
     def move(self, offset):
         current = self.tree.currentItem()

@@ -18,6 +18,7 @@ pomodoro.progress_mode pomodoro.progress_increase pomodoro.progress_decrease pom
 pomodoro.restore_default_durations sleep.schedule_has_classes sleep.schedule_no_classes sleep.schedule_error
 routine.wake_time routine.enable_wake routine.wake_title
 todo.tab todo.title todo.progress todo.completed todo.add todo.child todo.edit todo.delete todo.up todo.down todo.error
+todo.show_overlay todo.hide_overlay todo.empty
 """.split()
 FIELDS = {key: frozenset() for key in NO_FIELDS}
 FIELDS.update({
