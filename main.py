@@ -563,6 +563,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.show()
             if preferences.tabs.count() != 6 or preferences.colors.count() != len(ACCENTS):
                 raise RuntimeError("Smoke test could not open categorized settings")
+            if not preferences.apply_button.isHidden():
+                raise RuntimeError("Smoke test found Apply on the appearance tab")
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
             window.todo.refresh()
@@ -588,24 +590,35 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             todo_card.close_button.click()
             if preferences.show_todo_overlay.isChecked() or TODO_CARD_ID in [entry["id"] for entry in overlay.events]:
                 raise RuntimeError("Smoke test could not hide the todo preview")
+            preferences.tabs.setCurrentIndex(4)
+            if preferences.apply_button.isHidden():
+                raise RuntimeError("Smoke test could not find Apply on the data tab")
             preferences.todo_recycle_delay.set_seconds(3723)
-            preferences.save_todo_recycling()
-            if settings.value("todo_recycle_delay", type=int) != 3723:
-                raise RuntimeError("Smoke test could not save the hour, minute and second recycle delay")
+            retention_days = window.retention.days + 1
+            preferences.retention_parts["days"].setValue(retention_days)
+            QTimer.singleShot(0, lambda: QApplication.activeModalWidget().button(
+                QMessageBox.StandardButton.Yes).click())
+            preferences.apply_button.click()
+            if (settings.value("todo_recycle_delay", type=int) != 3723
+                    or settings.value("recycle_retention/days", type=int) != retention_days):
+                raise RuntimeError("Smoke test could not save both data settings from the footer")
             preferences.todo_recycle_delay.set_seconds(0)
             preferences.todo_auto_recycle.setChecked(False)
-            preferences.save_todo_recycling()
+            preferences.apply_button.click()
             parent_item.setCheckState(0, Qt.CheckState.Checked)
             window.tick()
             if not store.todos.rows():
                 raise RuntimeError("Smoke test recycled a task while automatic recycling was disabled")
             preferences.todo_auto_recycle.setChecked(True)
-            preferences.save_todo_recycling()
+            preferences.apply_button.click()
             if store.todos.rows() or window.todo.tree.topLevelItemCount():
                 raise RuntimeError("Smoke test could not automatically recycle the completed task")
+            preferences.tabs.setCurrentIndex(5)
+            if preferences.apply_button.isHidden():
+                raise RuntimeError("Smoke test could not find Apply on the widgets tab")
             preferences.sleep_enabled.setChecked(True)
             preferences.bedtime.setTime(QTime(23, 15))
-            preferences.save_widgets()
+            preferences.apply_button.click()
             window.switch(WIDGETS_PAGE)
             if (window.group != "widgets" or not window.widgets.sleep_box.isVisible()
                     or any(button.isVisible() for button in window.record_buttons)):
@@ -624,7 +637,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.quota_enabled.setChecked(True)
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
-            preferences.save_widgets()
+            preferences.apply_button.click()
             window.widgets.reader.status = ""
             preferences.quota_refresh_button.click()
             if "找不到 Codex" not in preferences.quota_result.text():
@@ -935,6 +948,18 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             card.close_button.click()
             if store.countdown_days(desktop_only=True) or not store.countdown_days():
                 raise RuntimeError("Smoke test deleted or failed to hide a pinned countdown day")
+            store.save_day("每月倒数日", "2030-01-31", show_on_desktop=True, repeat={"mode": "monthly"})
+            recurring = store.countdown_days(desktop_only=True)[0]
+            recurring_key = DAY_PREFIX + recurring["id"]
+            for stamp, target in ((datetime(2030, 2, 27, 23, 59, 59), "2030-02-28"),
+                                  (datetime(2030, 2, 28), "2030-03-31")):
+                window.countdown_days.refresh(stamp.date())
+                window.update_countdowns(stamp, force=True)
+                overlay.selector.setCurrentIndex(overlay.selector.findData(recurring_key))
+                if (window.countdown_days.table.item(0, 1).text() != target
+                        or overlay.cards[recurring_key].record["day_date"] != target):
+                    raise RuntimeError("Smoke test could not roll the recurring day over at midnight")
+            store.delete_day(recurring["id"])
             window.set_appearance("blue", "default")
             window.switch(1)
             task_due = datetime(2031, 1, 1, 12)

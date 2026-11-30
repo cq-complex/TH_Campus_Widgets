@@ -1551,8 +1551,8 @@ class CampusWindow(QWidget):
                     event["completion_due"], event["due"] = event["due"], end
                     event["end_color"] = self.course_end_color
             threshold = self.settings.value("day_color_threshold", DEFAULT_DAY_THRESHOLD, type=int)
-            for record in self.store.countdown_days(desktop_only=True):
-                target = record["target"]
+            for record in self.store.countdown_days(desktop_only=True, today=now.date()):
+                target = record["display_target"]
                 days = (date.fromisoformat(target) - now.date()).days
                 due = target + "T00:00:00"
                 events.append(dict(id=DAY_PREFIX + record["id"], name=record["name"], due=due,

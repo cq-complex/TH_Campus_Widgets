@@ -8,6 +8,9 @@ from PySide6.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .event_options import DATE_INTERVAL_FIELDS, REPEAT_MODES
+from .repeat_editor import RepeatEditor
+
 
 class CountdownDays(QWidget):
     changed = Signal()
@@ -38,19 +41,23 @@ class CountdownDays(QWidget):
     def refresh(self, today):
         selected = self.selected()
         try:
-            records = self.store.countdown_days()
+            records = self.store.countdown_days(today=today)
         except sqlite3.Error:
             logging.exception("Could not read countdown days")
             return
         today_text = today.isoformat()
-        self.rows = sorted(records, key=lambda row: (row["target"] < today_text, row["target"]))
+        self.rows = sorted(records, key=lambda row: (row["display_target"] < today_text, row["display_target"]))
         self.table.setRowCount(len(self.rows))
         for index, record in enumerate(self.rows):
-            days = (date.fromisoformat(record["target"]) - today).days
+            target = record["display_target"]
+            days = (date.fromisoformat(target) - today).days
             countdown = f"还有 {days} 天" if days > 0 else f"已过 {-days} 天" if days < 0 else "就是今天"
-            for col, value in enumerate((record["name"], record["target"], countdown,
+            for col, value in enumerate((record["name"], target, countdown,
                                          "显示" if record["show_on_desktop"] else "—")):
                 self.table.setItem(index, col, QTableWidgetItem(value))
+            if record.get("repeat"):
+                mode = REPEAT_MODES[record["repeat"]["mode"]]
+                self.table.item(index, 1).setToolTip(f"{mode}\n起始日期 {record['target']}")
             if selected and selected["id"] == record["id"]:
                 self.table.selectRow(index)
 
@@ -71,6 +78,14 @@ class CountdownDays(QWidget):
         target.setCalendarPopup(True)
         target.setDisplayFormat("yyyy-MM-dd")
         form.addRow("日期", target)
+        repeat = RepeatEditor(form, "重复", record.get("repeat"), interval_fields=DATE_INTERVAL_FIELDS)
+        repeat.mode.setToolTip("到达目标日期的零点后，自动倒数至下一次日期。")
+
+        def sync_date_label():
+            form.labelForField(target).setText("起始日期" if repeat.mode.currentData() else "日期")
+
+        repeat.mode.currentIndexChanged.connect(sync_date_label)
+        sync_date_label()
         desktop = QCheckBox("在右下角显示", checked=record.get("show_on_desktop", False))
         form.addRow(desktop)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -81,10 +96,12 @@ class CountdownDays(QWidget):
         def save():
             try:
                 self.store.save_day(name.text(), target.date().toString(Qt.DateFormat.ISODate), record.get("id"),
-                                    show_on_desktop=desktop.isChecked())
-            except (ValueError, sqlite3.Error):
+                                    show_on_desktop=desktop.isChecked(), repeat=repeat.rule())
+            except ValueError as error:
+                QMessageBox.warning(dialog, "保存失败", str(error))
+            except sqlite3.Error:
                 logging.exception("Could not save the countdown day")
-                QMessageBox.warning(dialog, "保存失败", "请填写名称和有效日期。")
+                QMessageBox.warning(dialog, "保存失败", "无法保存倒数日，详情见日志。")
             else:
                 dialog.accept()
 

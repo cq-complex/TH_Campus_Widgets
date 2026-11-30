@@ -135,6 +135,7 @@ class SettingsDialog(QDialog):
         behavior.addRow(self.exit_button)
         behavior.addRow(QLabel(f"CampusWidgets {__version__}"))
 
+        data_tab = self.tabs.count()
         data = self.page("课表与数据")
         self.command_grid(data, "学期", (
             ("学期管理…", self.manage_terms),
@@ -163,7 +164,6 @@ class SettingsDialog(QDialog):
             self.retention_parts[key] = spin
         data.addRow("回收站保留时间", retention)
         retention.setToolTip("月份按日历计算。全部为 0 时，删除的项目无保留时间。")
-        self.button(data, "应用保留时间", self.save_retention)
         self.todo_auto_recycle = QCheckBox("已完成待办自动移入回收站")
         self.todo_auto_recycle.setChecked(window.todo_auto_recycle)
         self.todo_recycle_delay = DurationInput(window.todo_recycle_delay, maximum_hours=MAX_RECYCLE_HOURS)
@@ -172,17 +172,30 @@ class SettingsDialog(QDialog):
         self.todo_auto_recycle.toggled.connect(self.todo_recycle_delay.setEnabled)
         data.addRow(self.todo_auto_recycle)
         data.addRow("待办完成后保留", self.todo_recycle_delay)
-        self.button(data, "应用待办回收设置", self.save_todo_recycling)
         if window.compatibility:
             data.addRow(QLabel("兼容模式。本次修改会在退出时丢弃。"))
         else:
             self.button(data, "清除全部数据…", self.confirm_data_reset)
+        widgets_tab = self.tabs.count()
         widgets = self.page("小部件")
         self.widget_settings(widgets, window.widgets.options)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close | QDialogButtonBox.StandardButton.Apply)
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
         buttons.rejected.connect(self.reject)
+        self.apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
+        self.apply_button.setText("应用")
+        self.apply_button.setAutoDefault(False)
+        apply_actions = {data_tab: self.save_data_settings, widgets_tab: self.save_widgets}
+
+        def apply_tab():
+            action = apply_actions.get(self.tabs.currentIndex())
+            if action is not None:
+                action()
+
+        self.apply_button.clicked.connect(apply_tab)
+        self.tabs.currentChanged.connect(lambda index: self.apply_button.setVisible(index in apply_actions))
+        self.apply_button.setVisible(self.tabs.currentIndex() in apply_actions)
         outer.addWidget(buttons)
         rephrase_widgets(self, window.text_tone())
         self.resize(540, min(530, self.screen().availableGeometry().height() - 40))
@@ -267,7 +280,6 @@ class SettingsDialog(QDialog):
         for widget in (self.quota_overlay, self.quota_interval):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
-        self.button(form, "应用小部件设置", self.save_widgets)
         self.quota_result = QLabel(wordWrap=True)
         self.quota_result.setProperty("tone_dynamic", True)
         self.quota_refresh_button = self.command("立即刷新查询一次额度", self.window_owner.widgets.refresh_quota_once)
@@ -330,27 +342,21 @@ class SettingsDialog(QDialog):
                 return
         self.window_owner.request_data_reset()
 
-    def save_retention(self):
+    def save_data_settings(self):
         window = self.window_owner
         value = Retention(**{key: field.value() for key, field in self.retention_parts.items()})
-        if value == window.retention:
-            return
-        dialog = QMessageBox(
-            QMessageBox.Icon.Question, "更改回收站保留时间", "新规则也适用于回收站中的现有项目。达到新期限的项目将永久移除。确定应用？",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self,
-        )
-        dialog.setDefaultButton(QMessageBox.StandardButton.No)
-        answer = window.exec_dialog(dialog)
-        if answer == QMessageBox.StandardButton.Yes:
-            window.retention = value
-            for key, amount in asdict(value).items():
-                window.settings.setValue(f"recycle_retention/{key}", amount)
-            window.settings.sync()
-            window.last_event_expiry = None
-            window.tick()
-
-    def save_todo_recycling(self):
-        window = self.window_owner
+        if value != window.retention:
+            dialog = QMessageBox(
+                QMessageBox.Icon.Question, "更改回收站保留时间",
+                "新规则也适用于回收站中的现有项目。达到新期限的项目将永久移除。确定应用？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self,
+            )
+            dialog.setDefaultButton(QMessageBox.StandardButton.No)
+            if window.exec_dialog(dialog) != QMessageBox.StandardButton.Yes:
+                return
+        window.retention = value
+        for key, amount in asdict(value).items():
+            window.settings.setValue(f"recycle_retention/{key}", amount)
         window.todo_auto_recycle = self.todo_auto_recycle.isChecked()
         window.todo_recycle_delay = self.todo_recycle_delay.seconds()
         window.settings.setValue("todo_auto_recycle", window.todo_auto_recycle)

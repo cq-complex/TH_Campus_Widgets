@@ -1,11 +1,12 @@
 from calendar import monthrange
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 REPEAT_MODES = {"daily": "每天", "weekdays": "每周指定星期", "weekly": "每周",
                 "weeks": "每隔 X 周", "monthly": "每月", "yearly": "每年", "custom": "自定义间隔"}
 INTERVAL_FIELDS = (("years", "年", 100), ("months", "月", 11), ("days", "日", 3660),
                    ("hours", "时", 23), ("minutes", "分", 59), ("seconds", "秒", 59))
+DATE_INTERVAL_FIELDS = INTERVAL_FIELDS[:3]
 COLOR_FIELDS = ("start_color_seconds", "end_color_seconds")
 OPTION_FIELDS = ("url", "allow_route", "end", *COLOR_FIELDS, "repeat", "repeat_anchor")
 
@@ -34,7 +35,7 @@ def valid_link(value):
         return False
 
 
-def clean_repeat(raw):
+def clean_repeat(raw, *, date_only=False):
     if not isinstance(raw, dict) or not isinstance(raw.get("mode"), str) or raw["mode"] not in REPEAT_MODES:
         raise EventOptionError("请选择有效的重复规则。")
     mode = raw["mode"]
@@ -55,7 +56,12 @@ def clean_repeat(raw):
             if type(value) is not int or not 0 <= value <= maximum:
                 raise EventOptionError("重复间隔超出范围。")
             result[key] = value
-        if not any(result[key] for key, _, _ in INTERVAL_FIELDS):
+        if date_only:
+            if any(result[key] for key, _, _ in INTERVAL_FIELDS[3:]):
+                raise EventOptionError("倒数日的重复间隔须以年、月、日设置。")
+            for key, _, _ in INTERVAL_FIELDS[3:]:
+                result.pop(key)
+        if not any(value for key, value in result.items() if key != "mode"):
             raise EventOptionError("重复间隔必须大于零。")
     return result
 
@@ -104,3 +110,14 @@ def next_occurrence(anchor, after, rule):
         return occurrence(high)
     except OverflowError:
         return None
+
+
+def countdown_day_target(anchor, today, rule):
+    """Resolve the next date without changing the user's original date."""
+    if not rule:
+        return anchor
+    matches = rule["mode"] != "weekdays" or anchor.weekday() in rule["weekdays"]
+    if anchor > today and matches:
+        return anchor
+    following = next_occurrence(datetime.combine(anchor, time.min), datetime.combine(today, time.min), rule)
+    return following.date() if following is not None else anchor

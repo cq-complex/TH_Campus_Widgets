@@ -1,11 +1,11 @@
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
 from campuswidgets.data import Store, clean_record
-from campuswidgets.event_options import next_occurrence, route_url, valid_link
+from campuswidgets.event_options import countdown_day_target, next_occurrence, route_url, valid_link
 
 
 class EventOptionTests(unittest.TestCase):
@@ -84,7 +84,7 @@ class EventOptionTests(unittest.TestCase):
                      allow_route=True, location="东区 A&B #2")
         self.store.save("events", event)
         self.store.save_day("开学", "2030-09-01", show_on_desktop=True)
-        self.store.save_day("纪念日", "2031-01-01")
+        self.store.save_day("纪念日", "2031-01-01", repeat={"mode": "yearly"})
         target = self.folder / "export.json"
         self.store.export_json(target)
         imported = Store(self.folder / "import.sqlite3")
@@ -97,6 +97,39 @@ class EventOptionTests(unittest.TestCase):
         imported.hide_day_on_desktop(pinned["id"])
         self.assertEqual(imported.countdown_days(desktop_only=True), [])
         self.assertEqual(len(imported.countdown_days()), 2)
+
+    def test_countdown_days_roll_over_on_the_target_date(self):
+        for anchor, today, rule, expected in (
+            ("2030-01-31", "2030-01-30", {"mode": "daily"}, "2030-01-31"),
+            ("2030-01-31", "2030-01-31", {"mode": "daily"}, "2030-02-01"),
+            ("2030-01-31", "2030-01-31", {"mode": "weekly"}, "2030-02-07"),
+            ("2030-01-31", "2030-02-14", {"mode": "weeks", "weeks": 2}, "2030-02-28"),
+            ("2030-01-31", "2030-01-28", {"mode": "weekdays", "weekdays": [0, 4]}, "2030-02-01"),
+            ("2030-01-31", "2030-02-01", {"mode": "weekdays", "weekdays": [0, 4]}, "2030-02-04"),
+            ("2030-01-31", "2030-01-31", {"mode": "monthly"}, "2030-02-28"),
+            ("2030-01-31", "2030-02-28", {"mode": "monthly"}, "2030-03-31"),
+            ("2028-02-29", "2031-02-28", {"mode": "yearly"}, "2032-02-29"),
+            ("2030-01-31", "2030-01-31", {"mode": "custom", "months": 1, "days": 2}, "2030-03-02"),
+            ("2030-01-31", "2030-02-06", None, "2030-01-31"),
+        ):
+            with self.subTest(anchor=anchor, today=today, rule=rule):
+                result = countdown_day_target(date.fromisoformat(anchor), date.fromisoformat(today), rule)
+                self.assertEqual(result.isoformat(), expected)
+
+    def test_countdown_day_schema_migrates_existing_entries(self):
+        self.store.save_day("已有倒数日", "2030-04-30", show_on_desktop=True)
+        with self.store.db:
+            self.store.db.execute("ALTER TABLE countdown_days DROP COLUMN repeat_rule")
+        upgraded = Store(self.folder / "profile.sqlite3")
+        self.addCleanup(upgraded.db.close)
+        [record] = upgraded.countdown_days(desktop_only=True, today=date(2030, 5, 1))
+        self.assertNotIn("repeat", record)
+        self.assertEqual(record["display_target"], "2030-04-30")
+        with self.assertRaisesRegex(ValueError, "年、月、日"):
+            upgraded.save_day("不支持的间隔", "2030-04-30", repeat={"mode": "custom", "hours": 1})
+        upgraded.save_day("每月", record["target"], record["id"], show_on_desktop=True, repeat={"mode": "monthly"})
+        self.assertEqual(upgraded.countdown_days(today=date(2030, 5, 30))[0]["display_target"], "2030-06-30")
+        self.assertEqual(upgraded.countdown_days()[0]["target"], "2030-04-30")
 
     def test_event_route_requires_opt_in_and_encodes_location_as_one_parameter(self):
         location = "东区 A&B #2?门=1"

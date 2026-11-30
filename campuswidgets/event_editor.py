@@ -1,11 +1,12 @@
 from PySide6.QtCore import QDate, QDateTime
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
-    QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+    QCheckBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
 from .course_options import DurationInput
-from .event_options import COLOR_FIELDS, INTERVAL_FIELDS, REPEAT_MODES
+from .event_options import COLOR_FIELDS
+from .repeat_editor import RepeatEditor
 
 DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ss"
 
@@ -52,42 +53,11 @@ class EventOptionsEditor:
         self.kind.currentIndexChanged.connect(self.sync_colors)
         self.interval.toggled.connect(self.sync_colors)
         self.sync_colors()
-        rule = record.get("repeat", {})
-        self.mode = QComboBox()
-        self.mode.addItem("不重复", None)
-        for key, label in REPEAT_MODES.items():
-            self.mode.addItem(label, key)
-        self.mode.setCurrentIndex(max(0, self.mode.findData(rule.get("mode"))))
-        self.mode.setToolTip("重复事件保留原规则，每次结束后进入下一次。")
-        form.addRow("重复提醒", self.mode)
-        days = QWidget()
-        row = QHBoxLayout(days)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.weekdays = [QCheckBox(label, checked=index in rule.get("weekdays", []))
-                         for index, label in enumerate(("周一", "周二", "周三", "周四", "周五", "周六", "周日"))]
-        for control in self.weekdays:
-            row.addWidget(control)
-        self.weeks = QSpinBox(minimum=1, maximum=520, value=rule.get("weeks", 2), suffix=" 周")
-        custom = QWidget()
-        row = QHBoxLayout(custom)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.parts = {}
-        for key, label, maximum in INTERVAL_FIELDS:
-            field = QSpinBox(maximum=maximum, value=rule.get(key, 0), suffix=f" {label}")
-            row.addWidget(field)
-            self.parts[key] = field
-        self.repeat_rows = {"weekdays": days, "weeks": self.weeks, "custom": custom}
-        for key, label in (("weekdays", "重复星期"), ("weeks", "重复周数"), ("custom", "重复间隔")):
-            form.addRow(label, self.repeat_rows[key])
-
-        def sync_repeat():
-            mode = self.mode.currentData()
-            for key, widget in self.repeat_rows.items():
-                form.setRowVisible(widget, mode == key)
-            auto_delete.setEnabled(mode is None)
-
-        self.mode.currentIndexChanged.connect(sync_repeat)
-        sync_repeat()
+        self.repeat = RepeatEditor(form, "重复提醒", record.get("repeat"))
+        self.repeat.mode.setToolTip("重复事件保留原规则，每次结束后进入下一次。")
+        self.repeat.mode.currentIndexChanged.connect(
+            lambda: auto_delete.setEnabled(self.repeat.mode.currentData() is None))
+        auto_delete.setEnabled(self.repeat.mode.currentData() is None)
 
     def sync_colors(self):
         end = self.interval.isChecked()
@@ -105,15 +75,7 @@ class EventOptionsEditor:
                 record.pop(key, None)
             else:
                 record[key] = duration.seconds()
-        mode = self.mode.currentData()
-        rule = {"mode": mode}
-        if mode == "weekdays":
-            rule["weekdays"] = [index for index, control in enumerate(self.weekdays) if control.isChecked()]
-        elif mode == "weeks":
-            rule["weeks"] = self.weeks.value()
-        elif mode == "custom":
-            rule.update({key: field.value() for key, field in self.parts.items()})
-        record["repeat"] = rule if mode else None
+        record["repeat"] = self.repeat.rule()
         if record["due"] != self.record.get("due") or record["repeat"] != self.record.get("repeat"):
             record.pop("repeat_anchor", None)
 

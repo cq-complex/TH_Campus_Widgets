@@ -6,7 +6,9 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
-from .event_options import COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, next_occurrence, valid_link
+from .event_options import (
+    COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, countdown_day_target, next_occurrence, valid_link,
+)
 from .timetable import Timetable
 from .todo import TodoStore
 
@@ -175,7 +177,7 @@ class Store:
             );
             CREATE TABLE IF NOT EXISTS countdown_days (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, target TEXT NOT NULL,
-                show_on_desktop INTEGER NOT NULL DEFAULT 0
+                show_on_desktop INTEGER NOT NULL DEFAULT 0, repeat_rule TEXT
             );
             CREATE TABLE IF NOT EXISTS countdown_locations (
                 snapshot_id TEXT PRIMARY KEY REFERENCES countdown_snapshots(id) ON DELETE CASCADE, location TEXT NOT NULL
@@ -198,9 +200,12 @@ class Store:
                 seconds REAL NOT NULL CHECK (seconds > 0 AND seconds <= 10800)
             );
         """)
-        if not any(row["name"] == "show_on_desktop" for row in self.db.execute("PRAGMA table_info(countdown_days)")):
-            with self.db:
+        with self._write_transaction():
+            day_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(countdown_days)")}
+            if "show_on_desktop" not in day_columns:
                 self.db.execute("ALTER TABLE countdown_days ADD COLUMN show_on_desktop INTEGER NOT NULL DEFAULT 0")
+            if "repeat_rule" not in day_columns:
+                self.db.execute("ALTER TABLE countdown_days ADD COLUMN repeat_rule TEXT")
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
@@ -509,7 +514,7 @@ class Store:
                     if not isinstance(row, dict):
                         raise ValueError("倒数日记录必须是对象。")
                     self._save_day(row.get("name"), row.get("target"), row.get("id"),
-                                   show_on_desktop=row.get("show_on_desktop", False))
+                                   show_on_desktop=row.get("show_on_desktop", False), repeat=row.get("repeat"))
         return len(records["courses"]), len(records["events"])
 
     def export_json(self, path):
@@ -660,23 +665,35 @@ class Store:
         event["completed"] = True
         self._upsert("events", event)
 
-    def countdown_days(self, *, desktop_only=False):
+    def countdown_days(self, *, desktop_only=False, today=None):
         where = " WHERE show_on_desktop = 1" if desktop_only else ""
-        return [dict(row) | {"show_on_desktop": bool(row["show_on_desktop"])} for row in self.db.execute(
-            "SELECT * FROM countdown_days" + where + " ORDER BY target, name, id")]
+        days = []
+        for row in self.db.execute("SELECT * FROM countdown_days" + where + " ORDER BY target, name, id"):
+            record = dict(row)
+            rule = record.pop("repeat_rule")
+            if rule is not None:
+                record["repeat"] = json.loads(rule)
+            record["show_on_desktop"] = bool(record["show_on_desktop"])
+            if today is not None:
+                target = countdown_day_target(date.fromisoformat(record["target"]), today, record.get("repeat"))
+                record["display_target"] = target.isoformat()
+            days.append(record)
+        return days
 
-    def _save_day(self, name, target, key=None, *, show_on_desktop=False):
+    def _save_day(self, name, target, key=None, *, show_on_desktop=False, repeat=None):
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120 or not isinstance(target, str):
             raise ValueError("请填写倒数日名称和日期。")
         if type(show_on_desktop) is not bool:
             raise ValueError("倒数日的浮窗选项必须是布尔值。")
-        self.db.execute("INSERT OR REPLACE INTO countdown_days (id, name, target, show_on_desktop) VALUES (?, ?, ?, ?)",
-                        (str(UUID(str(key))) if key else str(uuid4()), name.strip(),
-                         date.fromisoformat(target).isoformat(), show_on_desktop))
+        rule = json.dumps(clean_repeat(repeat, date_only=True)) if repeat is not None else None
+        self.db.execute("""
+            INSERT OR REPLACE INTO countdown_days (id, name, target, show_on_desktop, repeat_rule) VALUES (?, ?, ?, ?, ?)
+        """, (str(UUID(str(key))) if key else str(uuid4()), name.strip(), date.fromisoformat(target).isoformat(),
+              show_on_desktop, rule))
 
-    def save_day(self, name, target, key=None, *, show_on_desktop=False):
+    def save_day(self, name, target, key=None, *, show_on_desktop=False, repeat=None):
         with self.db:
-            self._save_day(name, target, key, show_on_desktop=show_on_desktop)
+            self._save_day(name, target, key, show_on_desktop=show_on_desktop, repeat=repeat)
 
     def hide_day_on_desktop(self, key):
         with self.db:
