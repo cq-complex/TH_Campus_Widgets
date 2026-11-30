@@ -31,6 +31,7 @@ class TodoTree(QTreeWidget):
 
 class TodoOverlayList(TodoTree):
     checked = Signal(str, bool)
+    todo_requested = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -43,6 +44,7 @@ class TodoOverlayList(TodoTree):
         self.items = {}
         self.rows = None
         self.itemChanged.connect(self.mark)
+        self.itemDoubleClicked.connect(lambda item, _: self.todo_requested.emit(item.data(0, Qt.ItemDataRole.UserRole)))
 
     def mark(self, item, column):
         self.checked.emit(item.data(0, Qt.ItemDataRole.UserRole), item.checkState(0) == Qt.CheckState.Checked)
@@ -79,6 +81,7 @@ class TodoOverlayList(TodoTree):
 
 class TodoPanel(QWidget):
     changed = Signal()
+    study_requested = Signal(str)
 
     def __init__(self, store, copy_text, parent=None):
         super().__init__(parent)
@@ -92,7 +95,7 @@ class TodoPanel(QWidget):
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.itemChanged.connect(self.mark)
-        self.tree.itemDoubleClicked.connect(lambda *_: self.edit())
+        self.tree.itemDoubleClicked.connect(self.open_item)
         self.tree.currentItemChanged.connect(lambda *_: self.sync_actions())
         layout.addWidget(self.tree)
         controls = QHBoxLayout()
@@ -150,9 +153,17 @@ class TodoPanel(QWidget):
     def insert(parent, task):
         row = QTreeWidgetItem(parent, [task["title"], "", ""])
         row.setData(0, Qt.ItemDataRole.UserRole, task["id"])
-        row.setToolTip(0, task["title"])
+        study = bool(task.get("study_scope") or task.get("starts_at"))
+        row.setData(0, Qt.ItemDataRole.UserRole + 1, study)
+        row.setToolTip(0, task["title"] + ("\n双击预览备考番茄钟" if study else ""))
         TodoPanel.show_completion(row, task["completed_at"])
         return row
+
+    def open_item(self, item, _column):
+        if item.data(0, Qt.ItemDataRole.UserRole + 1):
+            self.study_requested.emit(item.data(0, Qt.ItemDataRole.UserRole))
+        else:
+            self.edit()
 
     @staticmethod
     def show_completion(row, stamp):

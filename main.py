@@ -594,15 +594,18 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test could not find Apply on the data tab")
             preferences.todo_recycle_delay.set_seconds(3723)
+            preferences.todo_hide_delay.set_seconds(7)
             retention_days = window.retention.days + 1
             preferences.retention_parts["days"].setValue(retention_days)
             QTimer.singleShot(0, lambda: QApplication.activeModalWidget().button(
                 QMessageBox.StandardButton.Yes).click())
             preferences.apply_button.click()
             if (settings.value("todo_recycle_delay", type=int) != 3723
+                    or settings.value("todo_overlay_hide_delay", type=int) != 7
                     or settings.value("recycle_retention/days", type=int) != retention_days):
                 raise RuntimeError("Smoke test could not save both data settings from the footer")
             preferences.todo_recycle_delay.set_seconds(0)
+            preferences.todo_hide_delay.set_seconds(0)
             preferences.todo_auto_recycle.setChecked(False)
             preferences.apply_button.click()
             parent_item.setCheckState(0, Qt.CheckState.Checked)
@@ -1124,7 +1127,8 @@ def verify_planning_tools(app, window, store):
     from PySide6.QtTest import QTest
     from campuswidgets.countdown_days import CountdownDayEditor
     from campuswidgets.course_catalog_dialog import CourseCatalogDialog
-    from campuswidgets.study_plan_dialog import StudyPlanDialog
+    from campuswidgets.countdown import SleepCourseTable, TIMELINE_CARD_ID
+    from campuswidgets.study_plan_dialog import StudyFocusDialog, StudyPlanDialog
     from campuswidgets.timeline_dialog import TimelineDialog
 
     normal_font = window.font_size
@@ -1151,7 +1155,7 @@ def verify_planning_tools(app, window, store):
                                               week_count=2, periods=[["09:00", "09:45"]]))
         store.timetable.save_course(dict(term_id=term, name="Planning smoke course", weekday=day.weekday(),
                                          weeks=[1, 2], first_period=1, last_period=1, room="A", teacher="B",
-                                         course_type="tutorial"))
+                                         course_type="tutorial", attendance="required"))
     window.load_terms(preferred=term)
     [category] = store.timetable.catalog.categories(term)
     overview = CourseCatalogDialog(window)
@@ -1160,6 +1164,14 @@ def verify_planning_tools(app, window, store):
         raise RuntimeError("Course overview did not display the current term's course classification")
     overview.close()
     overview.deleteLater()
+    sleep_now = datetime.combine(day, QTime(0, 0).toPython()) - timedelta(hours=1)
+    _heading, _note, lessons = window.widgets.sleep_schedule(sleep_now, window.current_term())
+    sleep_table = SleepCourseTable()
+    sleep_table.set_lessons(lessons)
+    if (sleep_table.rowCount() != 1 or sleep_table.item(0, 2).text() != "必须到课"
+            or "A · B" not in sleep_table.item(0, 1).text()):
+        raise RuntimeError("Bedtime table omitted the course details or attendance type")
+    sleep_table.deleteLater()
 
     exam_editor = RecordDialog("events", None, store, window)
     exam_editor.name.setText("Planning smoke exam")
@@ -1193,18 +1205,52 @@ def verify_planning_tools(app, window, store):
     if planning.tabs.currentIndex() != 1 or planning.sessions.rowCount() != 2:
         raise RuntimeError("Study plan did not save confirmed blocks as todos")
     planning.sessions.selectRow(0)
+    task_id = planning.session_rows[0]["id"]
     pomodoro = window.widgets.pomodoro
     pomodoro.reset()
     original_minutes = pomodoro.durations["focus"].value()
+    ready = []
+
+    def start_from_preview():
+        preview = QApplication.activeModalWidget()
+        if isinstance(preview, StudyFocusDialog):
+            ready.append((preview.task["id"], pomodoro.state(), preview.minutes.value()))
+            preview.start.click()
+
+    QTimer.singleShot(0, start_from_preview)
     planning.focus_button.click()
-    if pomodoro.state() != "pause" or pomodoro.duration() != 900 or pomodoro.durations["focus"].value() != original_minutes:
+    if (ready != [(task_id, "start", 15)] or pomodoro.state() != "pause" or pomodoro.duration() != 900
+            or pomodoro.durations["focus"].value() != original_minutes or pomodoro.study_task_id != task_id):
         raise RuntimeError("Study session did not start the existing Pomodoro at the selected duration")
     pomodoro.toggle()
-    if store.pomodoro_focus_minutes() != 15:
-        raise RuntimeError("Paused study focus duration was not saved")
+    if store.pomodoro_focus_minutes() != 15 or tuple(store.pomodoro_focus_task()) != (task_id, 1):
+        raise RuntimeError("Paused study focus duration or linked task was not saved")
     pomodoro.reset()
+    if store.todos.get(task_id)["completed_at"]:
+        raise RuntimeError("Stopping a study timer early completed its todo")
     planning.close()
     planning.deleteLater()
+    window.switch(TODO_PAGE)
+    window.todo.refresh(task_id)
+    QTimer.singleShot(5, start_from_preview)
+    window.todo.tree.itemDoubleClicked.emit(window.todo.tree.currentItem(), 0)
+    app.processEvents()
+    if len(ready) != 2 or pomodoro.study_task_id != task_id:
+        raise RuntimeError("Double-clicking the study todo did not prepare its focus preview")
+    pomodoro.update_clock(pomodoro.session.deadline)
+    if not store.todos.get(task_id)["completed_at"]:
+        raise RuntimeError("Finishing a linked focus timer did not complete the study todo")
+    pomodoro.reset()
+
+    simulated_midnight = datetime.combine(day, QTime(0, 5).toPython())
+    window.timeline_overlay_action.setChecked(True)
+    window.update_countdowns(simulated_midnight, force=True)
+    window.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
+    mini = window.countdown_overlay.cards[TIMELINE_CARD_ID].timeline
+    if (mini.start.date() == mini.end.date() or
+            abs(mini.y(simulated_midnight) - (mini.y(mini.start) + mini.y(mini.end)) / 2) > 1):
+        raise RuntimeError("Desktop timeline was not centered across midnight")
+    window.timeline_overlay_action.setChecked(False)
 
     timeline = TimelineDialog(window)
     timeline.day.setDate(date_control)

@@ -5,6 +5,7 @@ from collections import defaultdict
 from uuid import uuid4
 
 DEFAULT_RECYCLE_DELAY = 24 * 3600
+DEFAULT_OVERLAY_HIDE_DELAY = 3
 MAX_RECYCLE_HOURS = 999
 MAX_RECYCLE_DELAY = MAX_RECYCLE_HOURS * 3600 + 3599
 
@@ -30,17 +31,29 @@ class TodoStore:
     def rows(self):
         return [dict(row) for row in self.db.execute("SELECT * FROM todos ORDER BY position, id")]
 
-    def preview(self):
+    def get(self, key):
+        row = self.db.execute("SELECT * FROM todos WHERE id = ?", (key,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def preview(self, *, now=None, hide_after=None):
         by_parent = defaultdict(list)
         for row in self.rows():
             by_parent[row["parent_id"]].append(row)
         lines = []
+        cutoff = now - timedelta(seconds=hide_after) if now is not None and hide_after is not None else None
+
+        def visible(task):
+            stamp = task["completed_at"]
+            return not stamp or cutoff is None or datetime.fromisoformat(stamp) > cutoff
+
         for task in by_parent[None]:
             children = by_parent[task["id"]]
+            shown = [child for child in children if visible(child)]
+            if not visible(task) and not shown:
+                continue
             progress = f'{sum(bool(child["completed_at"]) for child in children)}/{len(children)}' if children else ""
             lines.append((task["id"], task["title"], bool(task["completed_at"]), None, progress))
-            lines.extend((child["id"], child["title"], bool(child["completed_at"]), task["id"], "")
-                         for child in children)
+            lines.extend((child["id"], child["title"], bool(child["completed_at"]), task["id"], "") for child in shown)
         return tuple(lines)
 
     def add(self, title, parent_id=None):

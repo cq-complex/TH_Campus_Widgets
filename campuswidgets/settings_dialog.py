@@ -17,7 +17,7 @@ from .data import KINDS
 from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
-from .interface_copy import rephrase_widgets
+from .interface_copy import message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
 from .term_manager import TermManagerDialog
@@ -105,6 +105,11 @@ class SettingsDialog(QDialog):
         countdown.addRow(self.show_countdown_current_time)
         self.toggle(countdown, window.course_countdown_action)
         self.show_todo_overlay = self.toggle(countdown, window.todo_overlay_action)
+        self.show_timeline_overlay = self.toggle(countdown, window.timeline_overlay_action)
+        self.timeline_minutes = QSpinBox(minimum=15, maximum=360, value=window.timeline_minutes, suffix=" 分钟")
+        self.timeline_minutes.setToolTip("以当前时间为中心，前后各显示所选分钟数。")
+        self.timeline_minutes.valueChanged.connect(window.set_timeline_minutes)
+        countdown.addRow("时间轴前后各显示", self.timeline_minutes)
         for phase, label in (("start", "上课前变红"), ("end", "下课前变天蓝")):
             duration = DurationInput(window.course_color_seconds[phase])
             for _, spin in duration.parts:
@@ -171,6 +176,9 @@ class SettingsDialog(QDialog):
         self.todo_recycle_delay.setEnabled(window.todo_auto_recycle)
         self.todo_auto_recycle.toggled.connect(self.todo_recycle_delay.setEnabled)
         data.addRow(self.todo_auto_recycle)
+        self.todo_hide_delay = DurationInput(window.todo_hide_delay, maximum_hours=MAX_RECYCLE_HOURS)
+        self.todo_hide_delay.setToolTip("从勾选完成时起计算，只影响右下角浮窗。")
+        data.addRow("待办完成后隐藏浮窗条目", self.todo_hide_delay)
         data.addRow("待办完成后保留", self.todo_recycle_delay)
         if window.compatibility:
             data.addRow(QLabel("兼容模式。本次修改会在退出时丢弃。"))
@@ -344,6 +352,11 @@ class SettingsDialog(QDialog):
 
     def save_data_settings(self):
         window = self.window_owner
+        hide_delay = self.todo_hide_delay.seconds()
+        recycle_delay = self.todo_recycle_delay.seconds()
+        if recycle_delay < hide_delay:
+            message(self, "warning", "请检查待办延时", "待办回收延时须大于或等于浮窗隐藏延时。")
+            return
         value = Retention(**{key: field.value() for key, field in self.retention_parts.items()})
         if value != window.retention:
             dialog = QMessageBox(
@@ -358,9 +371,11 @@ class SettingsDialog(QDialog):
         for key, amount in asdict(value).items():
             window.settings.setValue(f"recycle_retention/{key}", amount)
         window.todo_auto_recycle = self.todo_auto_recycle.isChecked()
-        window.todo_recycle_delay = self.todo_recycle_delay.seconds()
+        window.todo_recycle_delay = recycle_delay
+        window.todo_hide_delay = hide_delay
         window.settings.setValue("todo_auto_recycle", window.todo_auto_recycle)
         window.settings.setValue("todo_recycle_delay", window.todo_recycle_delay)
+        window.settings.setValue("todo_overlay_hide_delay", hide_delay)
         window.settings.sync()
         window.last_event_expiry = None
         window.tick()

@@ -48,19 +48,19 @@ def event_occurrences(event, start, end):
 
 def day_schedule(store, day, *, terms=None, events=None, include_study=False):
     start, end = day_bounds(day)
+    return schedule_range(store, start, end, terms=terms, events=events, include_study=include_study)
+
+
+def schedule_range(store, start, end, *, terms=None, events=None, include_study=False):
+    """Read the exact visible interval, including courses on either side of midnight."""
     terms = store.timetable.terms() if terms is None else terms
     events = store.events() if events is None else events
-    active = [(term, week) for term in terms if (week := week_number(term, day)) is not None]
-    courses = [course for term, week in active for course in store.timetable.day_courses(term, week, day.weekday())]
-    if not active:
-        courses = store.courses(day.weekday())
-    entries = [
-        ScheduleEntry(row["id"], row["name"], "course",
-                      datetime.combine(day, time.fromisoformat(row["start"])),
-                      datetime.combine(day, time.fromisoformat(row["end"])),
-                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"))
-        for row in courses
-    ]
+    entries = []
+    day = start.date()
+    while datetime.combine(day, time.min) < end:
+        entries.extend(entry for entry in course_entries(store, day, terms)
+                       if entry.start < end and entry.end > start)
+        day += timedelta(days=1)
     dense = []
     for event in events:
         found = list(event_occurrences(event, start, end))
@@ -76,6 +76,20 @@ def day_schedule(store, day, *, terms=None, events=None, include_study=False):
                     detail = "已完成" if task["completed_at"] else "备考复习"
                     entries.append(ScheduleEntry(task["id"], task["title"], "todo", task_start, task_end, detail))
     return sorted(entries, key=lambda entry: (entry.start, entry.end or entry.start, entry.id)), dense
+
+
+def course_entries(store, day, terms):
+    active = [(term, week) for term in terms if (week := week_number(term, day)) is not None]
+    courses = [course for term, week in active for course in store.timetable.day_courses(term, week, day.weekday())]
+    if not active:
+        courses = store.courses(day.weekday())
+    return [
+        ScheduleEntry(row["id"], row["name"], "course",
+                      datetime.combine(day, time.fromisoformat(row["start"])),
+                      datetime.combine(day, time.fromisoformat(row["end"])),
+                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"))
+        for row in courses
+    ]
 
 
 @dataclass(frozen=True)

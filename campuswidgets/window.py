@@ -17,7 +17,8 @@ from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
-from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TODO_CARD_ID, CountdownOverlay
+from .calendar_schedule import schedule_range
+from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
 from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
@@ -35,12 +36,12 @@ from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
 from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
-from .study_plan_dialog import StudyPlanDialog
+from .study_plan_dialog import StudyFocusDialog, StudyPlanDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timeline_dialog import TimelineDialog
 from .todo_panel import TodoPanel
-from .todo import DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
+from .todo import DEFAULT_OVERLAY_HIDE_DELAY, DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
@@ -365,6 +366,9 @@ class CampusWindow(QWidget):
         self.todo_auto_recycle = settings.value("todo_auto_recycle", True, type=bool)
         self.todo_recycle_delay = min(MAX_RECYCLE_DELAY, max(0, settings.value(
             "todo_recycle_delay", DEFAULT_RECYCLE_DELAY, type=int)))
+        self.todo_hide_delay = min(self.todo_recycle_delay, max(0, settings.value(
+            "todo_overlay_hide_delay", DEFAULT_OVERLAY_HIDE_DELAY, type=int)))
+        self.timeline_minutes = min(360, max(15, settings.value("timeline_overlay_minutes", 60, type=int)))
         self.course_countdown_hidden = False
         self.last_course_check = None
         self.setWindowTitle(f"CampusWidgets {__version__}" + (" · 兼容模式" if compatibility else ""))
@@ -493,10 +497,16 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.countdown_days)
         self.todo = TodoPanel(store.todos, self.copy_text, self)
         self.todo.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
+        self.todo.study_requested.connect(self.open_study_preview, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.todo_checked.connect(self.todo.set_completion, Qt.ConnectionType.QueuedConnection)
+        self.countdown_overlay.todo_activated.connect(self.open_overlay_todo, Qt.ConnectionType.QueuedConnection)
+        self.countdown_overlay.timeline_activated.connect(self.open_timeline_entry, Qt.ConnectionType.QueuedConnection)
+        self.countdown_overlay.pomodoro_todo_requested.connect(self.open_todo, Qt.ConnectionType.QueuedConnection)
         self.pages.addWidget(self.todo)
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
+        self.widgets.pomodoro.study_requested.connect(self.open_todo)
+        self.widgets.pomodoro.study_completed.connect(lambda key: self.todo.set_completion(key, True))
         self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=WIDGETS_PAGE))
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
@@ -573,6 +583,9 @@ class CampusWindow(QWidget):
         self.todo_overlay_action = self.toggle_action(self.copy_text("todo.show_overlay"),
                                                       settings.value("todo_overlay", False, type=bool),
                                                       self.set_todo_overlay)
+        self.timeline_overlay_action = self.toggle_action("在右下角显示时间轴",
+                                                          settings.value("timeline_overlay", False, type=bool),
+                                                          self.set_timeline_overlay)
         self.settings_dialog = None
         self.reset_requested = False
 
@@ -885,6 +898,9 @@ class CampusWindow(QWidget):
         menu.exec(position)
 
     def complete_countdown(self, event_id, due):
+        if event_id == TIMELINE_CARD_ID:
+            self.timeline_overlay_action.setChecked(False)
+            return
         if event_id == TODO_CARD_ID:
             self.todo_overlay_action.setChecked(False)
             return
@@ -937,6 +953,17 @@ class CampusWindow(QWidget):
         self.update_countdowns(datetime.now(), force=True)
         if enabled:
             self.countdown_overlay.reveal_entry(TODO_CARD_ID)
+
+    def set_timeline_overlay(self, enabled):
+        self.settings.setValue("timeline_overlay", enabled)
+        self.update_countdowns(datetime.now(), force=True)
+        if enabled:
+            self.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
+
+    def set_timeline_minutes(self, value):
+        self.timeline_minutes = value
+        self.settings.setValue("timeline_overlay_minutes", value)
+        self.update_countdowns(datetime.now(), force=True)
 
     def set_reminders(self, enabled):
         self.settings.setValue("reminders", enabled)
@@ -1036,23 +1063,25 @@ class CampusWindow(QWidget):
     def show_timeline(self):
         dialog = TimelineDialog(self)
         if self.exec_dialog(dialog) and dialog.picked:
-            entry = dialog.picked
-            if entry.kind == "course":
-                self.load_terms(preferred=entry.term_id or "legacy")
-                self.jump_to_schedule_day(entry.start.date(), entry.id)
-            elif entry.kind == "todo":
-                self.switch(TODO_PAGE)
-                self.todo.refresh(entry.id)
-            else:
-                self.switch(1)
-                self.refresh()
-                for index, event in enumerate(self.rows["events"]):
-                    if event["id"] == entry.id:
-                        table = self.tables["events"]
-                        table.selectRow(index)
-                        table.scrollToItem(table.item(index, 0))
-                        break
+            self.open_timeline_entry(dialog.picked)
         dialog.deleteLater()
+
+    def open_timeline_entry(self, entry):
+        self.reveal()
+        if entry.kind == "course":
+            self.load_terms(preferred=entry.term_id or "legacy")
+            self.jump_to_schedule_day(entry.start.date(), entry.id)
+        elif entry.kind == "todo":
+            self.open_todo(entry.id)
+        else:
+            self.switch(1)
+            self.refresh()
+            for index, event in enumerate(self.rows["events"]):
+                if event["id"] == entry.id:
+                    table = self.tables["events"]
+                    table.selectRow(index)
+                    table.scrollToItem(table.item(index, 0))
+                    break
 
     def show_study_plan(self):
         dialog = StudyPlanDialog(self)
@@ -1061,11 +1090,44 @@ class CampusWindow(QWidget):
             self.todo.refresh(dialog.jump_task)
         dialog.deleteLater()
 
-    def start_study_focus(self, minutes, dialog):
+    def open_todo(self, key):
+        self.reveal()
+        self.switch(TODO_PAGE)
+        self.todo.refresh(key)
+
+    def open_overlay_todo(self, key):
+        task = self.store.todos.get(key)
+        if task and (task["study_scope"] or task["starts_at"]):
+            self.open_study_preview(key)
+        elif task:
+            self.open_todo(key)
+
+    def open_study_preview(self, key, *, parent=None):
+        parent = parent or self
+        task = self.store.todos.get(key)
+        if task and task["study_scope"]:
+            pending = [row for row in self.store.todos.rows()
+                       if row["parent_id"] == key and row["starts_at"] and not row["completed_at"]]
+            task = min(pending, key=lambda row: row["starts_at"], default=None)
+            if task is None:
+                message(parent, "information", "备考番茄钟", "这项计划没有待复习的时段。")
+        if not task or not task["starts_at"]:
+            return False
+        self.reveal()
+        dialog = StudyFocusDialog(self, task, parent)
+        started = bool(self.exec_dialog(dialog))
+        dialog.deleteLater()
+        return started
+
+    def start_study_focus(self, key, minutes, auto_complete, dialog):
         if not self.widgets.options.pomodoro_enabled:
             message(dialog, "information", "番茄钟", "请先在「设置 → 小部件」启用番茄钟。")
             return False
-        if not self.widgets.pomodoro.start_focus(minutes):
+        task = self.store.todos.get(key)
+        if not task or not task["starts_at"] or task["completed_at"]:
+            message(dialog, "information", "番茄钟", "此备考待办已完成或不在待办清单中。")
+            return False
+        if not self.widgets.pomodoro.start_focus(minutes, task=task, auto_complete=auto_complete):
             message(dialog, "information", "番茄钟", "当前番茄钟正在运行或暂停，请先结束该段计时。")
             return False
         self.switch(WIDGETS_PAGE)
@@ -1649,7 +1711,15 @@ class CampusWindow(QWidget):
                                           selector_name=self.copy_text("countdown_course_entry")))
             if self.todo_overlay_action.isChecked():
                 events.append(dict(id=TODO_CARD_ID, name=self.copy_text("todo.tab"), due="",
-                                   sort_due=datetime.min.isoformat(), todo_rows=self.store.todos.preview()))
+                                   sort_due=datetime.min.isoformat(),
+                                   todo_rows=self.store.todos.preview(now=now, hide_after=self.todo_hide_delay)))
+            if self.timeline_overlay_action.isChecked():
+                span = timedelta(minutes=self.timeline_minutes)
+                start, end = now - span, now + span
+                entries, dense = schedule_range(self.store, start, end, include_study=True)
+                events.append(dict(id=TIMELINE_CARD_ID, name="时间轴", due="",
+                                   sort_due=now.isoformat(), timeline_start=start, timeline_end=end,
+                                   timeline_entries=entries, timeline_dense=dense))
         except sqlite3.Error:
             logging.exception("Could not load active countdowns")
             return

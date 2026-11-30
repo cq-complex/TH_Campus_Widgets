@@ -210,6 +210,10 @@ class Store:
                 id INTEGER PRIMARY KEY REFERENCES pomodoro_pause(id) ON DELETE CASCADE,
                 minutes INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 180)
             );
+            CREATE TABLE IF NOT EXISTS pomodoro_pause_study (
+                id INTEGER PRIMARY KEY REFERENCES pomodoro_pause(id) ON DELETE CASCADE,
+                study_task_id TEXT NOT NULL, auto_complete INTEGER NOT NULL
+            );
         """)
         with self._write_transaction():
             day_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(countdown_days)")}
@@ -236,7 +240,8 @@ class Store:
             ON CONFLICT(day, phase) DO UPDATE SET milliseconds = milliseconds + excluded.milliseconds
         """, ((day.isoformat(), phase, elapsed) for day, elapsed in portions.items()))
 
-    def save_pomodoro_progress(self, segments, phase, paused, *, focus_minutes=None):
+    def save_pomodoro_progress(self, segments, phase, paused, *, focus_minutes=None,
+                               study_task_id=None, auto_complete=False):
         with self.db:
             for segment_phase, portions in segments:
                 self._add_pomodoro_time(segment_phase, portions)
@@ -244,6 +249,9 @@ class Store:
                 self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
                 if focus_minutes is not None and phase == "focus":
                     self.db.execute("INSERT INTO pomodoro_pause_focus VALUES (1, ?)", (focus_minutes,))
+                    if study_task_id:
+                        self.db.execute("INSERT INTO pomodoro_pause_study VALUES (1, ?, ?)",
+                                        (study_task_id, auto_complete))
             else:
                 self.db.execute("DELETE FROM pomodoro_pause WHERE id = 1")
 
@@ -253,6 +261,9 @@ class Store:
     def pomodoro_focus_minutes(self):
         row = self.db.execute("SELECT minutes FROM pomodoro_pause_focus WHERE id = 1").fetchone()
         return row["minutes"] if row else None
+
+    def pomodoro_focus_task(self):
+        return self.db.execute("SELECT study_task_id, auto_complete FROM pomodoro_pause_study WHERE id = 1").fetchone()
 
     def pomodoro_totals(self, day):
         return dict(self.db.execute("SELECT phase, milliseconds FROM pomodoro_daily WHERE day = ?",

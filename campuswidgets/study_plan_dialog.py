@@ -1,9 +1,9 @@
 import json
 import logging
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDate, Qt, QTime
+from PySide6.QtCore import QDate, Qt, QTime, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QMessageBox, QPushButton, QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
@@ -199,7 +199,7 @@ class StudyPlanDialog(QDialog):
         self.sessions.itemSelectionChanged.connect(self.sync_focus)
         layout.addWidget(self.sessions)
         self.open_button = QPushButton("在待办中查看", autoDefault=False)
-        self.focus_button = QPushButton("开始番茄钟", autoDefault=False)
+        self.focus_button = QPushButton("预览番茄钟", autoDefault=False)
         self.open_button.clicked.connect(self.open_todo)
         self.focus_button.clicked.connect(self.start_focus)
         controls = QHBoxLayout()
@@ -257,8 +257,51 @@ class StudyPlanDialog(QDialog):
 
     def start_focus(self):
         row = self.selected_session()
-        if row and not row["completed_at"]:
-            duration = datetime.fromisoformat(row["due_at"]) - datetime.fromisoformat(row["starts_at"])
-            minutes = int(duration.total_seconds() // 60)
-            if self.owner.start_study_focus(minutes, self):
-                self.accept()
+        if row and not row["completed_at"] and self.owner.open_study_preview(row["id"], parent=self):
+            self.accept()
+
+
+class StudyFocusDialog(QDialog):
+    def __init__(self, owner, task, parent):
+        super().__init__(parent)
+        self.owner, self.task = owner, task
+        self.setWindowTitle("备考番茄钟预览")
+        form = QFormLayout(self)
+        label = QLabel(task["title"], textFormat=Qt.TextFormat.PlainText, wordWrap=True)
+        form.addRow("待办", label)
+        planned_start = datetime.fromisoformat(task["starts_at"])
+        planned_end = datetime.fromisoformat(task["due_at"])
+        form.addRow("原计划", QLabel(f"{planned_start:%m-%d %H:%M} – {planned_end:%H:%M}"))
+        minutes = int((planned_end - planned_start).total_seconds() // 60)
+        self.minutes = QSpinBox(minimum=1, maximum=180, value=minutes, suffix=" 分钟")
+        form.addRow("本次专注", self.minutes)
+        self.ends = QLabel()
+        form.addRow("现在开始预计结束", self.ends)
+        self.auto_complete = QCheckBox("专注自然结束后自动勾选此待办", checked=True)
+        form.addRow(self.auto_complete)
+        actions = QHBoxLayout()
+        self.start = QPushButton("开始专注", autoDefault=False)
+        self.start.clicked.connect(self.start_focus)
+        cancel = QPushButton("取消", autoDefault=False)
+        cancel.clicked.connect(self.reject)
+        actions.addStretch()
+        actions.addWidget(self.start)
+        actions.addWidget(cancel)
+        form.addRow(actions)
+        self.start.setEnabled(not task["completed_at"])
+        if task["completed_at"]:
+            form.insertRow(form.rowCount() - 1, QLabel("此待办已完成。取消勾选后可重新专注。"))
+        self.minutes.valueChanged.connect(self.update_preview)
+        self.timer = QTimer(self, interval=1000)
+        self.timer.timeout.connect(self.update_preview)
+        self.finished.connect(self.timer.stop)
+        self.timer.start()
+        self.update_preview()
+
+    def update_preview(self):
+        end = datetime.now() + timedelta(minutes=self.minutes.value())
+        self.ends.setText(f"{end:%m-%d %H:%M:%S}")
+
+    def start_focus(self):
+        if self.owner.start_study_focus(self.task["id"], self.minutes.value(), self.auto_complete.isChecked(), self):
+            self.accept()

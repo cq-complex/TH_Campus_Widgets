@@ -4,8 +4,8 @@ from math import ceil
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .theme_engine import course_attendance_text, phrasing, theme_colors
@@ -16,6 +16,7 @@ from .interface_copy import rephrase_widgets
 from .pomodoro import POMODORO_CARD_ID, PomodoroProgress, PomodoroTotals, time_display
 from .quota import QUOTA_LEVEL_COLORS, QUOTA_NOT_STARTED, quota_level
 from .todo_panel import TodoOverlayList
+from .timeline_dialog import TimelineView
 from .typography import DEFAULT_FONT_SIZE, scaled_size
 
 URGENT_SECONDS = 60
@@ -24,6 +25,7 @@ COURSE_COUNTDOWN_ID = "courses"
 SLEEP_CARD_ID = "sleep-routine"
 QUOTA_CARD_ID = "agent-quota"
 TODO_CARD_ID = "todo-list"
+TIMELINE_CARD_ID = "timeline"
 
 
 def countdown_sort_key(event):
@@ -165,9 +167,52 @@ class QuotaRings(QWidget):
             ring.set_colors(colors)
 
 
+class SleepCourseTable(QTableWidget):
+    def __init__(self):
+        super().__init__(0, 3)
+        self.setAccessibleName("作息课表")
+        self.setHorizontalHeaderLabels(("时间", "课程 / 教室 / 教师", "到课类型"))
+        self.verticalHeader().hide()
+        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setAlternatingRowColors(True)
+        self.setWordWrap(True)
+        self.lessons = ()
+
+    def set_lessons(self, lessons):
+        if lessons != self.lessons:
+            self.lessons = lessons
+            self.setRowCount(len(lessons))
+            for row, (clock, name, room, teacher, attendance) in enumerate(lessons):
+                time_item = QTableWidgetItem(clock.replace("–", "\n– "))
+                time_item.setToolTip(clock)
+                time_item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+                details = " · ".join(filter(None, (room, teacher)))
+                course_item = QTableWidgetItem("\n".join(filter(None, (name, details))))
+                course_item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+                course_item.setToolTip(course_item.text())
+                self.setItem(row, 0, time_item)
+                self.setItem(row, 1, course_item)
+                attendance_item = QTableWidgetItem(attendance)
+                attendance_item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+                self.setItem(row, 2, attendance_item)
+
+    def fit_height(self):
+        line = self.fontMetrics().lineSpacing()
+        self.verticalHeader().setDefaultSectionSize(3 * line + 6)
+        self.setFixedHeight(self.horizontalHeader().sizeHint().height()
+                            + min(3, self.rowCount()) * self.verticalHeader().defaultSectionSize()
+                            + 2 * self.frameWidth())
+
+
 class CountdownCard(QFrame):
     def __init__(self, event, now, finish, copy_text, tone, refresh_quota, pomodoro_action=None, *,
-                 colors=None, show_current_time=True):
+                 colors=None, show_current_time=True, open_todo=None):
         super().__init__()
         self.setObjectName("countdownCard")
         layout = QVBoxLayout(self)
@@ -209,26 +254,29 @@ class CountdownCard(QFrame):
         layout.insertWidget(layout.indexOf(self.next_course), self.note)
         if card_id == SLEEP_CARD_ID:
             self.sleep_heading = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True)
-            self.sleep_course_list = QPlainTextEdit(readOnly=True)
-            self.sleep_course_list.setFrameShape(QFrame.Shape.NoFrame)
-            self.sleep_course_list.setAccessibleName("作息课表")
+            self.sleep_course_list = SleepCourseTable()
             self.sleep_course_note = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
             for widget in (self.sleep_heading, self.sleep_course_list, self.sleep_course_note):
                 widget.setProperty("tone_dynamic", True)
                 layout.addWidget(widget)
-            self.sleep_courses = None
         self.todo_preview = None
+        self.timeline = None
         if card_id == TODO_CARD_ID:
             self.todo_preview = TodoOverlayList()
             self.todo_preview.setFrameShape(QFrame.Shape.NoFrame)
             layout.addWidget(self.todo_preview)
+        if card_id == TIMELINE_CARD_ID:
+            self.timeline = TimelineView(compact=True)
+            layout.addWidget(self.timeline)
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
-                                       {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗"}
+                                       {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗",
+                                        TIMELINE_CARD_ID: "隐藏时间轴"}
                                        .get(card_id, "关闭此倒计时"))
         self.close_button.setToolTip({
             COURSE_COUNTDOWN_ID: "可从右键菜单重新打开课程倒计时",
             SLEEP_CARD_ID: "睡前提醒仍会按设置发送",
             QUOTA_CARD_ID: "可在「设置 → 小部件」重新显示额度",
+            TIMELINE_CARD_ID: "可在「设置 → 倒计时」重新显示时间轴",
         }.get(card_id, "将任务标记为已完成并停止后续提醒"))
         if card_id.startswith(DAY_PREFIX):
             self.close_button.setToolTip("可在编辑倒数日时重新启用右下角显示")
@@ -250,6 +298,11 @@ class CountdownCard(QFrame):
             layout.insertWidget(layout.indexOf(self.current), self.pomodoro_progress)
             self.pomodoro_totals = PomodoroTotals()
             layout.addWidget(self.pomodoro_totals)
+            self.pomodoro_study = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="timing")
+            self.pomodoro_study_button = QPushButton("查看备考待办")
+            self.pomodoro_study_button.clicked.connect(lambda: open_todo(self.record["pomodoro_study_id"]))
+            layout.addWidget(self.pomodoro_study)
+            layout.addWidget(self.pomodoro_study_button, alignment=Qt.AlignmentFlag.AlignRight)
             self.close_button.setToolTip("")
             self.close_button.setProperty("tone_dynamic", True)
             self.pomodoro_controls = QWidget()
@@ -294,7 +347,9 @@ class CountdownCard(QFrame):
             palette.setColor(QPalette.ColorRole.Base, QColor(colors["bg"]))
             editor.setPalette(palette)
             editor.setStyleSheet(f"""
-                QPlainTextEdit {{ color: {colors['text']}; background: {colors['bg']}; }}
+                QTableWidget {{ color: {colors['text']}; background: {colors['bg']};
+                               alternate-background-color: {colors['alt']}; gridline-color: {colors['border']}; }}
+                QHeaderView::section {{ color: {colors['text']}; background: {colors['alt']}; padding: 3px; }}
                 QScrollBar:vertical {{ background: {colors['alt']}; width: 9px; margin: 0; }}
                 QScrollBar::handle:vertical {{
                     background: {colors['muted']}; border-radius: 3px; min-height: 18px;
@@ -305,6 +360,7 @@ class CountdownCard(QFrame):
 
     def update_clock(self, event, now, *, show_current_time=True):
         self.record = event
+        self.now = now
         phase = event.get("event_phase")
         prefix = {"start": "距开始 · ", "end": "距结束 · "}.get(phase, "")
         self.title.setText(prefix + event["name"])
@@ -317,6 +373,9 @@ class CountdownCard(QFrame):
             return
         if self.todo_preview is not None:
             self.update_todo_preview(event["todo_rows"])
+            return
+        if self.timeline is not None:
+            self.update_timeline(event)
             return
         if event["id"] == QUOTA_CARD_ID:
             for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
@@ -383,6 +442,28 @@ class CountdownCard(QFrame):
         self.todo_preview.setVisible(bool(rows))
         self.todo_preview.update_rows(rows)
 
+    def update_timeline(self, event):
+        for widget in (self.remaining, self.current, self.target, self.next_course, self.other_note,
+                       self.details, self.progress, self.other_progress, self.quota_countdown, self.quota_rings):
+            widget.hide()
+        start, end = event["timeline_start"], event["timeline_end"]
+        fmt = "%H:%M" if start.date() == end.date() else "%m-%d %H:%M"
+        hint = f"{start.strftime(fmt)} – {end.strftime(fmt)}"
+        if event["timeline_dense"]:
+            hint += "\n高频重复事件已截断"
+        elif not event["timeline_entries"]:
+            hint += "\n这段时间没有日程"
+        self.note.setText(hint)
+        self.note.show()
+
+    def size_contents(self, width):
+        if self.timeline is not None:
+            event = self.record
+            self.timeline.render_schedule(event["timeline_entries"], event["timeline_start"], event["timeline_end"],
+                                          self.colors, self.now, width=max(1, width - 24))
+        if hasattr(self, "sleep_course_list") and not self.sleep_course_list.isHidden():
+            self.sleep_course_list.fit_height()
+
     def update_sleep_schedule(self, schedule):
         if not schedule:
             for widget in (self.sleep_heading, self.sleep_course_list, self.sleep_course_note):
@@ -394,12 +475,7 @@ class CountdownCard(QFrame):
         self.sleep_course_note.setText(note)
         self.sleep_course_note.setVisible(bool(note))
         self.sleep_course_list.setVisible(bool(lessons))
-        if lessons != self.sleep_courses:
-            self.sleep_courses = lessons
-            self.sleep_course_list.setPlainText("\n".join(lessons))
-        height = self.sleep_course_list.fontMetrics().lineSpacing()
-        lines = min(6, len(lessons) + 1)
-        self.sleep_course_list.setFixedHeight(lines * height + 8)
+        self.sleep_course_list.set_lessons(lessons)
 
     def update_pomodoro(self, event):
         for widget in (self.current, self.target, self.details, self.next_course, self.other_note,
@@ -407,6 +483,10 @@ class CountdownCard(QFrame):
             widget.hide()
         summary = event.get("pomodoro_summary")
         showing_summary = summary is not None
+        linked = bool(event.get("pomodoro_study_id"))
+        self.pomodoro_study.setVisible(linked)
+        self.pomodoro_study_button.setVisible(linked)
+        self.pomodoro_study.setText(event.get("pomodoro_study_title", ""))
         self.pomodoro_totals.setVisible(showing_summary)
         for widget in (self.pomodoro_progress, self.pomodoro_controls, self.remaining, self.note):
             widget.setVisible(not showing_summary)
@@ -556,6 +636,9 @@ class CountdownOverlay(QWidget):
     refresh_quota = Signal()
     pomodoro_action = Signal(str, str, int)
     todo_checked = Signal(str, bool)
+    todo_activated = Signal(str)
+    timeline_activated = Signal(object)
+    pomodoro_todo_requested = Signal(str)
     availability_changed = Signal(bool)
     shown = Signal()
 
@@ -785,14 +868,18 @@ class CountdownOverlay(QWidget):
             if card is None:
                 card = CountdownCard(event, self.now, self.complete.emit, self.copy_text, self.tone,
                                      self.refresh_quota.emit, self.pomodoro_action.emit, colors=self.colors,
-                                     show_current_time=self.show_current_time)
+                                     show_current_time=self.show_current_time, open_todo=self.pomodoro_todo_requested.emit)
                 card.setParent(self.body)
                 if card.todo_preview is not None:
                     card.todo_preview.checked.connect(self.todo_checked)
+                    card.todo_preview.todo_requested.connect(self.todo_activated)
+                if card.timeline is not None:
+                    card.timeline.activated.connect(self.timeline_activated)
             else:
                 card.update_clock(event, self.now, show_current_time=self.show_current_time)
             card.setFixedWidth(card_width)
             card.ensurePolished()
+            card.size_contents(card_width)
             height = max(card.minimumSizeHint().height(), card.layout().totalHeightForWidth(card_width))
             if vertical and cards and total_height + spacing + height > height_limit:
                 self.probe = card

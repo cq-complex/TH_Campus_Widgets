@@ -7,6 +7,7 @@ from PySide6.QtCore import QProcess, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .theme_engine import ACCENTS, ENGINE, text
+from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
 from .quota import QUOTA_NOT_STARTED, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
@@ -269,9 +270,9 @@ class WidgetsPanel(QWidget):
                     text(self.tone, "sleep.schedule_error"), ())
         lessons = []
         for row in sorted(rows, key=lambda item: (item["start"], item["end"], item["name"])):
-            details = " · ".join(filter(None, (row.get("room"), row.get("teacher"))))
-            line = f'{row["start"]}–{row["end"]}  {row["name"]}'
-            lessons.append(f"{line} · {details}" if details else line)
+            attendance = ATTENDANCE[row.get("attendance", DEFAULT_ATTENDANCE)]
+            lessons.append((f'{row["start"]}–{row["end"]}', row["name"], row.get("room", ""),
+                            row.get("teacher", ""), attendance))
         return (text(self.tone, f"sleep.schedule_{label}", day=f"{target:%m-%d}"),
                 text(self.tone, "sleep.schedule_has_classes" if lessons else "sleep.schedule_no_classes"),
                 tuple(lessons))

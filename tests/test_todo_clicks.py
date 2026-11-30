@@ -4,6 +4,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import closing
+from datetime import datetime
 from tempfile import TemporaryDirectory
 
 
@@ -34,11 +35,16 @@ def exercise_clicks():
             second = store.todos.add("Second", parent)
             panel = TodoPanel(store.todos, lambda key, **values: text("default", key, **values))
             overlay = TodoOverlayList()
+            hide_immediately = False
             overlay.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                                    | Qt.WindowType.WindowStaysOnTopHint)
             overlay.update_rows(store.todos.preview())
             overlay.checked.connect(panel.set_completion, Qt.ConnectionType.QueuedConnection)
-            panel.changed.connect(lambda: overlay.update_rows(store.todos.preview()))
+
+            def update_overlay():
+                overlay.update_rows(store.todos.preview(now=datetime.now(), hide_after=0 if hide_immediately else None))
+
+            panel.changed.connect(update_overlay)
             panel.resize(690, 410)
             panel.show()
             overlay.show()
@@ -68,6 +74,21 @@ def exercise_clicks():
                     for key, local, remote in zip((parent, first, second), rows, other_rows):
                         assert local.checkState(0) == remote.checkState(0)
                         assert local.font(0).strikeOut() == remote.font(0).strikeOut() == stamps[key]
+            panel.set_completion(parent, False)
+            hide_immediately = True
+            top = overlay.topLevelItem(0)
+            option = QStyleOptionViewItem()
+            option.initFrom(overlay)
+            option.rect = overlay.visualRect(overlay.indexFromItem(top, 0))
+            option.features |= QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+            indicator = overlay.style().subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, overlay)
+            QTest.mouseClick(overlay.viewport(), Qt.MouseButton.LeftButton, pos=indicator.center())
+            app.processEvents()
+            assert overlay.topLevelItemCount() == 0
+            assert panel.tree.topLevelItem(0).checkState(0) == Qt.CheckState.Checked
+            assert len(store.todos.rows()) == 3
+            panel.set_completion(parent, False)
+            assert overlay.topLevelItemCount() == 1
             overlay.close()
             panel.close()
 

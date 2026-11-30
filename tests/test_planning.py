@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from campuswidgets.calendar_schedule import day_bounds, day_schedule, timeline_lanes
+from campuswidgets.calendar_schedule import day_bounds, day_schedule, schedule_range, timeline_lanes
 from campuswidgets.data import Store
 from campuswidgets.retention import Retention
 from campuswidgets.study_plan import calculate_review, save_review
@@ -161,3 +161,29 @@ class PlanningTests(unittest.TestCase):
         archived = next(row for row in self.store.recycle_items(Retention(), self.now) if row["kind"] == "todo")
         self.store.restore_recycled(archived["id"], Retention(), self.now)
         self.assertEqual(sum(bool(row["starts_at"]) for row in self.store.todos.rows()), 3)
+
+    def test_nearby_timeline_crosses_midnight_without_duplicating_intervals(self):
+        previous = self.now - timedelta(days=1)
+        midnight = self.now.replace(hour=0, minute=5)
+        crossing = self.event("Overnight", previous.replace(hour=23, minute=50), kind="personal",
+                              end=midnight.replace(minute=20).isoformat())
+        prior = self.event("Before midnight", previous.replace(hour=23, minute=55), kind="other")
+        upcoming = self.event("After midnight", midnight.replace(minute=25), kind="assignment")
+        self.event("Outside the interval", midnight.replace(hour=1), kind="other")
+        start, end = midnight - timedelta(minutes=30), midnight + timedelta(minutes=30)
+        entries, dense = schedule_range(self.store, start, end, include_study=True)
+        self.assertFalse(dense)
+        self.assertEqual([entry.id for entry in entries], [crossing["id"], prior["id"], upcoming["id"]])
+        self.assertEqual(timeline_lanes(entries, start, end)[0].entry.id, crossing["id"])
+
+    def test_paused_linked_focus_survives_restart_and_clears_when_stopped(self):
+        task = self.store.todos.add("Review")
+        self.store.save_pomodoro_progress([], "focus", 640, focus_minutes=15, study_task_id=task, auto_complete=True)
+        resumed = Store(self.path)
+        self.addCleanup(resumed.db.close)
+        self.assertEqual(tuple(resumed.pomodoro_pause()), ("focus", 640))
+        self.assertEqual(resumed.pomodoro_focus_minutes(), 15)
+        self.assertEqual(tuple(resumed.pomodoro_focus_task()), (task, 1))
+        resumed.save_pomodoro_progress([], "focus", None)
+        self.assertIsNone(resumed.pomodoro_focus_task())
+        self.assertIsNone(resumed.todos.get(task)["completed_at"])

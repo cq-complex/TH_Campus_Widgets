@@ -7,7 +7,7 @@ from math import ceil
 import sqlite3
 from time import monotonic, time as wall_clock
 
-from PySide6.QtCore import QDate, QSignalBlocker, QTimer, Signal
+from PySide6.QtCore import QDate, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QDateEdit, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSpinBox,
     QVBoxLayout, QWidget,
@@ -146,6 +146,8 @@ class PomodoroTimer:
 class PomodoroPanel(QGroupBox):
     completed = Signal(str, str)
     changed = Signal()
+    study_completed = Signal(str)
+    study_requested = Signal(str)
 
     def __init__(self, settings, store, *, progress_mode="increase"):
         super().__init__()
@@ -153,10 +155,18 @@ class PomodoroPanel(QGroupBox):
         self.settings = settings
         self.store = store
         self.focus_override = None
+        self.study_task_id = None
+        self.study_task_title = ""
+        self.complete_study_task = False
         try:
             saved = store.pomodoro_pause()
             if saved and saved[0] == "focus":
                 self.focus_override = store.pomodoro_focus_minutes()
+                linked = store.pomodoro_focus_task()
+                if linked and linked["study_task_id"]:
+                    task = store.todos.get(linked["study_task_id"])
+                    if task:
+                        self.bind_study_task(task, bool(linked["auto_complete"]))
         except sqlite3.Error:
             logging.exception("Could not restore the paused Pomodoro")
             saved = None
@@ -192,6 +202,13 @@ class PomodoroPanel(QGroupBox):
         timing.addWidget(self.clock)
         timing.addWidget(self.end_clock, 1)
         form.addRow(timing)
+        self.study_label = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="muted")
+        self.study_button = QPushButton("查看备考待办", autoDefault=False)
+        self.study_button.clicked.connect(lambda: self.study_requested.emit(self.study_task_id) if self.study_task_id else None)
+        study_row = QHBoxLayout()
+        study_row.addWidget(self.study_label, 1)
+        study_row.addWidget(self.study_button)
+        form.addRow(study_row)
         self.progress = PomodoroProgress()
         form.addRow(self.progress)
         buttons = QHBoxLayout()
@@ -257,11 +274,17 @@ class PomodoroPanel(QGroupBox):
             return self.focus_override * 60
         return self.durations[self.session.phase].value() * 60
 
-    def start_focus(self, minutes):
+    def bind_study_task(self, task=None, auto_complete=False):
+        self.study_task_id = task["id"] if task else None
+        self.study_task_title = task["title"] if task else ""
+        self.complete_study_task = bool(task and auto_complete)
+
+    def start_focus(self, minutes, *, task=None, auto_complete=False):
         if self.state() != "start" or not 1 <= minutes <= self.durations["focus"].maximum():
             return False
         self.session.phase = "focus"
         self.focus_override = minutes
+        self.bind_study_task(task, auto_complete)
         self.toggle()
         return True
 
@@ -292,6 +315,7 @@ class PomodoroPanel(QGroupBox):
         self.interval.stop()
         self.session = PomodoroTimer()
         self.focus_override = None
+        self.bind_study_task()
         self.ready = False
         self.save_progress()
         self.update_clock()
@@ -314,7 +338,9 @@ class PomodoroPanel(QGroupBox):
         now = monotonic()
         self.interval.stop()
         self.dismiss_summary(refresh=False)
-        if self.session.deadline is not None:
+        if self.session.deadline is not None and now >= self.session.deadline:
+            self.update_clock(now)
+        elif self.session.deadline is not None:
             self.finish_segment(now)
             if not self.session.advance(now):
                 self.session.toggle(now, self.duration())
@@ -328,7 +354,8 @@ class PomodoroPanel(QGroupBox):
     def save_progress(self):
         try:
             self.store.save_pomodoro_progress(self.pending, self.session.phase, self.session.paused,
-                                               focus_minutes=self.focus_override)
+                                               focus_minutes=self.focus_override, study_task_id=self.study_task_id,
+                                               auto_complete=self.complete_study_task)
             self.pending.clear()
         except sqlite3.Error:
             logging.exception("Could not save Pomodoro time")
@@ -408,6 +435,7 @@ class PomodoroPanel(QGroupBox):
                     pomodoro_phase=phase, pomodoro_seconds=seconds, pomodoro_state=state,
                     pomodoro_minutes=self.duration() // 60, pomodoro_total=self.duration(),
                     pomodoro_progress_mode=self.progress_mode,
+                    pomodoro_study_title=self.study_task_title, pomodoro_study_id=self.study_task_id,
                     pomodoro_end=end_time_display(end, now.date()) if end else "")
 
     def overlay_action(self, phase, state, minutes):
@@ -426,10 +454,14 @@ class PomodoroPanel(QGroupBox):
                 self.reconcile_clock(now)
         finished = self.session.advance(now)
         if finished:
+            completed_task = self.study_task_id if finished == "focus" and self.complete_study_task else None
             self.focus_override = None
+            self.bind_study_task()
             self.interval.stop()
             self.ready = True
             self.save_progress()
+            if completed_task:
+                self.study_completed.emit(completed_task)
             self.completed.emit(self.title(), text(self.tone, f"pomodoro.{finished}_done"))
         phase = text(self.tone, f"pomodoro.{self.session.phase}")
         duration = self.duration()
@@ -442,6 +474,9 @@ class PomodoroPanel(QGroupBox):
                                     clock=end_time_display(end, datetime.fromtimestamp(wall_clock()).date())) if end else
                                text(self.tone, "pomodoro.paused") if state == "resume" else "")
         self.end_clock.setVisible(bool(self.end_clock.text()))
+        self.study_label.setText(self.study_task_title)
+        self.study_label.setVisible(bool(self.study_task_id))
+        self.study_button.setVisible(bool(self.study_task_id))
         self.toggle_button.setText(text(self.tone, f"pomodoro.{state}"))
         for control in self.durations.values():
             control.setEnabled(state == "start")

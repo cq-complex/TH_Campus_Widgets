@@ -68,6 +68,23 @@ class TodoAndRoutineTests(unittest.TestCase):
         self.store.restore_recycled(item["id"], Retention(), now)
         self.assertEqual(next(row for row in todo.rows() if row["id"] == child)["parent_id"], parent)
 
+    def test_overlay_hides_completed_rows_before_recycle_and_keeps_visible_children(self):
+        todo = self.store.todos
+        parent = todo.add("Parent")
+        child = todo.add("Child", parent)
+        now = datetime(2030, 1, 31, 23, 59, 59)
+        todo.complete(parent, True, now)
+        self.assertEqual(len(todo.preview(now=now + timedelta(seconds=2), hide_after=3)), 2)
+        after_hide = now + timedelta(seconds=3)
+        self.assertEqual(todo.preview(now=after_hide, hide_after=3), ())
+        self.assertFalse(todo.recycle_completed(10, after_hide))
+        self.assertEqual(len(todo.rows()), 2)
+        todo.complete(child, False)
+        self.assertEqual([row[0] for row in todo.preview(now=after_hide, hide_after=3)], [parent, child])
+        self.assertFalse(todo.recycle_completed(10, now + timedelta(seconds=10)))
+        todo.complete(child, True, now)
+        self.assertTrue(todo.recycle_completed(10, now + timedelta(seconds=10)))
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
