@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这段唱完啦。留一拍给休息，再找下一段的起音。",
     "pomodoro.break_done": "安静够久了呢。准备好时，从你最熟的一拍接上。",
     "sleep.schedule_has_classes": "先对好上第一节的拍点，再把书放到伸手可及的地方。歇息也有自己的节奏呀。",
-    "sleep.schedule_no_classes": "课表没有要唱的段落呢。把耳边的声音放轻，给睡眠一拍。"
+    "sleep.schedule_no_classes": "课表没有要唱的段落呢。把耳边的声音放轻，给睡眠一拍。",
+    "routine.wake_greeting": "{time} · 早安。先轻轻哼一拍，等呼吸找到节奏，再开始今天的第一段。"
   },
   "dialect": {}
 }

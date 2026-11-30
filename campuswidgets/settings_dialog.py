@@ -223,6 +223,12 @@ class SettingsDialog(QDialog):
         self.sleep_lead.setToolTip("设为 0 时，到点发送通知，倒计时提前 1 分钟显示。")
         form.addRow(self.sleep_alert)
         form.addRow(self.sleep_overlay)
+        self.wake_time = QTimeEdit(QTime.fromString(options.wake_time, "HH:mm:ss"))
+        self.wake_time.setDisplayFormat("HH:mm:ss")
+        self.wake_greeting = QCheckBox(self.window_owner.copy_text("routine.enable_wake"))
+        self.wake_greeting.setChecked(options.wake_greeting)
+        form.addRow(self.window_owner.copy_text("routine.wake_time"), self.wake_time)
+        form.addRow(self.wake_greeting)
 
         self.quota_enabled = QCheckBox("启用 Codex / ChatGPT Work 额度查询")
         self.quota_enabled.setChecked(options.quota_enabled)
@@ -243,7 +249,8 @@ class SettingsDialog(QDialog):
         form.addRow(self.quota_overlay)
         form.addRow("自动查询间隔", self.quota_interval)
         form.addRow("Codex 程序", executable)
-        for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay):
+        for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
+                       self.wake_time, self.wake_greeting):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
         for widget in (self.quota_overlay, self.quota_interval):
@@ -275,6 +282,7 @@ class SettingsDialog(QDialog):
             sleep_enabled=self.sleep_enabled.isChecked(), bedtime=self.bedtime.time().toString("HH:mm:ss"),
             sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
+            wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
             codex_path=self.codex_path.text().strip(),
         ))

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这段路清理好了，把路标留下，先歇。",
     "pomodoro.break_done": "补给完毕。下一个落脚点，先在地图上圈出来。",
     "sleep.schedule_has_classes": "管理员，第一节在哪儿我已经标出。把路线记好，就可以扎营。",
-    "sleep.schedule_no_classes": "路线图没有课堂落脚点。管理员，留一点空给睡眠吧。"
+    "sleep.schedule_no_classes": "路线图没有课堂落脚点。管理员，留一点空给睡眠吧。",
+    "routine.wake_greeting": "{time} · 早。地图已摊开，醒透以后先圈今天第一个落脚处。"
   },
   "dialect": {}
 }

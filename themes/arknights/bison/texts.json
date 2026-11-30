@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "签收成功。把回执夹好，再去歇一下。",
     "pomodoro.break_done": "准备发车的话，先对一下下一张单子的地址。",
     "sleep.schedule_has_classes": "先按出发单对第一节的地址和到达时间，收齐东西再关灯。",
-    "sleep.schedule_no_classes": "课表没有待送件，脚架放好，准你睡得踏实一点。"
+    "sleep.schedule_no_classes": "课表没有待送件，脚架放好，准你睡得踏实一点。",
+    "routine.wake_greeting": "{time} · 晨间发车前，先吃点东西。我帮你把第一站的地址对一下。"
   },
   "dialect": {}
 }

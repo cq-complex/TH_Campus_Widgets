@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段已走完，记下雪地上的路标再歇。",
     "pomodoro.break_done": "暖过手再继续。下一段路，先认准落脚处。",
     "sleep.schedule_has_classes": "把第一节的去处确认好，书放门边，今晚就别再走动了。",
-    "sleep.schedule_no_classes": "没有上课的路要走。回暖和的地方，慢慢睡下吧。"
+    "sleep.schedule_no_classes": "没有上课的路要走。回暖和的地方，慢慢睡下吧。",
+    "routine.wake_greeting": "{time} · 清晨有些凉，先把手暖过来。等鞋带系好，再去走下一段。"
   },
   "dialect": {}
 }

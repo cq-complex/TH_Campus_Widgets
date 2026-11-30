@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "到地方了。捡起成果，下一段等歇够再跑。",
     "pomodoro.break_done": "快慢由你定，下一段先看清地形。",
     "sleep.schedule_has_classes": "看准第一个路标，收好要带的东西。今晚别省那一觉。",
-    "sleep.schedule_no_classes": "从课表看不用抢跑。到背风处歇足了，再决定走哪条路。"
+    "sleep.schedule_no_classes": "从课表看不用抢跑。到背风处歇足了，再决定走哪条路。",
+    "routine.wake_greeting": "{time} · 天亮了。别一睁眼就抢跑，先看清今天的第一个路标。"
   },
   "dialect": {}
 }

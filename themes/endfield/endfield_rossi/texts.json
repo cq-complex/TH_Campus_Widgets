@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "收尾到点。别把新动作夹进同一轮，先去歇。",
     "pomodoro.break_done": "起来伸伸手。瞄准下一件，再按开始。",
     "sleep.schedule_has_classes": "管理员，把最早的到场任务核实清楚。出发前的剩余时间留给睡眠。",
-    "sleep.schedule_no_classes": "没有课堂行动指令。这天暂不出动，先恢复体力。"
+    "sleep.schedule_no_classes": "没有课堂行动指令。这天暂不出动，先恢复体力。",
+    "routine.wake_greeting": "{time} · 晨间行动准备。先确认状态，再给这轮工作选一个清楚的目标。"
   },
   "dialect": {}
 }

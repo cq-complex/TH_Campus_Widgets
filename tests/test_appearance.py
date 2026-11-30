@@ -1,15 +1,27 @@
 import unittest
 
-from campuswidgets.appearance import (
-    ACCENTS, AVATAR_FILES, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS, TONES, course_attendance_text, event_reminder_text,
+from campuswidgets.theme_engine import (
+    ACCENTS, PRESETS, RETRAVELLER_THEMES, THEME_GROUPS, TONES, course_attendance_text, event_reminder_text,
     interface_text, phrasing, theme_colors,
 )
 from campuswidgets.data import KINDS, clean_record
-from campuswidgets.dialects import DIALECTS
-from campuswidgets.day_copy import DAY_COPY, DIALECT_DAY_COPY, day_caption
-from campuswidgets.event_countdown_copy import DIALECT_VOICES, VOICES, event_countdown_text
-from campuswidgets.widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
+from campuswidgets.theme_engine import DIALECTS, ENGINE, day_caption, event_countdown_text, text
 
+
+
+AVATAR_FILES = {key: theme.avatar.relative_to(theme.folder.parent.parent).as_posix()
+                for key, theme in ENGINE.themes.items() if theme.avatar}
+WIDGET_COPY = {key: tuple(next(ENGINE.candidates(key, f"widget.{i}")) for i in range(3)) for key in TONES}
+QUOTA_VOICES = {key: tuple(text(key, f"quota.{i}") for i in range(5)) for key in TONES}
+QUOTA_RESET_VOICES = {key: text(key, "quota_reset") for key in TONES}
+
+DAY_COPY = {key: theme.normal["countdown_day"] for key, theme in ENGINE.themes.items()
+            if "countdown_day" in theme.normal}
+DIALECT_DAY_COPY = {key: theme.dialect["countdown_day"] for key, theme in ENGINE.themes.items()
+                    if "countdown_day" in theme.dialect}
+VOICES = {key: theme.normal for key, theme in ENGINE.themes.items() if "event_countdown.0" in theme.normal}
+DIALECT_VOICES = {key: theme.dialect for key, theme in ENGINE.themes.items()
+                  if "event_countdown.0" in theme.dialect}
 
 class AppearanceTests(unittest.TestCase):
     def test_retraveller_pairs_have_distinct_presets_in_both_galleries(self):
@@ -27,8 +39,8 @@ class AppearanceTests(unittest.TestCase):
     def test_ukusik_and_territoriya_have_separate_avatars_and_voices(self):
         self.assertEqual(PRESETS["ukusik"], ("乌啾", "purple", "ukusik"))
         self.assertEqual(PRESETS["arknights_territoriya"], ("国度", "dark_gray", "arknights_territoriya"))
-        self.assertEqual(AVATAR_FILES["ukusik"], "arknights/ukusik.png")
-        self.assertEqual(AVATAR_FILES["arknights_territoriya"], "arknights/territoriya.png")
+        self.assertEqual(AVATAR_FILES["ukusik"], "arknights/ukusik/avatar.png")
+        self.assertEqual(AVATAR_FILES["arknights_territoriya"], "arknights/arknights_territoriya/avatar.png")
         self.assertNotEqual(phrasing("ukusik", "test_message"), phrasing("arknights_territoriya", "test_message"))
 
     def test_endfield_theme_presets_and_rhodes_island_ceobe(self):
@@ -44,13 +56,13 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(THEME_GROUPS["明日方舟：终末地"], tuple(f"endfield_{key}" for key, *_ in endfield))
         self.assertIn("ceobe", THEME_GROUPS["明日方舟"])
         self.assertEqual(PRESETS["ceobe"], ("刻俄柏", "orange", "ceobe"))
-        self.assertEqual(AVATAR_FILES["ceobe"], "arknights/ceobe.png")
+        self.assertEqual(AVATAR_FILES["ceobe"], "arknights/ceobe/avatar.png")
         self.assertEqual(ACCENTS["light_yellow"].label, "浅黄色")
         for avatar, name, color in endfield:
             tone = f"endfield_{avatar}"
             with self.subTest(tone=tone):
                 self.assertEqual(PRESETS[tone], (name, color, tone))
-                self.assertEqual(AVATAR_FILES[tone], f"endfield/{avatar}.png")
+                self.assertEqual(AVATAR_FILES[tone], f"endfield/{tone}/avatar.png")
                 self.assertTrue(QUOTA_RESET_VOICES[tone])
                 self.assertEqual(len(set(QUOTA_VOICES[tone])), 5)
         self.assertIn("管理员", phrasing("endfield_kay", "test_message"))
@@ -94,8 +106,7 @@ class AppearanceTests(unittest.TestCase):
             with self.subTest(tone=key):
                 self.assertIn(key, THEME_GROUPS["明日方舟"])
                 self.assertEqual(PRESETS[key], (name, color, key))
-                avatar = "ukusik" if key == "ukusik" else key.removeprefix("arknights_")
-                self.assertEqual(AVATAR_FILES[key], f"arknights/{avatar}.png")
+                self.assertEqual(AVATAR_FILES[key], f"arknights/{key}/avatar.png")
                 self.assertTrue(phrasing(key, "test_message"))
                 self.assertNotEqual(phrasing(key, "course_end_urgent"), phrasing("default", "course_end_urgent"))
                 self.assertIn("22:30", WIDGET_COPY[key][0].format(time="22:30"))
@@ -112,7 +123,7 @@ class AppearanceTests(unittest.TestCase):
         for key in ("lin", "swire"):
             with self.subTest(tone=key):
                 self.assertEqual(DIALECTS[key].name, "粤语")
-                self.assertEqual(len(set(DIALECTS[key].clear)), 3)
+                self.assertEqual(len({text(f"{key}/dialect", f"reset_note.{index}") for index in range(3)}), 3)
                 note = event_countdown_text(f"{key}/dialect", "assignment", ending=True, urgent=True)
                 self.assertIn("交咗再睇回執", note)
                 self.assertNotEqual(note, event_countdown_text(key, "assignment", ending=True, urgent=True))
@@ -170,8 +181,8 @@ class AppearanceTests(unittest.TestCase):
 
     def test_chixia_themes_are_distinguished_by_game(self):
         for game, key, name, color, avatar in (
-            ("星塔旅人", "stellasora_chixia", "赤霞", "magenta", "stellasora/chixia.png"),
-            ("鸣潮", "wuwa_chixia", "炽霞", "red", "wuwa/chixia.png"),
+            ("星塔旅人", "stellasora_chixia", "赤霞", "magenta", "stellasora/stellasora_chixia/avatar.png"),
+            ("鸣潮", "wuwa_chixia", "炽霞", "red", "wuwa/wuwa_chixia/avatar.png"),
         ):
             with self.subTest(game=game):
                 self.assertIn(key, THEME_GROUPS[game])
@@ -189,8 +200,8 @@ class AppearanceTests(unittest.TestCase):
 
     def test_durin_themes_have_game_qualified_labels_and_independent_assets(self):
         for game, key, color, avatar, preview_keyword in (
-            ("明日方舟", "arknights_durin", "yellow", "arknights/durin.png", "博士"),
-            ("原神", "genshin_durin", "red_purple", "genshin/durin.png", "旅行者"),
+            ("明日方舟", "arknights_durin", "yellow", "arknights/arknights_durin/avatar.png", "博士"),
+            ("原神", "genshin_durin", "red_purple", "genshin/genshin_durin/avatar.png", "旅行者"),
         ):
             with self.subTest(game=game):
                 label = f"杜林（{game}）"
@@ -206,9 +217,9 @@ class AppearanceTests(unittest.TestCase):
 
     def test_real_people_themes_have_separate_presets_and_original_copy(self):
         people = (
-            ("reality_leijun", "雷军", "orange", "reality/leijun.png"),
-            ("reality_wangteng", "王腾", "yellow", "reality/wangteng.png"),
-            ("reality_chiangkaishek", "常凯申", "blue", "reality/chiangkaishek.png"),
+            ("reality_leijun", "雷军", "orange", "reality/reality_leijun/avatar.png"),
+            ("reality_wangteng", "王腾", "yellow", "reality/reality_wangteng/avatar.png"),
+            ("reality_chiangkaishek", "常凯申", "blue", "reality/reality_chiangkaishek/avatar.png"),
         )
         self.assertEqual(THEME_GROUPS["现实人物"], tuple(key for key, *_ in people))
         for key, name, color, avatar in people:
@@ -248,8 +259,8 @@ class AppearanceTests(unittest.TestCase):
                 self.assertIn(tone, THEME_GROUPS["明日方舟"])
                 self.assertEqual(phrasing(variant, "test_message"), dialect.preview)
                 self.assertNotEqual(phrasing(tone, "test_message"), dialect.preview)
-                self.assertEqual(len(set(dialect.quota)), 5)
-                self.assertIn("23:30:45", dialect.widgets[0].format(time="23:30:45"))
+                self.assertEqual(len({text(variant, f"quota.{index}") for index in range(5)}), 5)
+                self.assertIn("23:30:45", text(variant, "widget.0", time="23:30:45"))
                 for phase in ("start", "end"):
                     texts = {course_attendance_text(variant, phase, kind)
                              for kind in ("required", "recommended", "optional")}

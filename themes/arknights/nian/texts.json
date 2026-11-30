@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这条可以收了，记好素材，留一会儿给场间休息。",
     "pomodoro.break_done": "下一场之前先看看分镜，别开机了才找道具。",
     "sleep.schedule_has_classes": "头一场的开机时间看准啦！道具齐了就收工，别临时拍续集。",
-    "sleep.schedule_no_classes": "这天没排课堂拍摄，剧本先合着，让梦里自己开机。"
+    "sleep.schedule_no_classes": "这天没排课堂拍摄，剧本先合着，让梦里自己开机。",
+    "routine.wake_greeting": "{time} · 早场准备！先让演员吃过饭，道具和分镜留到台灯亮了再点。"
   },
   "dialect": {
     "test_message": "博士，听到没得？要得，这场先试一哈，正式开场再喊你。",
@@ -90,6 +91,7 @@
     "pomodoro.focus_done": "这一条拍巴适了，先存起，再歇一哈。",
     "pomodoro.break_done": "下场开拍以前，先把要用的东西摆好哈。",
     "sleep.schedule_has_classes": "头一场几点开拍看准哈！东西放齐，就莫熬着加戏咯。",
-    "sleep.schedule_no_classes": "没排课戏嘛，灯关起，好生睡一觉。"
+    "sleep.schedule_no_classes": "没排课戏嘛，灯关起，好生睡一觉。",
+    "routine.wake_greeting": "{time} · 起来没得？早饭先吃了哈，开机的事等人醒透了再说。"
   }
 }

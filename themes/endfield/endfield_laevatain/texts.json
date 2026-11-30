@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "锻这一轮已够。标记还未成形的位置，稍后再续。",
     "pomodoro.break_done": "炉温稳了。决定下一处要修什么，再伸手。",
     "sleep.schedule_has_classes": "看清首节作业的地点，备好书具。炉火可以先熄下去。",
-    "sleep.schedule_no_classes": "这天没有课堂需要开炉，留点余温，人先休息。"
+    "sleep.schedule_no_classes": "这天没有课堂需要开炉，留点余温，人先休息。",
+    "routine.wake_greeting": "{time} · 管理员，炉温宜慢慢升起来。今天从手上最容易成形的一项起。"
   },
   "dialect": {}
 }

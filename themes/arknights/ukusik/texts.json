@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "你找到的那点线索记好啦？钟响了，先歇！",
     "pomodoro.break_done": "歇完可以回来，刚才那张纸还在原处呢。",
     "sleep.schedule_has_classes": "最靠前那张纸上写着第一节呢！把要带的叼……不，装进书包吧。",
-    "sleep.schedule_no_classes": "没找到上课便签！可以把桌面让出来，好好筑个睡觉的小窝。"
+    "sleep.schedule_no_classes": "没找到上课便签！可以把桌面让出来，好好筑个睡觉的小窝。",
+    "routine.wake_greeting": "{time} · 早呀！先从窝里探个头，今天的第一张便笺还在桌上呢。"
   },
   "dialect": {}
 }

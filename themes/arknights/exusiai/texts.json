@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这单送达！先把回执存好，休息时间你来定。",
     "pomodoro.break_done": "歇够了？下一单开跑前，先对一眼地址！",
     "sleep.schedule_has_classes": "老板，看看首单在哪儿签收！书包打好包就关灯。",
-    "sleep.schedule_no_classes": "这天没课堂配送单！闹钟可以少排一趟，苹果派醒了再说。"
+    "sleep.schedule_no_classes": "这天没课堂配送单！闹钟可以少排一趟，苹果派醒了再说。",
+    "routine.wake_greeting": "{time} · 老板，早班频道上线！先补给，然后看看今天第一单要送到哪儿。"
   },
   "dialect": {}
 }

@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "交班了，把手头记一笔，后面我替你盯钟。",
     "pomodoro.break_done": "站回来之前先看看鞋带紧没紧，咱一步一步来。",
     "sleep.schedule_has_classes": "先看第一班在哪间教室，钥匙和书放一块儿。我替你收表。",
-    "sleep.schedule_no_classes": "这天没排课班，放下时刻表，先让肩膀也休一会儿。"
+    "sleep.schedule_no_classes": "这天没排课班，放下时刻表，先让肩膀也休一会儿。",
+    "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。"
   },
   "dialect": {
     "test_message": "博士，條提示睇到未？睇到就得喇。趕時間嗰陣，我再提你一聲。",
@@ -113,6 +114,7 @@
     "pomodoro.focus_done": "交更喇！記低進度，跟住去唞一唞。",
     "pomodoro.break_done": "唞夠就返嚟，下一更揀一件做就得。",
     "sleep.schedule_has_classes": "第一堂喺邊間房睇清楚，鎖匙同書擺埋，就可以唞喇。",
-    "sleep.schedule_no_classes": "冇堂趕呀，唔使再睇表，瞓個安穩覺先啦。"
+    "sleep.schedule_no_classes": "冇堂趕呀，唔使再睇表，瞓個安穩覺先啦。",
+    "routine.wake_greeting": "{time} · 早晨呀，伸吓手腳、飲啖水，瞓醒先慢慢接更啦。"
   }
 }

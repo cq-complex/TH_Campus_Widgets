@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这段可以交班了，记录要点，休息。",
     "pomodoro.break_done": "休整完毕。确认下一项，再开计时。",
     "sleep.schedule_has_classes": "先查清第一节上课时间和教室，准备完毕就按时休息。",
-    "sleep.schedule_no_classes": "课表无安排。先休息，醒后再确认其他事项。"
+    "sleep.schedule_no_classes": "课表无安排。先休息，醒后再确认其他事项。",
+    "routine.wake_greeting": "{time} · 早。先核对今天第一项安排，时间够就从容准备。"
   },
   "dialect": {
     "test_message": "收到提醒未？收到就核對時間同地點，兩樣都要對得啱。",
@@ -113,6 +114,7 @@
     "pomodoro.focus_done": "呢段到鐘。存低記錄，先去休息。",
     "pomodoro.break_done": "休整完喇，對清楚下一項再開鐘。",
     "sleep.schedule_has_classes": "先核對第一堂嘅時間同課室。執好書包就休息。",
-    "sleep.schedule_no_classes": "課表冇堂。收埋日程，安心瞓。"
+    "sleep.schedule_no_classes": "課表冇堂。收埋日程，安心瞓。",
+    "routine.wake_greeting": "{time} · 早晨。飲啖水，對清楚今日第一項，執好先出門。"
   }
 }

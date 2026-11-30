@@ -55,7 +55,8 @@
     "pomodoro.focus_done": "巡到站点啦！记好进展，余下的休息后再巡。",
     "pomodoro.break_done": "集合时间到！下一段走哪条街，你来定。",
     "sleep.schedule_has_classes": "伙伴，第一站巡到哪间教室？书包准备好，晚上就先收队！",
-    "sleep.schedule_no_classes": "这天没排课堂巡逻，今州的夜班先交给我，你快去睡。"
+    "sleep.schedule_no_classes": "这天没排课堂巡逻，今州的夜班先交给我，你快去睡。",
+    "routine.wake_greeting": "{time} · 伙伴，今州早班集合！先把早餐吃上，第一站等你站稳再说。"
   },
   "dialect": {}
 }

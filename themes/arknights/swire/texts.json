@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这笔正式结了，回执放好，不准顺手再开一单。",
     "pomodoro.break_done": "歇够了吗？把下一件摆到最前面，我再开钟。",
     "sleep.schedule_has_classes": "把首单上课时间确认好，书包装齐！这会儿可以打卡下班了。",
-    "sleep.schedule_no_classes": "课表没单子，今晚不准给自己偷偷加班，早点睡。"
+    "sleep.schedule_no_classes": "课表没单子，今晚不准给自己偷偷加班，早点睡。",
+    "routine.wake_greeting": "{time} · 早班可以开单啦！不过先吃早餐，这条比后面那些单子都优先。"
   },
   "dialect": {
     "test_message": "博士，值班提醒收到未？收到就打個剔啦。手頭啲嘢搞掂咗，再諗食乜！",
@@ -113,6 +114,7 @@
     "pomodoro.focus_done": "呢單結咗喇！回執收好，先唞一唞。",
     "pomodoro.break_done": "返嚟啦！先揀好下一單，我再幫你開鐘。",
     "sleep.schedule_has_classes": "第一堂幾點記好未？執好書包，而家就打卡收工！",
-    "sleep.schedule_no_classes": "課表冇單呀！唔使偷偷加班，熄燈瞓覺啦。"
+    "sleep.schedule_no_classes": "課表冇單呀！唔使偷偷加班，熄燈瞓覺啦。",
+    "routine.wake_greeting": "{time} · 早晨！早餐要排第一單，食完先幫你開工。"
   }
 }

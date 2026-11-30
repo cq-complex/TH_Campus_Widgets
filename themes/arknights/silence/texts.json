@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "本次观察结束。请保存数据，并留出休整时间。",
     "pomodoro.break_done": "回来后先读最后一笔记录，选定下一项观察。",
     "sleep.schedule_has_classes": "看过第一节课的位置，再把要用的记录备好。今天的准备到此为止。",
-    "sleep.schedule_no_classes": "课表没有新的观察安排。建议把空余时间用来恢复体力。"
+    "sleep.schedule_no_classes": "课表没有新的观察安排。建议把空余时间用来恢复体力。",
+    "routine.wake_greeting": "{time} · 早上好。先做一次简短的状态检查，今天要观察的项目随后再定。"
   },
   "dialect": {}
 }

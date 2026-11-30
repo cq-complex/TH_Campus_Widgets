@@ -10,7 +10,7 @@ from .theme_engine import ACCENTS, ENGINE, text
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
 from .quota import QUOTA_NOT_STARTED, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
-from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
+from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder, pending_wake_greeting
 from .timetable import week_number
 
 
@@ -21,6 +21,8 @@ class WidgetOptions:
     sleep_lead: int = 1800
     sleep_alert: bool = True
     sleep_overlay: bool = True
+    wake_greeting: bool = False
+    wake_time: str = "07:00:00"
     quota_enabled: bool = False
     quota_overlay: bool = False
     quota_interval: int = 60
@@ -34,10 +36,11 @@ class WidgetOptions:
     def load(cls, settings):
         values = {key: settings.value(f"widgets/{key}", default, type=type(default))
                   for key, default in asdict(cls()).items()}
-        try:
-            values["bedtime"] = time.fromisoformat(values["bedtime"]).strftime("%H:%M:%S")
-        except ValueError:
-            values["bedtime"] = cls.bedtime
+        for key in ("bedtime", "wake_time"):
+            try:
+                values[key] = time.fromisoformat(values[key]).strftime("%H:%M:%S")
+            except ValueError:
+                values[key] = getattr(cls, key)
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
         values["pomodoro_summary_seconds"] = min(60, max(0, values["pomodoro_summary_seconds"]))
@@ -57,6 +60,7 @@ class WidgetsPanel(QWidget):
         self.tone = "default"
         self.quota_green = ACCENTS["green"].light
         self.last_check = None
+        self.last_wake_greeting = None
         self.hidden_bedtime = None
         self.reader = QuotaReader(self)
         self.attempted_quota_resets = {}
@@ -271,6 +275,21 @@ class WidgetsPanel(QWidget):
         return (text(self.tone, f"sleep.schedule_{label}", day=f"{target:%m-%d}"),
                 text(self.tone, "sleep.schedule_has_classes" if lessons else "sleep.schedule_no_classes"),
                 tuple(lessons))
+
+    def wake_greeting(self, now):
+        options = self.options
+        if not (options.sleep_enabled and options.wake_greeting) or self.last_wake_greeting == now.date():
+            return None
+        wake = pending_wake_greeting(now, time.fromisoformat(options.bedtime), time.fromisoformat(options.wake_time))
+        if wake is None:
+            return None
+        self.last_wake_greeting = wake.date()
+        try:
+            if self.store.claim_wake_greeting(wake.date()):
+                return text(self.tone, "routine.wake_greeting", time=f"{wake:%H:%M}")
+        except sqlite3.Error:
+            logging.exception("Could not save wake greeting")
+        return None
 
     def overlay_cards(self, now, term=None):
         options = self.options

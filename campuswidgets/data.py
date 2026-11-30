@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
 from .event_options import COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, next_occurrence, valid_link
 from .timetable import Timetable
+from .todo import TodoStore
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
@@ -137,6 +138,7 @@ class Store:
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, weekday INTEGER NOT NULL,
                 start TEXT NOT NULL, end TEXT NOT NULL, room TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS wake_greetings (day TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS course_teachers (
                 course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
                 teacher TEXT NOT NULL
@@ -201,6 +203,12 @@ class Store:
                 self.db.execute("ALTER TABLE countdown_days ADD COLUMN show_on_desktop INTEGER NOT NULL DEFAULT 0")
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
+        self.todos = TodoStore(self.db)
+
+    def claim_wake_greeting(self, day):
+        with self.db:
+            result = self.db.execute("INSERT OR IGNORE INTO wake_greetings VALUES (?)", (day.isoformat(),))
+            return result.rowcount == 1
 
     def add_pomodoro_time(self, phase, portions):
         with self.db:

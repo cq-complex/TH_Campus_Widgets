@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "已经照到终点了！把做好的那部分好好收起，先歇。",
     "pomodoro.break_done": "灯还亮着，要不要从下一步比较容易的地方做起？",
     "sleep.schedule_has_classes": "火垂把灯挪近啦，照着第一节的名字看看地点，准备完就熄灯。",
-    "sleep.schedule_no_classes": "没课要赶呢。灯可以调低一点，留给自己一个慢慢醒的早晨。"
+    "sleep.schedule_no_classes": "没课要赶呢。灯可以调低一点，留给自己一个慢慢醒的早晨。",
+    "routine.wake_greeting": "{time} · 火垂把灯调亮一点啦。醒来先坐一坐，等阳光进来再出发。"
   },
   "dialect": {}
 }

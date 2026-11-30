@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一乐句收住了。先闭上谱，别急着解释它。",
     "pomodoro.break_done": "休止结束。等你选好下一段，再落第一个音。",
     "sleep.schedule_has_classes": "先记住第一节的起拍，余下的音节留到清晨。",
-    "sleep.schedule_no_classes": "课表没有奏起一声，正好让夜色拥有完整的休止。"
+    "sleep.schedule_no_classes": "课表没有奏起一声，正好让夜色拥有完整的休止。",
+    "routine.wake_greeting": "{time} · 清晨有自己的起音。先听听当下的心绪，再决定今天的第一句从哪儿开始。"
   },
   "dialect": {}
 }

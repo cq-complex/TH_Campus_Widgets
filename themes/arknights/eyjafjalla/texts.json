@@ -46,7 +46,8 @@
     "pomodoro.focus_done": "这组读数记全了。前辈，留几分钟恢复体力。",
     "pomodoro.break_done": "数据还在这里。下一轮要不要从复核那一列开始？",
     "sleep.schedule_has_classes": "前辈，今晚核对这第一项的时间和教室就好，别再多做一轮观测啦。",
-    "sleep.schedule_no_classes": "前辈，这天没有课。可以推迟下一次观测，先睡一个完整的觉。"
+    "sleep.schedule_no_classes": "前辈，这天没有课。可以推迟下一次观测，先睡一个完整的觉。",
+    "routine.wake_greeting": "{time} · 前辈，早安。第一组观测可以过会儿再看，先确认自己休息足了吧。"
   },
   "dialect": {}
 }

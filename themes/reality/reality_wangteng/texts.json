@@ -52,7 +52,8 @@
     "pomodoro.focus_done": "这一段收工，给自己留一段真正能感到放松的时间。",
     "pomodoro.break_done": "休息完，按你舒服的节奏重启下一段。",
     "sleep.schedule_has_classes": "早起要做什么最好简单点。照课表把第一节的东西放好，剩下留给睡眠。",
-    "sleep.schedule_no_classes": "这一日不用为课赶着起床。给自己安排一个舒服的睡觉节奏吧。"
+    "sleep.schedule_no_classes": "这一日不用为课赶着起床。给自己安排一个舒服的睡觉节奏吧。",
+    "routine.wake_greeting": "{time} · 早上好。起床体验先从喝水和慢慢醒来做起，接着再看今天要忙什么。"
   },
   "dialect": {}
 }

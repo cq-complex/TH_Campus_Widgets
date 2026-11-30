@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "单子结了。保存，休息。",
     "pomodoro.break_done": "回到路线。先确认下一站。",
     "sleep.schedule_has_classes": "先对第一节的时间和教室。包收好，就睡。",
-    "sleep.schedule_no_classes": "没课。先休息，其余醒了再排。"
+    "sleep.schedule_no_classes": "没课。先休息，其余醒了再排。",
+    "routine.wake_greeting": "{time} · 早。喝水，确认第一站。备齐再出门。"
   },
   "dialect": {}
 }

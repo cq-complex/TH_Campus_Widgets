@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "本段留档。把还拿不准的那张牌扣好再歇。",
     "pomodoro.break_done": "下一轮可以开始了，你想先翻哪一张？",
     "sleep.schedule_has_classes": "先把最早那一格核对清楚。其余日程不妨晚几个小时再揭开。",
-    "sleep.schedule_no_classes": "这一日的课堂牌面是空的。桌上不必留灯，先去休息吧。"
+    "sleep.schedule_no_classes": "这一日的课堂牌面是空的。桌上不必留灯，先去休息吧。",
+    "routine.wake_greeting": "{time} · 晨间的牌还没翻呢。先喝杯水，看看今天哪一张值得先拿起来。"
   },
   "dialect": {}
 }

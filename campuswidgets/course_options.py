@@ -129,6 +129,8 @@ class AttendanceEditor:
             checkbox.setAccessibleName(f"同时设置{label}")
             self.batch[field] = checkbox
             options.addWidget(checkbox)
+        self.choice.currentIndexChanged.connect(
+            lambda: self.batch["attendance"].setChecked(self.choice.currentData() != self.initial))
         form.addRow("同时设置同名或相似课程", options)
 
     def related_ids(self, records, edited, parent, tone):

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一页看完，你可以留个问题在书签背面。",
     "pomodoro.break_done": "从夹签处继续；先看看那个问题是否还成立。",
     "sleep.schedule_has_classes": "先把第一节的那行夹上书签，其余页可等醒来再读。",
-    "sleep.schedule_no_classes": "课表没写课程。这样的一页适合留白，也适合早点合上书。"
+    "sleep.schedule_no_classes": "课表没写课程。这样的一页适合留白，也适合早点合上书。",
+    "routine.wake_greeting": "{time} · 早安。翻到今天的书签处，先读清第一行，再决定要写多少。"
   },
   "dialect": {}
 }

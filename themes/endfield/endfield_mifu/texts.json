@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "打了个小小的通关标记啦！走开一会儿再回来。",
     "pomodoro.break_done": "回来看看地图吧，要不要先去那个没试过的角落？",
     "sleep.schedule_has_classes": "管理员，先在最早那节旁边画个小箭头，衣服和书都摆好就休息啦。",
-    "sleep.schedule_no_classes": "这日不用把路线排到教室，留一觉的空档给自己探点好梦吧。"
+    "sleep.schedule_no_classes": "这日不用把路线排到教室，留一觉的空档给自己探点好梦吧。",
+    "routine.wake_greeting": "{time} · 早呀，管理员！新一天的地图还没画满，先喝口水，再挑一条路。"
   },
   "dialect": {}
 }

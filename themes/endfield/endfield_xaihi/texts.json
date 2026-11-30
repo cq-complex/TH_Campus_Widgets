@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "信号已记下，是否复测可以等休息结束再决定。",
     "pomodoro.break_done": "校验窗口再次开放，请选择下一条输入。",
     "sleep.schedule_has_classes": "请核验最早的课堂信号以及地点，之后可以关闭监听。",
-    "sleep.schedule_no_classes": "没有检测到课堂信号，留一段安静时间让系统降噪。"
+    "sleep.schedule_no_classes": "没有检测到课堂信号，留一段安静时间让系统降噪。",
+    "routine.wake_greeting": "{time} · 清晨信号已接通。请在确认自身状态后，再打开第一路输入。"
   },
   "dialect": {}
 }

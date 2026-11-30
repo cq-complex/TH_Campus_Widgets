@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "找到路标啦！把它画在纸上，再倒回去坐一会儿。",
     "pomodoro.break_done": "好像可以出发了，这次给地图添哪一小段？",
     "sleep.schedule_has_classes": "先在课堂地图上画好第一站，别让明早的行囊落下一本书！",
-    "sleep.schedule_no_classes": "没有上课路标啦。晚上的地图可以收起来，不用为了找路晚睡。"
+    "sleep.schedule_no_classes": "没有上课路标啦。晚上的地图可以收起来，不用为了找路晚睡。",
+    "routine.wake_greeting": "{time} · 早上好！今天的地图先添一个早餐路标，剩下的醒透了再画。"
   },
   "dialect": {}
 }

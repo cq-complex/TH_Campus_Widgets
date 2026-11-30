@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段舞步练完了，记好容易踩错的那一拍。",
     "pomodoro.break_done": "脚步松下来了吗？从下一段的第一拍重新开始。",
     "sleep.schedule_has_classes": "对好最早那节的拍点，把上课要带的物件摆整齐，便可歇下来。",
-    "sleep.schedule_no_classes": "没有排练般的课堂节拍了。睡一睡，让脚步自己找回节奏。"
+    "sleep.schedule_no_classes": "没有排练般的课堂节拍了。睡一睡，让脚步自己找回节奏。",
+    "routine.wake_greeting": "{time} · 早安。让脚步先找到清晨的第一拍，其他舞步慢慢接上。"
   },
   "dialect": {}
 }

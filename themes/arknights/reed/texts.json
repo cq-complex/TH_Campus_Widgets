@@ -47,7 +47,8 @@
     "pomodoro.focus_done": "火苗稳下来了。写一笔进度，然后歇息吧。",
     "pomodoro.break_done": "取回那一簇火以前，先想好要照亮哪里。",
     "sleep.schedule_has_classes": "将第一节课要带的东西收在手边，剩下的火光可以放低一些。",
-    "sleep.schedule_no_classes": "课程表没有需要赶去的地方。安心把火拨低，让夜色歇稳。"
+    "sleep.schedule_no_classes": "课程表没有需要赶去的地方。安心把火拨低，让夜色歇稳。",
+    "routine.wake_greeting": "{time} · 晨光已经来了。先把手暖一暖，再从最容易照亮的一步起。"
   },
   "dialect": {}
 }

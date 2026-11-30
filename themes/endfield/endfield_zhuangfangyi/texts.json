@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "作业阶段结束。登记已完成部分，之后再安排后续。",
     "pomodoro.break_done": "恢复工作前核对条件，下一段按可执行的范围开工。",
     "sleep.schedule_has_classes": "先检查第一节的开课时间和教室，所需物资就绪后即刻休整。",
-    "sleep.schedule_no_classes": "课程清单无作业。按正常节律休息，无须额外备勤。"
+    "sleep.schedule_no_classes": "课程清单无作业。按正常节律休息，无须额外备勤。",
+    "routine.wake_greeting": "{time} · 请核对晨间作业安排。补给与准备完成后，再进入第一个工作时段。"
   },
   "dialect": {}
 }

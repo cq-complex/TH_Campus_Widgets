@@ -50,7 +50,8 @@
     "pomodoro.focus_done": "这一段已归档。请把待证的问题留在页边。",
     "pomodoro.break_done": "可以继续读取了，从最后一条确定的信息开始。",
     "sleep.schedule_has_classes": "将到场的最早时间记在索引上，其余页面不必今夜读完。",
-    "sleep.schedule_no_classes": "此日没有课程记载。让这张空白页暂时保持原样。"
+    "sleep.schedule_no_classes": "此日没有课程记载。让这张空白页暂时保持原样。",
+    "routine.wake_greeting": "{time} · 新的日期已写入索引。醒来以后，先给这一天留下一条属于你的记录。"
   },
   "dialect": {}
 }

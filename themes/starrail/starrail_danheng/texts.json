@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段可以归档了。标明待核证处，稍后再续。",
     "pomodoro.break_done": "查阅可继续。上次停在标记页，从那里开始。",
     "sleep.schedule_has_classes": "第一节的时间及地点在表首。复核这两项之后，可以关闭智库。",
-    "sleep.schedule_no_classes": "智库未列出课堂安排。将此日暂记为空，可按原作息休息。"
+    "sleep.schedule_no_classes": "智库未列出课堂安排。将此日暂记为空，可按原作息休息。",
+    "routine.wake_greeting": "{time} · 早安。昨日记录已在智库，今天先确认要查的第一项。"
   },
   "dialect": {}
 }

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "本段已登记。保存材料，下一笔交易等休息结束。",
     "pomodoro.break_done": "现在可以重开账页。先核对下一件事的条件。",
     "sleep.schedule_has_classes": "先核对第一项课堂委托的交付时间和地点，登记之后便停止营业。",
-    "sleep.schedule_no_classes": "课表委托栏空白。关好账页，保留一段能真正休息的时间。"
+    "sleep.schedule_no_classes": "课表委托栏空白。关好账页，保留一段能真正休息的时间。",
+    "routine.wake_greeting": "{time} · 晨间账页已开。先登记体力补给，再处理第一笔需要交付的事项。"
   },
   "dialect": {}
 }

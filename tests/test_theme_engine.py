@@ -1,7 +1,10 @@
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+
+from PySide6.QtGui import QImage
 
 from campuswidgets import theme_engine as themes
 from campuswidgets.theme_engine.migration import canonical_id
@@ -10,6 +13,26 @@ from campuswidgets.theme_rotation import RotationOptions
 
 
 class ThemeEngineTests(unittest.TestCase):
+    def test_avatar_only_directories_and_manifest_selected_webp(self):
+        reserved = themes.RESOURCE_ROOT / "arknights" / "spuria"
+        self.assertTrue((reserved / "avatar.png").is_file())
+        self.assertIsNone(themes.ENGINE.theme("spuria"))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "arknights" / "sample"
+            folder.mkdir(parents=True)
+            manifest = dict(schema_version=1, id="sample", game="arknights", name="Sample",
+                            tone_name="Sample", accent="blue", avatar="avatar.webp")
+            (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (folder / "texts.json").write_text('{"normal": {}, "dialect": {}}', encoding="utf-8")
+            image = QImage(4, 4, QImage.Format.Format_RGB32)
+            image.fill(0)
+            self.assertTrue(image.save(str(folder / "avatar.webp")))
+            self.assertTrue(image.save(str(folder / "avatar.png")))
+            loaded = themes.read_theme(root, "arknights", "sample")
+            self.assertEqual(loaded.avatar.name, "avatar.webp")
+            self.assertFalse(QImage(str(loaded.avatar)).isNull())
+
     def test_catalog_validation_and_personalized_coverage(self):
         issues, coverage = validate()
         self.assertEqual(issues, [])

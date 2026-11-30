@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段可以合拢了。写下还有谁、还有什么待确认。",
     "pomodoro.break_done": "休息够了就择一项继续，急事也值得静下来做。",
     "sleep.schedule_has_classes": "你且对照最早一节备好东西，夜里的剩余时间留给自己。",
-    "sleep.schedule_no_classes": "课表没有催你早起。就让事情安静片刻，醒了再说。"
+    "sleep.schedule_no_classes": "课表没有催你早起。就让事情安静片刻，醒了再说。",
+    "routine.wake_greeting": "{time} · 清晨宜从容。把早饭吃完，再把今天要照料的人和事列出来。"
   },
   "dialect": {}
 }

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "手头这一处料理完了，把记号留在原地再歇。",
     "pomodoro.break_done": "气息已定，从你最能下手的那一步继续。",
     "sleep.schedule_has_classes": "把第一节的到场时辰记好。其他作业收在一旁，先调匀呼吸。",
-    "sleep.schedule_no_classes": "课表并无待办。让环境安静一阵，自己也早些安歇。"
+    "sleep.schedule_no_classes": "课表并无待办。让环境安静一阵，自己也早些安歇。",
+    "routine.wake_greeting": "{time} · 管理员，晨间好。先把呼吸调匀，手能照看的一处便是今天的起点。"
   },
   "dialect": {}
 }

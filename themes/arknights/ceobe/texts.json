@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "做完这段啦！把东西放在找得着的地方再跑。",
     "pomodoro.break_done": "我回来啦，下一件要做什么，让我也看看！",
     "sleep.schedule_has_classes": "第一节最先到！小刻提醒你把用得上的东西塞到包里面噢。",
-    "sleep.schedule_no_classes": "课表空空的！睡醒再去找好吃的，先睡才有力气找。"
+    "sleep.schedule_no_classes": "课表空空的！睡醒再去找好吃的，先睡才有力气找。",
+    "routine.wake_greeting": "{time} · 博士起床啦！小刻醒来第一件事是找早餐，你也先吃一点吧。"
   },
   "dialect": {}
 }

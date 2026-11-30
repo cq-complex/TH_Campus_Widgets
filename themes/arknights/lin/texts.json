@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一页可以落款。清单收好，再歇片刻。",
     "pomodoro.break_done": "把帘掀开之前，先对一下下一件事的来由。",
     "sleep.schedule_has_classes": "先对好首笔到场的时辰，把课本归到一处，夜里就能安心些。",
-    "sleep.schedule_no_classes": "账上没有课程条目。把帘放下，留足一段能睡熟的时间。"
+    "sleep.schedule_no_classes": "账上没有课程条目。把帘放下，留足一段能睡熟的时间。",
+    "routine.wake_greeting": "{time} · 早。把帘拉开，先理好手边，再对一下今天的第一笔。"
   },
   "dialect": {
     "test_message": "博士，條提示送到喇。事有先後，呢一項先睇清楚，再排後面嗰啲。",
@@ -113,6 +114,7 @@
     "pomodoro.focus_done": "呢頁可以收好喇，留低交代再唞。",
     "pomodoro.break_done": "夠鐘喇。返到嚟先睇吓下筆由邊度起。",
     "sleep.schedule_has_classes": "睇清第一堂幾點同邊間課室，書擺好，帘可以落喇。",
-    "sleep.schedule_no_classes": "課表冇要到場嘅堂，個鐘唔使催，去休息啦。"
+    "sleep.schedule_no_classes": "課表冇要到場嘅堂，個鐘唔使催，去休息啦。",
+    "routine.wake_greeting": "{time} · 早晨。簾掀一半先，飲啖水，再睇今日頭一筆。"
   }
 }

@@ -52,7 +52,8 @@
     "pomodoro.focus_done": "这一轮结束。现在先记实际进度，下一轮再优化。",
     "pomodoro.break_done": "准备开始的话，先说清下一段可验证的结果。",
     "sleep.schedule_has_classes": "把第一节的时间、地点走查一次，准备事项做完就关灯休息。",
-    "sleep.schedule_no_classes": "课程计划为空。把可支配的时间先留给睡眠，醒来再排新事项。"
+    "sleep.schedule_no_classes": "课程计划为空。把可支配的时间先留给睡眠，醒来再排新事项。",
+    "routine.wake_greeting": "{time} · 早上好。先吃早餐，然后定一个今天能交付、能验收的小结果。"
   },
   "dialect": {}
 }

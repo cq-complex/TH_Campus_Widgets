@@ -35,6 +35,7 @@ from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
+from .todo_panel import TodoPanel
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, font_stylesheet, scaled_size
 from .widgets import WidgetsPanel
@@ -372,7 +373,7 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "倒数日", "小部件")):
+        for index, label in enumerate(("课程", "事件", "倒数日", "小部件", self.copy_text("todo.tab"))):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
@@ -464,6 +465,9 @@ class CampusWindow(QWidget):
         self.widgets_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.widgets_scroll.setWidget(self.widgets)
         self.pages.addWidget(self.widgets_scroll)
+        self.todo = TodoPanel(store.todos, self.copy_text, self)
+        self.pages.addWidget(self.todo)
+        self.tabs[4].setProperty("tone_dynamic", True)
         footer = QHBoxLayout()
         self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
@@ -564,7 +568,7 @@ class CampusWindow(QWidget):
 
     @property
     def group(self):
-        return ("courses", "events", "days", "widgets")[self.pages.currentIndex()]
+        return ("courses", "events", "days", "widgets", "todos")[self.pages.currentIndex()]
 
     def switch(self, index):
         self.pages.setCurrentIndex(index)
@@ -795,6 +799,8 @@ class CampusWindow(QWidget):
         rephrase_widgets(self, text_tone)
         rephrase_widgets(self.countdown_overlay, text_tone)
         self.week_view_button.setText(self.copy_text("timetable.week_view"))
+        self.tabs[4].setText(self.copy_text("todo.tab"))
+        self.todo.apply_copy()
         bg, text, muted, field, border, accent, alt = (colors[key] for key in (
             "bg", "text", "muted", "field", "border", "accent", "alt"
         ))
@@ -1467,6 +1473,9 @@ class CampusWindow(QWidget):
         reminders = []
         notices = []
         sleep_reminder = self.widgets.tick(now)
+        greeting = self.widgets.wake_greeting(now)
+        if greeting:
+            self.notify(self.copy_text("routine.wake_title"), greeting, page=3)
         try:
             if self.reminder_action.isChecked():
                 reminders = self.store.claim_reminders(now)

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "走到记号这里了！把发现写下来，休息时间你挑。",
     "pomodoro.break_done": "补给好了就翻开地图，看看下一站离这里多远。",
     "sleep.schedule_has_classes": "先在地图上圈住第一站教室，再把书包当探险补给收好！",
-    "sleep.schedule_no_classes": "课表一片空白！不用赶遗迹开门，醒来再选想探的地方。"
+    "sleep.schedule_no_classes": "课表一片空白！不用赶遗迹开门，醒来再选想探的地方。",
+    "routine.wake_greeting": "{time} · 新地图开啦！把早餐补给收下，醒透以后先圈一处今天想去的地方。"
   },
   "dialect": {}
 }

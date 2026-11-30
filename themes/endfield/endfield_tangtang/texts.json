@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这部分拼起来了！先把松动的地方标好，再离桌。",
     "pomodoro.break_done": "桌面还留着前一轮的图纸，现在选下一处继续。",
     "sleep.schedule_has_classes": "把第一节要用的东西装进盒子，省得早起先翻一遍零件。",
-    "sleep.schedule_no_classes": "桌上没有课堂任务卡。把工具收拢，就能放心离开工位。"
+    "sleep.schedule_no_classes": "桌上没有课堂任务卡。把工具收拢，就能放心离开工位。",
+    "routine.wake_greeting": "{time} · 管理员，早！桌上散着今天第一块要拼的东西，手指活动开了再拿。"
   },
   "dialect": {}
 }

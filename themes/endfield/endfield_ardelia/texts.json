@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "样本整理完成了，放进该放的盒子，才好休息。",
     "pomodoro.break_done": "仪器准备好啦。想从哪一个待观测点重新开始？",
     "sleep.schedule_has_classes": "管理员，先核对第一组课程时间，材料放在盒里，就能暂停观测休息。",
-    "sleep.schedule_no_classes": "这天没有课程样本需要看呢。管理员，现在可以让眼睛也休息了。"
+    "sleep.schedule_no_classes": "这天没有课程样本需要看呢。管理员，现在可以让眼睛也休息了。",
+    "routine.wake_greeting": "{time} · 管理员，早上好！清晨先观察一下自己的状态，仪器可以等准备好再开。"
   },
   "dialect": {}
 }

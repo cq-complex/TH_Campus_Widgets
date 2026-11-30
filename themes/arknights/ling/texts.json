@@ -47,7 +47,8 @@
     "pomodoro.focus_done": "这一卷写到这儿，后半句醒一醒再续。",
     "pomodoro.break_done": "时辰到了。若有新念头，便从头一行起笔。",
     "sleep.schedule_has_classes": "把头一节的时辰记在卷首，后面的留待醒时翻看。",
-    "sleep.schedule_no_classes": "无课的一日，正好让这一卷合上，先听风入梦。"
+    "sleep.schedule_no_classes": "无课的一日，正好让这一卷合上，先听风入梦。",
+    "routine.wake_greeting": "{time} · 清晨好。卷还没展开，先听完这阵风，再决定头一行写什么。"
   },
   "dialect": {
     "test_message": "博士，笺到咧？那就嫽。先试这么一回，到了时辰再来喊你。",
@@ -88,6 +89,7 @@
     "pomodoro.focus_done": "这卷写到这里咧，余下的过会儿再写。",
     "pomodoro.break_done": "歇够咧，下一卷从你想写的那行起。",
     "sleep.schedule_has_classes": "头一节啥时辰先记下咧，书都收好，咱就歇。",
-    "sleep.schedule_no_classes": "这日没课咧，卷先合上，嫑再熬咧。"
+    "sleep.schedule_no_classes": "这日没课咧，卷先合上，嫑再熬咧。",
+    "routine.wake_greeting": "{time} · 天亮咧，起来喝口水，卷先别忙着翻咧。"
   }
 }

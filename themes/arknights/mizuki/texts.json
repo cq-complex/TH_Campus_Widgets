@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这一程漂到了岸边，把找到的东西先收好。",
     "pomodoro.break_done": "潮水回来了。下一程你想捞起哪一个念头？",
     "sleep.schedule_has_classes": "看清第一节课在哪里靠岸。东西放好后，让杂念跟着潮水退吧。",
-    "sleep.schedule_no_classes": "课表里没有要停靠的站，交给潮水一段安静的时间吧。"
+    "sleep.schedule_no_classes": "课表里没有要停靠的站，交给潮水一段安静的时间吧。",
+    "routine.wake_greeting": "{time} · 晨潮来了。窗外亮了一些，醒醒神之后再选今天第一处靠岸的地方吧。"
   },
   "dialect": {}
 }

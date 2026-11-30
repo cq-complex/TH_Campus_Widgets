@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这一式已收，记住重心，再舒展片刻。",
     "pomodoro.break_done": "气息已匀，择下一式重立起手。",
     "sleep.schedule_has_classes": "先明第一节的时辰，整束书具，再安心调息入睡。",
-    "sleep.schedule_no_classes": "这一日课表清静。晨起不急练新式，先让心息养足。"
+    "sleep.schedule_no_classes": "这一日课表清静。晨起不急练新式，先让心息养足。",
+    "routine.wake_greeting": "{time} · 早安。先舒肩调息，站稳之后再起今日第一式。"
   },
   "dialect": {
     "test_message": "提示收到冇？收到就好。莫慌，把时辰定准，再一步步来。",
@@ -90,6 +91,7 @@
     "pomodoro.focus_done": "这一式练完了，把重心记到，再歇一下。",
     "pomodoro.break_done": "歇好了就起手，下一式慢慢来，莫慌。",
     "sleep.schedule_has_classes": "先把第一节的时辰看清白，书收好就歇撒。",
-    "sleep.schedule_no_classes": "没课咧，莫忙着起个大早，先把觉睡够。"
+    "sleep.schedule_no_classes": "没课咧，莫忙着起个大早，先把觉睡够。",
+    "routine.wake_greeting": "{time} · 起来把肩松一哈撒，先过个早，再起今日第一式。"
   }
 }

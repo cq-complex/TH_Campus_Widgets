@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一遍结束啦！记住最好的一次，留到下一轮再练。",
     "pomodoro.break_done": "准备起手？先松松肩，选一个要改的地方就够了。",
     "sleep.schedule_has_classes": "管理员，确认第一节在哪儿报到！书包整好之后，不许偷偷再加练。",
-    "sleep.schedule_no_classes": "这天没有课堂列队。把剑放好，安心睡一觉再来找我吧。"
+    "sleep.schedule_no_classes": "这天没有课堂列队。把剑放好，安心睡一觉再来找我吧。",
+    "routine.wake_greeting": "{time} · 管理员早！先松松肩，早餐吃完再练今天的第一个动作。"
   },
   "dialect": {}
 }

@@ -84,13 +84,16 @@ def read_theme(root, game, key):
     texts = read_document(folder / "texts.json")
     if (manifest["id"], manifest["game"]) != (key, game):
         raise ValueError(f"Theme manifest identity does not match {folder}")
+    avatar = manifest.get("avatar")
+    if avatar is not None and avatar not in ("avatar.png", "avatar.webp"):
+        raise ValueError(f"Invalid avatar filename in {folder}: {avatar}")
     normal, dialect = texts["normal"], texts["dialect"]
     for section in (normal, dialect):
         if not isinstance(section, dict) or any(not isinstance(value, str) for value in section.values()):
             raise ValueError(f"Expected text maps in {folder}")
     return Theme(key, game, manifest["name"], manifest["tone_name"], manifest["accent"],
                  folder, normal, dialect, manifest.get("dialect", {}),
-                 resource_path(folder, manifest["avatar"]) if "avatar" in manifest else None,
+                 resource_path(folder, avatar) if avatar is not None else None,
                  {variant: {state: resource_path(folder, path) for state, path in files.items()}
                   for variant, files in manifest.get("pets", {}).items()}, manifest.get("counterpart"))
 

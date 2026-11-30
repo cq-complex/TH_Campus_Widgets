@@ -50,7 +50,8 @@
     "pomodoro.focus_done": "本轮记录完成了。博士，这几分钟可以留给自己。",
     "pomodoro.break_done": "我们继续吧，先确认您最想完成哪一项。",
     "sleep.schedule_has_classes": "博士，先看看第一节要带什么。准备妥当了，我们就安心休息吧。",
-    "sleep.schedule_no_classes": "博士，课表上留出一天空白了。您可以用自己的步调醒来。"
+    "sleep.schedule_no_classes": "博士，课表上留出一天空白了。您可以用自己的步调醒来。",
+    "routine.wake_greeting": "{time} · 博士，早上好。我们从一件轻松的小事开始，今天也可以慢慢走稳。"
   },
   "dialect": {}
 }

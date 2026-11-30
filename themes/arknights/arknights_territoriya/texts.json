@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一节撰毕。日期和归档位置都记好，再停笔。",
     "pomodoro.break_done": "纸页已经整理好，可以从下一条可核实的记录开始。",
     "sleep.schedule_has_classes": "把最早到场的日期和地点记在日历首行，便可封笔。",
-    "sleep.schedule_no_classes": "这日的课程栏未见登记。可将它留作一段不必赶时刻的时间。"
+    "sleep.schedule_no_classes": "这日的课程栏未见登记。可将它留作一段不必赶时刻的时间。",
+    "routine.wake_greeting": "{time} · 晨间记录开始。日期已对齐，从第一项可以核实的安排起笔。"
   },
   "dialect": {}
 }

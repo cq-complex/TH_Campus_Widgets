@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这盘能端了！关火歇歇，收尾留给下一趟。",
     "pomodoro.break_done": "歇够就回来，先把下一盘要用的料摆好。",
     "sleep.schedule_has_classes": "第一节几时开锅先看明白，书放齐了就收灶。",
-    "sleep.schedule_no_classes": "课表没开单，锅可以先盖上。醒了再想吃点什么。"
+    "sleep.schedule_no_classes": "课表没开单，锅可以先盖上。醒了再想吃点什么。",
+    "routine.wake_greeting": "{time} · 灶还没开呢。先喝口水，再想今天第一锅煮点什么。"
   },
   "dialect": {
     "test_message": "博士，俺递的这张小票瞧见没？先试一闷儿，到点再给您端上来。",
@@ -90,6 +91,7 @@
     "pomodoro.focus_done": "这盘做全还了，收灶歇会儿吧。",
     "pomodoro.break_done": "歇够就回来，下一盘的料先摆上。",
     "sleep.schedule_has_classes": "头一节几点开张先瞅明白，书拾掇齐就收灶。",
-    "sleep.schedule_no_classes": "课表没单子，俺看你先睡个全还觉吧。"
+    "sleep.schedule_no_classes": "课表没单子，俺看你先睡个全还觉吧。",
+    "routine.wake_greeting": "{time} · 天亮喽，起来喝口水，俺等您醒明白了再开灶。"
   }
 }

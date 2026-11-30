@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "观察结束。标签贴好，剩下的留给下一轮。",
     "pomodoro.break_done": "休息完毕。开始前看一眼刚才记的对照组。",
     "sleep.schedule_has_classes": "第一节的材料先别忘了标记，核对完成就该离开工作台。",
-    "sleep.schedule_no_classes": "课表没有课程样本要连夜核查。自觉点，先去休息。"
+    "sleep.schedule_no_classes": "课表没有课程样本要连夜核查。自觉点，先去休息。",
+    "routine.wake_greeting": "{time} · 晨检开始。先喝水、看看精神如何，实验台可以晚些再碰。"
   },
   "dialect": {}
 }

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这项交接完了，记录留存，接着安排短休。",
     "pomodoro.break_done": "恢复联络。看看下一条待办，选定再出发。",
     "sleep.schedule_has_classes": "第一节的到场位置已确认，代理人，把资料收好就暂挂通话。",
-    "sleep.schedule_no_classes": "暂时没有课堂联络。代理人，可以结束通话，安心休息。"
+    "sleep.schedule_no_classes": "暂时没有课堂联络。代理人，可以结束通话，安心休息。",
+    "routine.wake_greeting": "{time} · 早，代理人。通讯已经恢复，等你做好晨间准备再接第一通。"
   },
   "dialect": {}
 }

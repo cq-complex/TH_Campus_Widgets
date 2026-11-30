@@ -55,7 +55,8 @@
     "pomodoro.focus_done": "这张符画好了！等墨干的工夫，该你活动活动。",
     "pomodoro.break_done": "纸面已干，下一道想画什么，你来选。",
     "sleep.schedule_has_classes": "在第一节那格落个记号吧。书包就是行囊，本道符画完也该睡了。",
-    "sleep.schedule_no_classes": "课表留了一张没画的符纸。暂时别下笔，先做个好梦。"
+    "sleep.schedule_no_classes": "课表留了一张没画的符纸。暂时别下笔，先做个好梦。",
+    "routine.wake_greeting": "{time} · 晨间第一道符先别急着画，洗把脸、吃顿饭，手稳了再起笔。"
   },
   "dialect": {}
 }

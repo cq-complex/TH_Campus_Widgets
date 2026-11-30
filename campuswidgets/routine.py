@@ -14,6 +14,13 @@ def next_bedtime(now, bedtime):
     return today if now < today else today + timedelta(days=1)
 
 
+def pending_wake_greeting(now, bedtime, wake_time):
+    wake = datetime.combine(now.date(), wake_time)
+    if wake <= now < min(next_bedtime(wake, bedtime), wake + timedelta(hours=3)):
+        return wake
+    return None
+
+
 def pending_bedtime_reminder(now, bedtime, lead):
     target = next_bedtime(now, bedtime)
     if lead:

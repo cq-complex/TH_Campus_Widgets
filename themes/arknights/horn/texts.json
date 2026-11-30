@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段行动结束。交代未完事项，再解散。",
     "pomodoro.break_done": "整队前确认状态。可以承受的任务才排进下一段。",
     "sleep.schedule_has_classes": "确认第一节的到场要求，物品就位后便进入休整。",
-    "sleep.schedule_no_classes": "课程无人值守也没关系。把休整排上，确保睡够。"
+    "sleep.schedule_no_classes": "课程无人值守也没关系。把休整排上，确保睡够。",
+    "routine.wake_greeting": "{time} · 晨间整备开始。先补给、整理要带的东西，再确认第一项任务。"
   },
   "dialect": {}
 }

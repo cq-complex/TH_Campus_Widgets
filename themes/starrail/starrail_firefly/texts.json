@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "走到这里已经很好了，留下一个记号，我们等会儿再出发。",
     "pomodoro.break_done": "休息过了，下一段去哪里，就听你的。",
     "sleep.schedule_has_classes": "我们先确认最早那一站的教室，再把够用的东西放在手边吧。",
-    "sleep.schedule_no_classes": "这天没有要赶去上课的地方。你可以睡一会儿，把清晨还给自己。"
+    "sleep.schedule_no_classes": "这天没有要赶去上课的地方。你可以睡一会儿，把清晨还给自己。",
+    "routine.wake_greeting": "{time} · 早安。趁天还温柔，我们先给自己几分钟，之后再决定第一站去哪儿。"
   },
   "dialect": {}
 }

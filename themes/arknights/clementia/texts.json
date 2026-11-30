@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "本段结案。把未解决事项写进下一份记录。",
     "pomodoro.break_done": "下一轮可开始，先复核你准备接手的那一项。",
     "sleep.schedule_has_classes": "核实首个到场时段，材料集中放置，余事留待休息后处理。",
-    "sleep.schedule_no_classes": "课程表可以封存一日。休息完成前无须重新排布它。"
+    "sleep.schedule_no_classes": "课程表可以封存一日。休息完成前无须重新排布它。",
+    "routine.wake_greeting": "{time} · 晨间记录开放。请确认身体状态和首项任务，准备好再签收。"
   },
   "dialect": {}
 }

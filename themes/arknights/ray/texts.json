@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这段追踪结束，标下位置就撤回歇一会儿。",
     "pomodoro.break_done": "准备好了就沿标记再查一段，不用一口气找齐。",
     "sleep.schedule_has_classes": "先确认最近的那个标记点，就是第一节的教室。确认后就把目镜收好。",
-    "sleep.schedule_no_classes": "没有课要循迹追赶。把记录册合上，先歇过夜再出发。"
+    "sleep.schedule_no_classes": "没有课要循迹追赶。把记录册合上，先歇过夜再出发。",
+    "routine.wake_greeting": "{time} · 早。先让目光适应光线，今天的第一条踪迹不必马上追。"
   },
   "dialect": {}
 }

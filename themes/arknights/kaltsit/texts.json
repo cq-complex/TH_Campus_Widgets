@@ -142,7 +142,8 @@
     "pomodoro.focus_done": "记录结论。体力恢复之后再考虑扩大范围。",
     "pomodoro.break_done": "检查状态，下一段只设一个目标。",
     "sleep.schedule_has_classes": "博士，核对第一节的时间和地点。其余准备可以留到醒来之后。",
-    "sleep.schedule_no_classes": "课表空出了一天。请把这段空档用于恢复体力。"
+    "sleep.schedule_no_classes": "课表空出了一天。请把这段空档用于恢复体力。",
+    "routine.wake_greeting": "{time} · 博士，先补充水分，再检查今天的安排。把体力留给真正需要处理的事。"
   },
   "dialect": {}
 }

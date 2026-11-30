@@ -55,7 +55,8 @@
     "pomodoro.focus_done": "嗯，这段做完了，把书合上歇会儿。",
     "pomodoro.break_done": "醒了的话慢慢挑下一件，我还没站起来呢。",
     "sleep.schedule_has_classes": "第一节最早……你先把书放好，我就不提醒第二遍啦。",
-    "sleep.schedule_no_classes": "没有课哦，那我也放心趴一会儿了。你记得一起睡。"
+    "sleep.schedule_no_classes": "没有课哦，那我也放心趴一会儿了。你记得一起睡。",
+    "routine.wake_greeting": "{time} · 博士……到起床时间了。先坐起来缓一会儿，别急着把被子全掀开。"
   },
   "dialect": {}
 }

@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这幕可以落了，别把返场也算进来。",
     "pomodoro.break_done": "观众席安静了。下一幕由你决定从哪里开。",
     "sleep.schedule_has_classes": "下一场的开幕时间就在这里，别顺手在睡前给自己加戏。",
-    "sleep.schedule_no_classes": "没有课堂排演！空出来的这一幕，可以留给梦里。"
+    "sleep.schedule_no_classes": "没有课堂排演！空出来的这一幕，可以留给梦里。",
+    "routine.wake_greeting": "{time} · 醒啦？晨场开幕就先看一眼剧本，别连主角要做什么都忘了。"
   },
   "dialect": {}
 }

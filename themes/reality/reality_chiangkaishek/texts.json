@@ -54,7 +54,8 @@
     "pomodoro.focus_done": "此节已毕，手记数语，稍作休整。",
     "pomodoro.break_done": "既休，再定一事，从明白处着手。",
     "sleep.schedule_has_classes": "按表察明首课时地，书具预备齐全，即可安寝。",
-    "sleep.schedule_no_classes": "课表此日无课。可照常安寝，醒后再续手记。"
+    "sleep.schedule_no_classes": "课表此日无课。可照常安寝，醒后再续手记。",
+    "routine.wake_greeting": "{time} · 晨起宜先整衣进食，今日所务，择其一端而行。"
   },
   "dialect": {}
 }

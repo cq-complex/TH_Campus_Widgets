@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这一段落子已定，记下局部，暂且封盘。",
     "pomodoro.break_done": "休整已毕，先看清局面，再启下一手。",
     "sleep.schedule_has_classes": "请先看定头一手的时刻。其余变招，交由清醒时推演。",
-    "sleep.schedule_no_classes": "这日没有课堂对局。可收棋安寝，留着心神醒来再用。"
+    "sleep.schedule_no_classes": "这日没有课堂对局。可收棋安寝，留着心神醒来再用。",
+    "routine.wake_greeting": "{time} · 清晨第一手宜缓。先看一眼局面，再从最清楚的一处落子。"
   },
   "dialect": {
     "test_message": "博士，咯一子是试摆的，看到了啵？看到就好，真到点再落子。",
@@ -90,6 +91,7 @@
     "pomodoro.focus_done": "咯截已经落定哒，记一笔就停。",
     "pomodoro.break_done": "歇完哒，睇清下一步再落子。",
     "sleep.schedule_has_classes": "头一节几点开场，先看清咯一格，收齐就困。",
-    "sleep.schedule_no_classes": "咯日冇课哒，棋子盖起，莫霸蛮熬。"
+    "sleep.schedule_no_classes": "咯日冇课哒，棋子盖起，莫霸蛮熬。",
+    "routine.wake_greeting": "{time} · 醒哒？先莫霸蛮赶，早饭吃好再落头一手。"
   }
 }

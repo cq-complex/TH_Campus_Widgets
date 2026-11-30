@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "送达了！保存签收信息，下一程等你歇好再定。",
     "pomodoro.break_done": "好啦，下一批有什么，先挑一件装进包里。",
     "sleep.schedule_has_classes": "管理员，第一份到场清单放在行囊上面了。补给就位，这趟可以停靠。",
-    "sleep.schedule_no_classes": "没有课堂收件点，背包可以放下。睡醒后想去哪儿再慢慢决定。"
+    "sleep.schedule_no_classes": "没有课堂收件点，背包可以放下。睡醒后想去哪儿再慢慢决定。",
+    "routine.wake_greeting": "{time} · 管理员，晨间出发单我帮你压在包上了。先补给，再装第一件。"
   },
   "dialect": {}
 }

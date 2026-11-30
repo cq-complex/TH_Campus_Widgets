@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "测完啦！记好读数，记得把电源切掉再去歇。",
     "pomodoro.break_done": "工台可以重新上电。选一项还没排除的故障吧。",
     "sleep.schedule_has_classes": "先读第一条日程！把明早要带的零件和书都归位，然后关台灯。",
-    "sleep.schedule_no_classes": "没有课表叫你来工台啦！先关电源，醒来再试新点子。"
+    "sleep.schedule_no_classes": "没有课表叫你来工台啦！先关电源，醒来再试新点子。",
+    "routine.wake_greeting": "{time} · 早安！身体先空载启动一下，喝过水再去按工台上的开关。"
   },
   "dialect": {}
 }

@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这一幅暂且收笔。修改的地方留个记号便是。",
     "pomodoro.break_done": "墨色定了。倘若还想画，另起一笔。",
     "sleep.schedule_has_classes": "只在第一节旁落一笔作记，别在睡前把整张课表描一遍。",
-    "sleep.schedule_no_classes": "这一日留白即可。把笔搁下，醒来再决定要不要添一笔。"
+    "sleep.schedule_no_classes": "这一日留白即可。把笔搁下，醒来再决定要不要添一笔。",
+    "routine.wake_greeting": "{time} · 醒了？先看窗外的光，别急着把一整天空白都填掉。"
   },
   "dialect": {
     "test_message": "倷阿看得见？一笔试墨罢哉。正经事体，到辰光再提醒倷。",
@@ -89,6 +90,7 @@
     "pomodoro.focus_done": "搿张先画到此地，记一记就好歇哉。",
     "pomodoro.break_done": "墨色定哉，倷想好哉再落下一笔。",
     "sleep.schedule_has_classes": "倷先看清爽头一节个辰光，书放好就歇哉。",
-    "sleep.schedule_no_classes": "搿日呒课，画留白，倷好好困一觉。"
+    "sleep.schedule_no_classes": "搿日呒课，画留白，倷好好困一觉。",
+    "routine.wake_greeting": "{time} · 倷醒哉？先看看窗外头，搿张白纸过歇再落笔。"
   }
 }

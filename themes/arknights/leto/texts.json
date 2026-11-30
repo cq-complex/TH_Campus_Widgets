@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这段节奏完整落地了。把最好的一拍记住再歇！",
     "pomodoro.break_done": "下半场预备，挑一句你想从头跟上的节奏。",
     "sleep.schedule_has_classes": "第一节开场在哪儿？确认一下，把书都放在伸手能拿的地方！",
-    "sleep.schedule_no_classes": "这一日没有课程节拍要抢。先让脚底和脑袋都睡个够吧。"
+    "sleep.schedule_no_classes": "这一日没有课程节拍要抢。先让脚底和脑袋都睡个够吧。",
+    "routine.wake_greeting": "{time} · 早场第一拍到啦！先从床边站稳，今天的节奏你自己踩。"
   },
   "dialect": {}
 }

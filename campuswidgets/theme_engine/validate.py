@@ -16,6 +16,8 @@ pomodoro.focus_note pomodoro.break_note pomodoro.paused timetable.week_view
 pomodoro.today_totals pomodoro.focus_total pomodoro.break_total pomodoro.summary_duration
 pomodoro.progress_mode pomodoro.progress_increase pomodoro.progress_decrease pomodoro.progress_earn_rest
 pomodoro.restore_default_durations sleep.schedule_has_classes sleep.schedule_no_classes sleep.schedule_error
+routine.wake_time routine.enable_wake routine.wake_title
+todo.tab todo.title todo.progress todo.completed todo.add todo.child todo.edit todo.delete todo.up todo.down todo.error
 """.split()
 FIELDS = {key: frozenset() for key in NO_FIELDS}
 FIELDS.update({
@@ -26,6 +28,7 @@ FIELDS.update({
         "remove_event_question": "name", "remove_term_question": "name", "term_list_detail": "start weeks",
         "widget.0": "time", "pomodoro.totals": "focus break", "pomodoro.end_time": "phase clock",
         "timetable.current_period": "name", "sleep.schedule_today": "day", "sleep.schedule_tomorrow": "day",
+        "routine.wake_greeting": "time", "todo.confirm_delete": "name", "todo.confirm_item": "name",
     }.items()
 })
 FIELDS.update({f"event_countdown.{i}": frozenset(("action",)) for i in range(4)})
@@ -39,6 +42,7 @@ PERSONAL = {key for key in REQUIRED if key.startswith(("attendance.", "event_cou
 PERSONAL.update(("test_message", "empty_courses", "countdown_day", "quota_reset"))
 PERSONAL.update(("pomodoro.focus_note", "pomodoro.break_note", "pomodoro.focus_done", "pomodoro.break_done"))
 PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
+PERSONAL.add("routine.wake_greeting")
 
 
 def placeholders(key, template):

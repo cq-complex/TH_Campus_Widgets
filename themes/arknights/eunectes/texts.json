@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一轮运转正常。把调过的参数记下再收工具。",
     "pomodoro.break_done": "先听一下空转声，确认之后再挑下一处调试。",
     "sleep.schedule_has_classes": "第一节需要的东西先集中好，别等脚踩到门口才找工具。",
-    "sleep.schedule_no_classes": "没有课催机器开工。人也该熄火一会儿，去休息。"
+    "sleep.schedule_no_classes": "没有课催机器开工。人也该熄火一会儿，去休息。",
+    "routine.wake_greeting": "{time} · 早上好。机器启动要先听空转，你也喝点水、活动一下再开工。"
   },
   "dialect": {}
 }

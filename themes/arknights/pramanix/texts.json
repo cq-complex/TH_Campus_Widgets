@@ -49,7 +49,8 @@
     "pomodoro.focus_done": "这一段到这里。合上书，让心绪慢慢安静下来。",
     "pomodoro.break_done": "钟声又近了；下一段从最清楚的那句话开始。",
     "sleep.schedule_has_classes": "看清第一节开始之时，再让书页与钟声一同安静下来。",
-    "sleep.schedule_no_classes": "课表上没有要等的钟声，不妨给自己一个安静的清晨。"
+    "sleep.schedule_no_classes": "课表上没有要等的钟声，不妨给自己一个安静的清晨。",
+    "routine.wake_greeting": "{time} · 晨风已经到了。等心绪安定，再让今日第一声钟响。"
   },
   "dialect": {}
 }

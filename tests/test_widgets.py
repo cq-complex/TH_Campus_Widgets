@@ -5,12 +5,17 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
 
-from campuswidgets.appearance import AVATAR_FILES, PRESETS, THEME_GROUPS, TONES
 from campuswidgets.quota import QuotaReader, QuotaWindow, due_quota_resets, parse_quota, quota_level
 from campuswidgets.routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
-from campuswidgets.theme_engine import DIALECTS, text
-from campuswidgets.widget_copy import QUOTA_RESET_VOICES, QUOTA_VOICES, WIDGET_COPY
+from campuswidgets.theme_engine import DIALECTS, ENGINE, PRESETS, THEME_GROUPS, TONES, text
 
+
+
+AVATAR_FILES = {key: theme.avatar.relative_to(theme.folder.parent.parent).as_posix()
+                for key, theme in ENGINE.themes.items() if theme.avatar}
+WIDGET_COPY = {key: tuple(next(ENGINE.candidates(key, f"widget.{i}")) for i in range(3)) for key in TONES}
+QUOTA_VOICES = {key: tuple(text(key, f"quota.{i}") for i in range(5)) for key in TONES}
+QUOTA_RESET_VOICES = {key: text(key, "quota_reset") for key in TONES}
 
 class WidgetTests(unittest.TestCase):
     def test_quota_not_started_requires_explicit_null_and_known_zero_usage_window(self):
@@ -216,10 +221,10 @@ else:
         self.assertEqual(THEME_GROUPS["绝区零"], ("zzz_vivian", "zzz_norma"))
         self.assertEqual(PRESETS["zzz_vivian"], ("薇薇安", "lavender", "zzz_vivian"))
         self.assertEqual(PRESETS["zzz_norma"], ("诺姆", "blue", "zzz_norma"))
-        self.assertEqual(AVATAR_FILES["zzz_vivian"], "zzz/vivian.png")
-        self.assertEqual(AVATAR_FILES["zzz_norma"], "zzz/norma.png")
-        self.assertEqual(AVATAR_FILES["stellasora_firefly"], "stellasora/firefly.png")
-        self.assertEqual(AVATAR_FILES["starrail_firefly"], "starrail/firefly.png")
+        self.assertEqual(AVATAR_FILES["zzz_vivian"], "zzz/zzz_vivian/avatar.png")
+        self.assertEqual(AVATAR_FILES["zzz_norma"], "zzz/zzz_norma/avatar.png")
+        self.assertEqual(AVATAR_FILES["stellasora_firefly"], "stellasora/stellasora_firefly/avatar.png")
+        self.assertEqual(AVATAR_FILES["starrail_firefly"], "starrail/starrail_firefly/avatar.png")
         self.assertEqual(PRESETS["stellasora_firefly"][1], "orange")
         self.assertEqual(PRESETS["starrail_firefly"][1], "teal")
         self.assertEqual(PRESETS["eyjafjalla"], ("艾雅法拉/纯烬艾雅法拉", "pink", "eyjafjalla"))

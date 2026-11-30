@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这件事记好了！可以先把笔轻轻放下。",
     "pomodoro.break_done": "小叶子还夹在原处。想继续时，从那里开始就好。",
     "sleep.schedule_has_classes": "我把第一节课圈在小花旁边了，您确认一下教室就可以睡啦。",
-    "sleep.schedule_no_classes": "这天不用为课表早起啦。让自己也像小花那样，慢慢舒展开吧。"
+    "sleep.schedule_no_classes": "这天不用为课表早起啦。让自己也像小花那样，慢慢舒展开吧。",
+    "routine.wake_greeting": "{time} · 博士，早上好！小花也在等光呢，您可以先拉开一点窗帘。"
   },
   "dialect": {}
 }

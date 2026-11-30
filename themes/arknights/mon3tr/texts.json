@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "计时结束。成果还在，您可以先离席休息。",
     "pomodoro.break_done": "休息完成。请指定下一件事，我会继续帮忙计时。",
     "sleep.schedule_has_classes": "博士，我能帮您记着最早那一节。先确认教室，随后休息。",
-    "sleep.schedule_no_classes": "行程里没有课堂。博士，这回可以让您自己选醒来的节奏。"
+    "sleep.schedule_no_classes": "行程里没有课堂。博士，这回可以让您自己选醒来的节奏。",
+    "routine.wake_greeting": "{time} · 博士，早上好。我会帮您记着今天的第一件事，请先喝些水。"
   },
   "dialect": {}
 }

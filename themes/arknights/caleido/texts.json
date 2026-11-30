@@ -40,7 +40,8 @@
     "pomodoro.focus_note": "一回只磨一面。博士，先把正在做的那一项摆到镜台上。",
     "pomodoro.break_note": "把手从玻璃边收回来，看看远处，让眼睛歇一歇。",
     "pomodoro.focus_done": "这一面磨好了。放稳成品，给手腕几分钟歇息。",
-    "pomodoro.break_done": "休息够了，从上回留下的那道记号接着做吧。"
+    "pomodoro.break_done": "休息够了，从上回留下的那道记号接着做吧。",
+    "routine.wake_greeting": "{time} · 博士，早安。等晨光把镜面照清楚，第一件要做的事再拿上镜台。"
   },
   "dialect": {}
 }

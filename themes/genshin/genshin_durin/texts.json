@@ -55,7 +55,8 @@
     "pomodoro.focus_done": "这段故事读完了，我会记住停下来的地方。",
     "pomodoro.break_done": "你回来了吗？下一页我留着，等你选什么时候读。",
     "sleep.schedule_has_classes": "旅行者，第一节课像故事的第一行！看清地点，再夹上书签睡吧。",
-    "sleep.schedule_no_classes": "这页没有课堂情节呢。旅行者，留一段给梦来编故事吧。"
+    "sleep.schedule_no_classes": "这页没有课堂情节呢。旅行者，留一段给梦来编故事吧。",
+    "routine.wake_greeting": "{time} · 旅行者，天亮啦！新的故事从一小行开始，我们可以先把早餐写进去。"
   },
   "dialect": {}
 }

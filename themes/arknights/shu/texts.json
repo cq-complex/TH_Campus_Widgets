@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这一垄理好了。把工具归拢，再歇歇手。",
     "pomodoro.break_done": "歇好了就回来，下一小片地咱们慢慢理。",
     "sleep.schedule_has_classes": "像理好早起要用的种子一样，把第一节课要带的东西齐一齐。",
-    "sleep.schedule_no_classes": "这天不用赶课。睡够了再起来做想做的事，地也有歇的时候。"
+    "sleep.schedule_no_classes": "这天不用赶课。睡够了再起来做想做的事，地也有歇的时候。",
+    "routine.wake_greeting": "{time} · 天亮了，先吃点东西。地就在那儿，今天一垄一垄拾掇。"
   },
   "dialect": {
     "test_message": "博士，有看着无？有就好。咱先共时辰记落来，到时再提醒你。",
@@ -89,6 +90,7 @@
     "pomodoro.focus_done": "这垄做煞矣，工具拢一拢，才来歇。",
     "pomodoro.break_done": "歇好矣，再选一小垄，咱慢慢做。",
     "sleep.schedule_has_classes": "头一节啥时阵，先看清楚。册仔收好，就歇。",
-    "sleep.schedule_no_classes": "无课矣，毋免赶早。先好好困一眠。"
+    "sleep.schedule_no_classes": "无课矣，毋免赶早。先好好困一眠。",
+    "routine.wake_greeting": "{time} · 天光矣，先食一喙水，今仔日的事慢慢来。"
   }
 }

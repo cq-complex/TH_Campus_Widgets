@@ -47,7 +47,8 @@
     "pomodoro.focus_done": "这一段顺利送到了！下一程之前，先喝口水。",
     "pomodoro.break_done": "准备重新出发了吗？只带这一段用得上的东西。",
     "sleep.schedule_has_classes": "把第一节要用的东西放到行囊最上层，醒来拿起来就能走。",
-    "sleep.schedule_no_classes": "这天的行囊不必赶早打包，睡个踏实觉吧。"
+    "sleep.schedule_no_classes": "这天的行囊不必赶早打包，睡个踏实觉吧。",
+    "routine.wake_greeting": "{time} · 早安！先把今天第一程要用的东西放在行囊上面，准备好了再出发。"
   },
   "dialect": {}
 }

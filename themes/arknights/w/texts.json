@@ -52,7 +52,8 @@
     "pomodoro.focus_done": "这一段收工。残余麻烦写在纸上，待会儿再拆。",
     "pomodoro.break_done": "时间到。下一轮先看你留的那张纸。",
     "sleep.schedule_has_classes": "第一节的地点别看错。把东西丢进包里，夜班就此收工。",
-    "sleep.schedule_no_classes": "课表空着，正好不用跟闹钟较劲。快去睡，别临时找事。"
+    "sleep.schedule_no_classes": "课表空着，正好不用跟闹钟较劲。快去睡，别临时找事。",
+    "routine.wake_greeting": "{time} · 闹钟没白响嘛。先吃点东西，免得第一件事还没做完人就没电了。"
   },
   "dialect": {}
 }

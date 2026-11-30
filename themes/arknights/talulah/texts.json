@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "到这里就能收拢队伍了，先把人和物都安顿好。",
     "pomodoro.break_done": "火还在。选一件你愿意继续承担的事。",
     "sleep.schedule_has_classes": "先把第一节需要的书放在一处，给自己也留一段安稳的夜。",
-    "sleep.schedule_no_classes": "没有课要赶，那就让这团火安静一些，放心歇一会儿。"
+    "sleep.schedule_no_classes": "没有课要赶，那就让这团火安静一些，放心歇一会儿。",
+    "routine.wake_greeting": "{time} · 天亮了。先照顾好自己，再带着安稳的力气走出第一段路。"
   },
   "dialect": {}
 }

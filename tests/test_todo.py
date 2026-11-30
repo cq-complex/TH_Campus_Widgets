@@ -1,0 +1,67 @@
+from datetime import date, datetime, time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from campuswidgets.data import Store
+from campuswidgets.routine import pending_wake_greeting
+from campuswidgets.theme_engine import DIALECTS, TONES, text
+
+
+class TodoAndRoutineTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "tasks.sqlite3"
+        self.store = Store(self.path)
+        self.addCleanup(self.store.db.close)
+
+    def test_children_order_completion_and_cascade(self):
+        todo = self.store.todos
+        first = todo.add("备考")
+        second = todo.add("整理")
+        a = todo.add("第一章", first)
+        b = todo.add("第二章", first)
+        todo.move(second, -1)
+        todo.move(b, -1)
+        todo.rename(a, "第一章笔记")
+        now = datetime(2030, 2, 10, 8, 1, 3)
+        todo.complete(a, True, now)
+        todo.complete(a, True, now.replace(hour=10))
+        other = Store(self.path)
+        try:
+            rows = other.todos.rows()
+            self.assertEqual([row["id"] for row in rows if row["parent_id"] is None], [second, first])
+            children = [row for row in rows if row["parent_id"] == first]
+            self.assertEqual([row["id"] for row in children], [b, a])
+            self.assertEqual(children[-1]["title"], "第一章笔记")
+            self.assertEqual(children[-1]["completed_at"], now.isoformat())
+            self.assertIsNone(next(row for row in rows if row["id"] == first)["completed_at"])
+            other.todos.complete(a, False)
+            self.assertTrue(all(row["completed_at"] is None for row in other.todos.rows()))
+            other.todos.delete(first)
+            self.assertEqual([row["id"] for row in other.todos.rows()], [second])
+        finally:
+            other.db.close()
+
+    def test_wake_crosses_midnight_and_persists_one_claim_per_date(self):
+        morning = date(2030, 2, 10)
+        for bedtime in (time(23, 30), time(1, 30)):
+            self.assertIsNone(pending_wake_greeting(datetime(2030, 2, 10, 0, 15), bedtime, time(7)))
+            occurrence = pending_wake_greeting(datetime(2030, 2, 10, 8, 4), bedtime, time(7))
+            self.assertEqual(occurrence, datetime(2030, 2, 10, 7))
+            self.assertIsNone(pending_wake_greeting(datetime(2030, 2, 10, 10), bedtime, time(7)))
+        self.assertTrue(self.store.claim_wake_greeting(morning))
+        other = Store(self.path)
+        try:
+            self.assertFalse(other.claim_wake_greeting(morning))
+            self.assertTrue(other.claim_wake_greeting(date(2030, 2, 11)))
+            self.assertFalse(other.claim_wake_greeting(morning))
+        finally:
+            other.db.close()
+
+    def test_wake_copy_is_distinct_including_dialects(self):
+        variants = (*TONES, *(f"{tone}/dialect" for tone in DIALECTS))
+        messages = [text(tone, "routine.wake_greeting", time="07:30") for tone in variants]
+        self.assertEqual(len(set(messages)), len(variants))
+        self.assertTrue(all("07:30" in message for message in messages))

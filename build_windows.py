@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from campuswidgets import __version__
+from campuswidgets.theme_engine.validate import validate
 
 
 def main():
@@ -14,6 +15,9 @@ def main():
     parser.add_argument("--distpath", default=f"dist/{__version__}", help="Output directory relative to the project")
     args = parser.parse_args()
     project = Path(__file__).resolve().parent
+    issues, _ = validate(project / "themes")
+    if issues:
+        parser.error("\n".join(issues))
     windows = Path(os.environ["SystemRoot"])
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join(map(str, (windows / "System32", windows)))
@@ -38,7 +42,8 @@ VSVersionInfo(
     return subprocess.call(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
          "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
-         "--version-file", str(version_file), "--manifest", "windows.manifest", "--add-data", "themes:themes", "main.py"],
+         "--version-file", str(version_file), "--manifest", "windows.manifest",
+         "--add-data", f"{project / 'themes'}:themes", "main.py"],
         cwd=project, env=env,
     )
 

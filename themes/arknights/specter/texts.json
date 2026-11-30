@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一段的形已经出来了，隔阵子再来看细处。",
     "pomodoro.break_done": "现在看得更清了。下一刀打算从哪里起？",
     "sleep.schedule_has_classes": "第一节的时刻已经刻下。现在把工具搁稳，让自己睡一会儿。",
-    "sleep.schedule_no_classes": "这页课表没有落刀的线。让它保持干净，先歇下吧。"
+    "sleep.schedule_no_classes": "这页课表没有落刀的线。让它保持干净，先歇下吧。",
+    "routine.wake_greeting": "{time} · 天光已经能照清台面了。先醒醒神，再给今天的第一刀选个稳妥的位置。"
   },
   "dialect": {}
 }

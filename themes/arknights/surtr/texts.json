@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这段到此为止。把该存的存好，再去休息。",
     "pomodoro.break_done": "歇过了就挑下一件，先说清你打算做到哪里。",
     "sleep.schedule_has_classes": "记住第一节在哪儿。冰淇淋可以留到下课再吃。",
-    "sleep.schedule_no_classes": "这天不用赶课堂。合上表，先去睡，别给自己添事。"
+    "sleep.schedule_no_classes": "这天不用赶课堂。合上表，先去睡，别给自己添事。",
+    "routine.wake_greeting": "{time} · 醒了就起来坐一会儿。今天先选一件事，冰淇淋也可以晚点再想。"
   },
   "dialect": {}
 }

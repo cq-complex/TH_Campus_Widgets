@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这一轮到点。结果留档，把余下的放回清单。",
     "pomodoro.break_done": "检查准备。下一轮开始前别漏掉该带的东西。",
     "sleep.schedule_has_classes": "最早一项课业写在前面。核对地点，把闹钟定好就休息。",
-    "sleep.schedule_no_classes": "无课。把课表关闭，照你的节奏休息。"
+    "sleep.schedule_no_classes": "无课。把课表关闭，照你的节奏休息。",
+    "routine.wake_greeting": "{time} · 早。先检查体力和时间。该准备的做完，再处理今天第一项。"
   },
   "dialect": {}
 }

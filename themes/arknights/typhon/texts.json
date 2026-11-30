@@ -48,7 +48,8 @@
     "pomodoro.focus_done": "这段踪迹记清了，收弓，歇会儿。",
     "pomodoro.break_done": "风向变了就先看看，再挑下一条路走。",
     "sleep.schedule_has_classes": "认准最早要走的那段路，收好装备。别在夜里多绕一圈。",
-    "sleep.schedule_no_classes": "没有课要追，收弓找处背风的地方，好好歇一回。"
+    "sleep.schedule_no_classes": "没有课要追，收弓找处背风的地方，好好歇一回。",
+    "routine.wake_greeting": "{time} · 先把眼睛睁实，喝水。今天要走哪边，看看风再定。"
   },
   "dialect": {}
 }

@@ -45,7 +45,8 @@
     "pomodoro.focus_done": "这镜杀青啦！素材别忘了存，你先决定休息多久。",
     "pomodoro.break_done": "场记准备！下一镜要拍什么，你给我报个数吧。",
     "sleep.schedule_has_classes": "第一镜课堂几点开拍？确认那个地址，然后去睡，番茄酱醒了再找！",
-    "sleep.schedule_no_classes": "课表没有开机通知。导演没喊你呢，放心把睡觉排进片酬。"
+    "sleep.schedule_no_classes": "课表没有开机通知。导演没喊你呢，放心把睡觉排进片酬。",
+    "routine.wake_greeting": "{time} · 早呀！第一镜是吃早餐，导演先别催，场记还在醒神呢。"
   },
   "dialect": {}
 }

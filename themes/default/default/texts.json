@@ -111,7 +111,24 @@
     "sleep.schedule_tomorrow": "明日课程 · {day}",
     "sleep.schedule_has_classes": "确认第一节的时间和地点，准备好材料就休息。",
     "sleep.schedule_no_classes": "这一天没有课，可以按自己的节奏休息。",
-    "sleep.schedule_error": "课表读取失败，详情见日志。"
+    "sleep.schedule_error": "课表读取失败，详情见日志。",
+    "routine.wake_time": "计划起床时间",
+    "routine.enable_wake": "发送起床问候",
+    "routine.wake_title": "起床问候",
+    "routine.wake_greeting": "{time} · 早上好，先喝杯水，再看看今天的安排。",
+    "todo.tab": "待办清单",
+    "todo.title": "任务名称",
+    "todo.progress": "子任务",
+    "todo.completed": "完成时间",
+    "todo.add": "新建任务",
+    "todo.child": "新建子任务",
+    "todo.edit": "编辑",
+    "todo.delete": "删除",
+    "todo.up": "上移",
+    "todo.down": "下移",
+    "todo.error": "无法更新待办清单，详情见日志。",
+    "todo.confirm_delete": "删除「{name}」及其全部子任务？",
+    "todo.confirm_item": "删除「{name}」？"
   },
   "dialect": {}
 }
