@@ -12,6 +12,45 @@ from .event_options import DATE_INTERVAL_FIELDS, REPEAT_MODES
 from .repeat_editor import RepeatEditor
 
 
+class CountdownDayEditor(QDialog):
+    def __init__(self, store, record, parent, *, adding=False):
+        super().__init__(parent)
+        self.store, self.record = store, record
+        self.setWindowTitle("添加倒数日" if adding else "编辑倒数日")
+        form = QFormLayout(self)
+        self.name = QLineEdit(record.get("name", ""), maxLength=120)
+        form.addRow("名称", self.name)
+        self.target = QDateEdit(QDate.fromString(record.get("target", date.today().isoformat()), Qt.DateFormat.ISODate))
+        self.target.setCalendarPopup(True)
+        self.target.setDisplayFormat("yyyy-MM-dd")
+        form.addRow("起始日期", self.target)
+        self.repeat = RepeatEditor(form, "重复", record.get("repeat"), interval_fields=DATE_INTERVAL_FIELDS, stable=True)
+        self.repeat.mode.setToolTip("到达目标日期的零点后，自动倒数至下一次日期。")
+        self.desktop = QCheckBox("在右下角显示", checked=record.get("show_on_desktop", False))
+        form.addRow(self.desktop)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+        self.ensurePolished()
+        self.setMinimumWidth(max(self.sizeHint().width(), self.fontMetrics().horizontalAdvance("课") * 26))
+
+    def save(self):
+        try:
+            self.store.save_day(self.name.text(), self.target.date().toString(Qt.DateFormat.ISODate),
+                                self.record.get("id"), show_on_desktop=self.desktop.isChecked(),
+                                repeat=self.repeat.rule())
+        except ValueError as error:
+            QMessageBox.warning(self, "保存失败", str(error))
+        except sqlite3.Error:
+            logging.exception("Could not save the countdown day")
+            QMessageBox.warning(self, "保存失败", "无法保存倒数日，详情见日志。")
+        else:
+            self.accept()
+
+
 class CountdownDays(QWidget):
     changed = Signal()
 
@@ -69,44 +108,7 @@ class CountdownDays(QWidget):
         record = {} if add else self.selected()
         if record is None:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("添加倒数日" if add else "编辑倒数日")
-        form = QFormLayout(dialog)
-        name = QLineEdit(record.get("name", ""), maxLength=120)
-        form.addRow("名称", name)
-        target = QDateEdit(QDate.fromString(record.get("target", date.today().isoformat()), Qt.DateFormat.ISODate))
-        target.setCalendarPopup(True)
-        target.setDisplayFormat("yyyy-MM-dd")
-        form.addRow("日期", target)
-        repeat = RepeatEditor(form, "重复", record.get("repeat"), interval_fields=DATE_INTERVAL_FIELDS)
-        repeat.mode.setToolTip("到达目标日期的零点后，自动倒数至下一次日期。")
-
-        def sync_date_label():
-            form.labelForField(target).setText("起始日期" if repeat.mode.currentData() else "日期")
-
-        repeat.mode.currentIndexChanged.connect(sync_date_label)
-        sync_date_label()
-        desktop = QCheckBox("在右下角显示", checked=record.get("show_on_desktop", False))
-        form.addRow(desktop)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        form.addRow(buttons)
-
-        def save():
-            try:
-                self.store.save_day(name.text(), target.date().toString(Qt.DateFormat.ISODate), record.get("id"),
-                                    show_on_desktop=desktop.isChecked(), repeat=repeat.rule())
-            except ValueError as error:
-                QMessageBox.warning(dialog, "保存失败", str(error))
-            except sqlite3.Error:
-                logging.exception("Could not save the countdown day")
-                QMessageBox.warning(dialog, "保存失败", "无法保存倒数日，详情见日志。")
-            else:
-                dialog.accept()
-
-        buttons.accepted.connect(save)
-        buttons.rejected.connect(dialog.reject)
+        dialog = CountdownDayEditor(self.store, record, self, adding=add)
         if dialog.exec():
             self.refresh(date.today())
             self.changed.emit()

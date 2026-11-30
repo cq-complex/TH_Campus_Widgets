@@ -5,6 +5,7 @@ from unicodedata import normalize
 ATTENDANCE = {"required": "必须到课", "recommended": "建议到课", "optional": "按需到课"}
 DEFAULT_ATTENDANCE = "recommended"
 MAX_COURSE_LEAD = 86400
+COURSE_CODE_SUFFIX = re.compile(r"\(([a-z]+\d+[a-z]*)(?:[.\-]\d+)?\)\s*$", re.IGNORECASE)
 
 
 def parse_weeks(text, count):
@@ -41,9 +42,15 @@ def attendance_fields(row):
 
 def course_identity(name):
     name = normalize("NFKC", name).casefold()
-    code = re.search(r"\(([a-z]+\d+[a-z]*)(?:[.\-]\d+)?\)\s*$", name)
+    code = COURSE_CODE_SUFFIX.search(name)
     title = name[:code.start()] if code else name
     return "".join(char for char in title if char.isalnum()), code[1] if code else None
+
+
+def course_title(name):
+    name = normalize("NFKC", name).strip()
+    code = COURSE_CODE_SUFFIX.search(name)
+    return (name[:code.start()].strip() or name) if code else name
 
 
 def similar_courses(name, records, exclude=None):

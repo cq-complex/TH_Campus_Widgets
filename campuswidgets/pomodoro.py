@@ -152,8 +152,11 @@ class PomodoroPanel(QGroupBox):
         self.setProperty("tone_dynamic", True)
         self.settings = settings
         self.store = store
+        self.focus_override = None
         try:
             saved = store.pomodoro_pause()
+            if saved and saved[0] == "focus":
+                self.focus_override = store.pomodoro_focus_minutes()
         except sqlite3.Error:
             logging.exception("Could not restore the paused Pomodoro")
             saved = None
@@ -250,7 +253,17 @@ class PomodoroPanel(QGroupBox):
         self.stats_cards.set_colors(colors)
 
     def duration(self):
+        if self.session.phase == "focus" and self.focus_override is not None:
+            return self.focus_override * 60
         return self.durations[self.session.phase].value() * 60
+
+    def start_focus(self, minutes):
+        if self.state() != "start" or not 1 <= minutes <= self.durations["focus"].maximum():
+            return False
+        self.session.phase = "focus"
+        self.focus_override = minutes
+        self.toggle()
+        return True
 
     def toggle(self):
         # Python uses Windows QPC, which advances through sleep and hibernation.
@@ -278,6 +291,7 @@ class PomodoroPanel(QGroupBox):
         self.finish_segment(now)
         self.interval.stop()
         self.session = PomodoroTimer()
+        self.focus_override = None
         self.ready = False
         self.save_progress()
         self.update_clock()
@@ -313,7 +327,8 @@ class PomodoroPanel(QGroupBox):
 
     def save_progress(self):
         try:
-            self.store.save_pomodoro_progress(self.pending, self.session.phase, self.session.paused)
+            self.store.save_pomodoro_progress(self.pending, self.session.phase, self.session.paused,
+                                               focus_minutes=self.focus_override)
             self.pending.clear()
         except sqlite3.Error:
             logging.exception("Could not save Pomodoro time")
@@ -391,7 +406,7 @@ class PomodoroPanel(QGroupBox):
         due = (end or now + timedelta(seconds=seconds)).isoformat(timespec="seconds")
         return dict(id=POMODORO_CARD_ID, name=text(self.tone, "pomodoro.title"), due=due,
                     pomodoro_phase=phase, pomodoro_seconds=seconds, pomodoro_state=state,
-                    pomodoro_minutes=self.durations[phase].value(), pomodoro_total=self.duration(),
+                    pomodoro_minutes=self.duration() // 60, pomodoro_total=self.duration(),
                     pomodoro_progress_mode=self.progress_mode,
                     pomodoro_end=end_time_display(end, now.date()) if end else "")
 
@@ -411,6 +426,7 @@ class PomodoroPanel(QGroupBox):
                 self.reconcile_clock(now)
         finished = self.session.advance(now)
         if finished:
+            self.focus_override = None
             self.interval.stop()
             self.ready = True
             self.save_progress()

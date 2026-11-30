@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from PySide6.QtCore import QDateTime, QEventLoop, QLockFile, QObject, QPoint, QRect, QSettings, Qt, QTime, QTimer, QUrl, Slot
+from PySide6.QtCore import QDate, QDateTime, QEventLoop, QLockFile, QObject, QPoint, QRect, QSettings, Qt, QTime, QTimer, QUrl, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
@@ -1024,6 +1024,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             card.close_button.click()
             if not store.events(event_id=event["id"])[0].get("completed"):
                 raise RuntimeError("Smoke test could not complete the interval using its end countdown")
+            verify_planning_tools(app, window, store)
             exit_now = datetime.now().replace(microsecond=0)
             store.save("events", dict(name="Exit smoke test", kind="personal",
                                       due=(exit_now + timedelta(minutes=5)).isoformat(timespec="seconds"),
@@ -1117,6 +1118,107 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
 def report_error(exc_type, error, traceback):
     logging.error("Unhandled application error", exc_info=(exc_type, error, traceback))
     QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+
+
+def verify_planning_tools(app, window, store):
+    from PySide6.QtTest import QTest
+    from campuswidgets.countdown_days import CountdownDayEditor
+    from campuswidgets.course_catalog_dialog import CourseCatalogDialog
+    from campuswidgets.study_plan_dialog import StudyPlanDialog
+    from campuswidgets.timeline_dialog import TimelineDialog
+
+    normal_font = window.font_size
+    for font_size in (11, 20):
+        window.set_font_size(font_size, persist=False)
+        editor = CountdownDayEditor(store, {}, window, adding=True)
+        editor.show()
+        app.processEvents()
+        size, hint = editor.size(), editor.sizeHint()
+        for mode in ("weeks", "weekly", "weekdays", "custom", "monthly", None):
+            editor.repeat.mode.setCurrentIndex(editor.repeat.mode.findData(mode))
+            app.processEvents()
+            if editor.size() != size or editor.sizeHint() != hint:
+                raise RuntimeError(f"Countdown day editor layout shifted for {mode} at font size {font_size}")
+        editor.close()
+        editor.deleteLater()
+    window.set_font_size(normal_font, persist=False)
+
+    day = datetime.now().date() + timedelta(days=2)
+    date_control = QDate(day.year, day.month, day.day)
+    monday = day - timedelta(days=day.weekday())
+    with store.db:
+        term = store.timetable.save_term(dict(name="Planning smoke term", start_date=monday.isoformat(),
+                                              week_count=2, periods=[["09:00", "09:45"]]))
+        store.timetable.save_course(dict(term_id=term, name="Planning smoke course", weekday=day.weekday(),
+                                         weeks=[1, 2], first_period=1, last_period=1, room="A", teacher="B",
+                                         course_type="tutorial"))
+    window.load_terms(preferred=term)
+    [category] = store.timetable.catalog.categories(term)
+    overview = CourseCatalogDialog(window)
+    if (overview.category.currentData() != category["id"]
+            or overview.table.rowCount() != 1 or overview.table.item(0, 1).text() != "习题课"):
+        raise RuntimeError("Course overview did not display the current term's course classification")
+    overview.close()
+    overview.deleteLater()
+
+    exam_editor = RecordDialog("events", None, store, window)
+    exam_editor.name.setText("Planning smoke exam")
+    exam_editor.kind.setCurrentIndex(exam_editor.kind.findData("exam"))
+    exam_editor.category.setCurrentIndex(exam_editor.category.findData(category["id"]))
+    exam_editor.due.setDateTime(QDateTime(date_control, QTime(13, 0)))
+    exam_editor.save()
+    exam_editor.deleteLater()
+    exam = next(row for row in store.events() if row["name"] == "Planning smoke exam")
+    if exam.get("category_id") != category["id"]:
+        raise RuntimeError("Exam editor did not save the course category")
+
+    planning = StudyPlanDialog(window)
+    planning.show()
+    for index in range(planning.exam.count()):
+        if planning.exam.itemData(index)["id"] == exam["id"]:
+            planning.exam.setCurrentIndex(index)
+            break
+    planning.scope.setPlainText("Topics\nPractice")
+    planning.first.setDate(date_control)
+    planning.opens.setTime(QTime(8, 45))
+    planning.closes.setTime(QTime(11, 0))
+    planning.minutes.setValue(30)
+    planning.block.setValue(15)
+    before = len(store.todos.rows())
+    planning.generate()
+    if (planning.preview.rowCount() != 2 or not planning.save_button.isEnabled()
+            or len(store.todos.rows()) != before):
+        raise RuntimeError("Study plan preview created tasks before confirmation or missed free time")
+    planning.save_button.click()
+    if planning.tabs.currentIndex() != 1 or planning.sessions.rowCount() != 2:
+        raise RuntimeError("Study plan did not save confirmed blocks as todos")
+    planning.sessions.selectRow(0)
+    pomodoro = window.widgets.pomodoro
+    pomodoro.reset()
+    original_minutes = pomodoro.durations["focus"].value()
+    planning.focus_button.click()
+    if pomodoro.state() != "pause" or pomodoro.duration() != 900 or pomodoro.durations["focus"].value() != original_minutes:
+        raise RuntimeError("Study session did not start the existing Pomodoro at the selected duration")
+    pomodoro.toggle()
+    if store.pomodoro_focus_minutes() != 15:
+        raise RuntimeError("Paused study focus duration was not saved")
+    pomodoro.reset()
+    planning.close()
+    planning.deleteLater()
+
+    timeline = TimelineDialog(window)
+    timeline.day.setDate(date_control)
+    timeline.show()
+    app.processEvents()
+    exam_entry = next(item for item in timeline.scene.items()
+                      if item.data(0) is not None and item.data(0).id == exam["id"])
+    center = exam_entry.sceneBoundingRect().center()
+    timeline.canvas.centerOn(center)
+    QTest.mouseDClick(timeline.canvas.viewport(), Qt.MouseButton.LeftButton, pos=timeline.canvas.mapFromScene(center))
+    if timeline.picked is None or timeline.picked.id != exam["id"]:
+        raise RuntimeError("Timeline could not open the selected event")
+    timeline.close()
+    timeline.deleteLater()
 
 
 def main():

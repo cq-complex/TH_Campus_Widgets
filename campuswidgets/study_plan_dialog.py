@@ -1,0 +1,264 @@
+import json
+import logging
+import sqlite3
+from datetime import datetime
+
+from PySide6.QtCore import QDate, Qt, QTime
+from PySide6.QtWidgets import (
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QGridLayout, QHBoxLayout,
+    QHeaderView, QLabel, QMessageBox, QPushButton, QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
+    QTextEdit, QTimeEdit, QVBoxLayout, QWidget,
+)
+
+from .data import EXAM_KINDS, KINDS, WEEKDAYS
+from .study_plan import calculate_review, save_review
+
+
+def plan_table(headers):
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.verticalHeader().hide()
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    return table
+
+
+def set_rows(table, records):
+    table.setRowCount(len(records))
+    for index, values in enumerate(records):
+        for column, value in enumerate(values):
+            table.setItem(index, column, QTableWidgetItem(value))
+
+
+class StudyPlanDialog(QDialog):
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self.store = owner.store
+        self.jump_task = None
+        self.draft = None
+        self.setWindowTitle("备考作战")
+        self.resize(740, 660)
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        self.setup_preview()
+        self.setup_saved()
+        self.refresh_saved()
+        close = QPushButton("关闭", autoDefault=False)
+        close.clicked.connect(self.reject)
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def setup_preview(self):
+        page = QWidget()
+        self.tabs.addTab(page, "规划复习")
+        layout = QVBoxLayout(page)
+        form = QFormLayout()
+        layout.addLayout(form)
+        self.exam = QComboBox()
+        self.exam.setMinimumContentsLength(20)
+        self.exam.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        catalog = self.store.timetable.catalog
+        for event in self.store.events():
+            if event["kind"] not in EXAM_KINDS:
+                continue
+            category = catalog.raw_category(event.get("category_id"))
+            course = category["name"] if category else "其他"
+            self.exam.addItem(f'{event["due"].replace("T", " ")} · {KINDS[event["kind"]]} · {event["name"]} · {course}', event)
+            self.exam.setItemData(self.exam.count() - 1, self.exam.itemText(self.exam.count() - 1),
+                                  Qt.ItemDataRole.ToolTipRole)
+        form.addRow("课程测验或考试", self.exam)
+        self.scope = QTextEdit(acceptRichText=False, placeholderText="每行一个复习主题，例如第 1–4 章、错题或往年题")
+        self.scope.setFixedHeight(self.scope.fontMetrics().height() * 3 + 12)
+        form.addRow("复习范围", self.scope)
+        self.minutes = QSpinBox(minimum=1, maximum=9999, value=120, suffix=" 分钟")
+        self.block = QSpinBox(minimum=1, maximum=180, value=self.owner.widgets.pomodoro.durations["focus"].value(),
+                              suffix=" 分钟")
+        form.addRow("预计总时长", self.minutes)
+        form.addRow("单次专注上限", self.block)
+        self.first = QDateEdit(QDate.currentDate(), calendarPopup=True, displayFormat="yyyy-MM-dd")
+        self.first.setDateRange(QDate(1900, 1, 1), QDate(9998, 12, 31))
+        form.addRow("复习起始日期", self.first)
+        period = QWidget()
+        hours = QHBoxLayout(period)
+        hours.setContentsMargins(0, 0, 0, 0)
+        self.opens = QTimeEdit(QTime(18, 0), displayFormat="HH:mm")
+        self.closes = QTimeEdit(QTime(22, 0), displayFormat="HH:mm")
+        self.opens.setAccessibleName("可用时间开始")
+        self.closes.setAccessibleName("可用时间结束")
+        hours.addWidget(self.opens)
+        hours.addWidget(QLabel("至"))
+        hours.addWidget(self.closes)
+        form.addRow("每日可用时间", period)
+        week = QWidget()
+        days = QGridLayout(week)
+        days.setContentsMargins(0, 0, 0, 0)
+        self.weekdays = [QCheckBox(label, checked=True) for label in WEEKDAYS]
+        for index, day in enumerate(self.weekdays):
+            days.addWidget(day, index // 4, index % 4)
+            day.toggled.connect(self.invalidate)
+        form.addRow("可用星期", week)
+        self.preview = plan_table(("日期", "开始", "结束", "专注分钟", "范围"))
+        layout.addWidget(self.preview, 1)
+        self.status = QLabel("填写复习范围和可用时间后生成预览。", wordWrap=True)
+        layout.addWidget(self.status)
+        actions = QHBoxLayout()
+        generate = QPushButton("生成预览", autoDefault=False)
+        generate.setEnabled(self.exam.count() > 0)
+        generate.clicked.connect(self.generate)
+        self.save_button = QPushButton("确认保存到待办", autoDefault=False)
+        self.save_button.setEnabled(False)
+        self.save_button.clicked.connect(self.save)
+        actions.addWidget(generate)
+        actions.addStretch()
+        actions.addWidget(self.save_button)
+        layout.addLayout(actions)
+        if not self.exam.count():
+            self.status.setText("可先在「事件」添加课程测验或考试。")
+        for signal in (self.exam.currentIndexChanged, self.scope.textChanged, self.minutes.valueChanged,
+                       self.block.valueChanged, self.first.dateChanged, self.opens.timeChanged, self.closes.timeChanged):
+            signal.connect(self.invalidate)
+
+    def invalidate(self):
+        if self.draft is not None:
+            self.status.setText("设置已有更改，请重新生成预览。")
+        self.draft = None
+        self.preview.setRowCount(0)
+        self.save_button.setEnabled(False)
+
+    def generate(self):
+        self.invalidate()
+        exam = self.exam.currentData()
+        scope = self.scope.toPlainText().strip()
+        if not scope or len(scope) > 500:
+            self.status.setText("请填写 1 至 500 字的复习范围。")
+            return
+        if not exam or exam.get("completed"):
+            self.status.setText("请选择尚未完成的课程测验或考试。")
+            return
+        try:
+            blocks, missing = calculate_review(
+                self.store, exam, scope, self.first.date().toPython(), self.opens.time().toPython(),
+                self.closes.time().toPython(), {index for index, box in enumerate(self.weekdays) if box.isChecked()},
+                self.minutes.value(), self.block.value(), datetime.now(),
+            )
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        except sqlite3.Error:
+            logging.exception("Could not calculate study plan")
+            self.status.setText("无法读取日程，详情见日志。")
+            return
+        set_rows(self.preview, [(block.start.date().isoformat(), block.start.strftime("%H:%M"),
+                                 block.end.strftime("%H:%M"), str(block.minutes), block.topic) for block in blocks])
+        assigned = self.minutes.value() - missing
+        self.status.setText(f"预览已安排 {assigned} 分钟，尚缺 {missing} 分钟。" if missing else
+                            f"预览已安排 {assigned} 分钟。确认后将生成待办任务。")
+        self.draft = (exam, scope, blocks, missing)
+        self.save_button.setEnabled(bool(blocks))
+
+    def save(self):
+        if self.draft is None:
+            return
+        exam, scope, blocks, missing = self.draft
+        if missing and QMessageBox.question(
+            self, "确认保存部分计划", f"当前仍有 {missing} 分钟未排入计划。保存已安排的复习时段？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            key = save_review(self.store, exam, scope, blocks, datetime.now())
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        except sqlite3.Error:
+            logging.exception("Could not save study plan")
+            self.status.setText("无法保存备考计划，详情见日志。")
+            return
+        self.owner.todo.refresh()
+        self.owner.todo.changed.emit()
+        self.invalidate()
+        self.status.setText("计划已保存。")
+        self.refresh_saved(key)
+        self.tabs.setCurrentIndex(1)
+
+    def setup_saved(self):
+        page = QWidget()
+        self.tabs.addTab(page, "已保存")
+        layout = QVBoxLayout(page)
+        self.saved = QComboBox()
+        self.saved.setAccessibleName("已保存的备考计划")
+        self.saved.currentIndexChanged.connect(self.show_sessions)
+        layout.addWidget(self.saved)
+        self.saved_status = QLabel(wordWrap=True)
+        self.saved_status.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.saved_status)
+        self.sessions = plan_table(("复习任务", "开始", "结束", "状态"))
+        self.sessions.itemSelectionChanged.connect(self.sync_focus)
+        layout.addWidget(self.sessions)
+        self.open_button = QPushButton("在待办中查看", autoDefault=False)
+        self.focus_button = QPushButton("开始番茄钟", autoDefault=False)
+        self.open_button.clicked.connect(self.open_todo)
+        self.focus_button.clicked.connect(self.start_focus)
+        controls = QHBoxLayout()
+        controls.addWidget(self.open_button)
+        controls.addWidget(self.focus_button)
+        controls.addStretch()
+        layout.addLayout(controls)
+
+    def refresh_saved(self, selected=None):
+        self.saved.blockSignals(True)
+        self.saved.clear()
+        for row in self.store.todos.rows():
+            if row["parent_id"] is None and row["study_scope"]:
+                self.saved.addItem(f'{row["due_at"].replace("T", " ")} · {row["title"]}', row["id"])
+        self.saved.setCurrentIndex(max(0, self.saved.findData(selected)))
+        self.saved.blockSignals(False)
+        self.show_sessions()
+
+    def show_sessions(self):
+        key = self.saved.currentData()
+        rows = self.store.todos.rows()
+        root = next((row for row in rows if row["id"] == key), None)
+        records = [row for row in rows if row["parent_id"] == key and row["starts_at"]] if root else []
+        if root:
+            for row in self.store.db.execute("SELECT payload FROM recycle_bin WHERE kind = 'todo'"):
+                task = json.loads(row["payload"])["record"]
+                if task["parent_id"] == key and task.get("starts_at") and task["completed_at"]:
+                    records.append(task)
+        self.session_rows = sorted(records, key=lambda record: (record["starts_at"], record["id"]))
+        set_rows(self.sessions, [(row["title"], row["starts_at"].replace("T", " ")[:16],
+                                 row["due_at"].replace("T", " ")[:16], "已完成" if row["completed_at"] else "待复习")
+                                for row in self.session_rows])
+        self.saved_status.setText(
+            f'{sum(bool(row["completed_at"]) for row in self.session_rows)}/{len(self.session_rows)} 段完成\n{root["study_scope"]}'
+            if root else "还没有已保存的备考计划。")
+        self.open_button.setEnabled(root is not None)
+        self.sync_focus()
+
+    def selected_session(self):
+        index = self.sessions.currentRow()
+        return self.session_rows[index] if 0 <= index < len(self.session_rows) else None
+
+    def sync_focus(self):
+        row = self.selected_session()
+        self.focus_button.setEnabled(bool(row and not row["completed_at"]))
+
+    def open_todo(self):
+        row = self.selected_session()
+        root = self.saved.currentData()
+        if row:
+            live = {task["id"] for task in self.store.todos.rows()}
+            root = row["id"] if row["id"] in live else root
+        self.jump_task = root
+        self.accept()
+
+    def start_focus(self):
+        row = self.selected_session()
+        if row and not row["completed_at"]:
+            duration = datetime.fromisoformat(row["due_at"]) - datetime.fromisoformat(row["starts_at"])
+            minutes = int(duration.total_seconds() // 60)
+            if self.owner.start_study_focus(minutes, self):
+                self.accept()

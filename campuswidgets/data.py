@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
+from .course_catalog import DEFAULT_COURSE_TYPE, checked_course_type, normalized_name
 from .event_options import (
     COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, countdown_day_target, next_occurrence, valid_link,
 )
@@ -15,6 +16,7 @@ from .todo import TodoStore
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
          "school": "学校活动", "other": "其他"}
+EXAM_KINDS = ("quiz", "exam")
 LEADS = {300: "5 分钟", 600: "10 分钟", 900: "15 分钟", 1800: "30 分钟",
          3600: "1 小时", 86400: "1 天", 172800: "2 天"}
 MAX_LEAD = 3650 * 86400 + 86399
@@ -57,6 +59,9 @@ def clean_record(group, record, version=2):
             attendance = checked_attendance(record)
             if attendance != DEFAULT_ATTENDANCE:
                 course["attendance"] = attendance
+            course_type = checked_course_type(record)
+            if course_type != DEFAULT_COURSE_TYPE:
+                course["course_type"] = course_type
             return course
         kind, due, leads = (record[key] for key in ("kind", "due", "leads"))
         due = datetime.fromisoformat(due)
@@ -71,6 +76,8 @@ def clean_record(group, record, version=2):
             raise ValueError
         event = dict(id=record_id, name=name, kind=kind, due=due.isoformat(timespec="seconds"),
                      leads=sorted(set(leads), reverse=True))
+        if kind in EXAM_KINDS and record.get("category_id"):
+            event["category_id"] = str(UUID(str(record["category_id"])))
         location = record.get("location", "")
         if not isinstance(location, str) or len(location.strip()) > 160:
             raise ValueError
@@ -199,6 +206,10 @@ class Store:
                 phase TEXT NOT NULL CHECK (phase IN ('focus', 'break')),
                 seconds REAL NOT NULL CHECK (seconds > 0 AND seconds <= 10800)
             );
+            CREATE TABLE IF NOT EXISTS pomodoro_pause_focus (
+                id INTEGER PRIMARY KEY REFERENCES pomodoro_pause(id) ON DELETE CASCADE,
+                minutes INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 180)
+            );
         """)
         with self._write_transaction():
             day_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(countdown_days)")}
@@ -225,17 +236,23 @@ class Store:
             ON CONFLICT(day, phase) DO UPDATE SET milliseconds = milliseconds + excluded.milliseconds
         """, ((day.isoformat(), phase, elapsed) for day, elapsed in portions.items()))
 
-    def save_pomodoro_progress(self, segments, phase, paused):
+    def save_pomodoro_progress(self, segments, phase, paused, *, focus_minutes=None):
         with self.db:
             for segment_phase, portions in segments:
                 self._add_pomodoro_time(segment_phase, portions)
             if paused:
                 self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
+                if focus_minutes is not None and phase == "focus":
+                    self.db.execute("INSERT INTO pomodoro_pause_focus VALUES (1, ?)", (focus_minutes,))
             else:
                 self.db.execute("DELETE FROM pomodoro_pause WHERE id = 1")
 
     def pomodoro_pause(self):
         return self.db.execute("SELECT phase, seconds FROM pomodoro_pause WHERE id = 1").fetchone()
+
+    def pomodoro_focus_minutes(self):
+        row = self.db.execute("SELECT minutes FROM pomodoro_pause_focus WHERE id = 1").fetchone()
+        return row["minutes"] if row else None
 
     def pomodoro_totals(self, day):
         return dict(self.db.execute("SELECT phase, milliseconds FROM pomodoro_daily WHERE day = ?",
@@ -262,9 +279,10 @@ class Store:
             self.db.execute("PRAGMA user_version = 2")
 
     def courses(self, weekday=None):
-        query = """SELECT c.*, a.attendance, t.teacher FROM courses c LEFT JOIN course_attendance a
+        query = """SELECT c.*, a.attendance, t.teacher, k.course_type FROM courses c LEFT JOIN course_attendance a
                    ON a.scope = 'legacy' AND a.course_id = c.id
-                   LEFT JOIN course_teachers t ON t.course_id = c.id"""
+                   LEFT JOIN course_teachers t ON t.course_id = c.id
+                   LEFT JOIN legacy_course_types k ON k.course_id = c.id"""
         params = ()
         if weekday is not None:
             query += " WHERE weekday = ?"
@@ -273,6 +291,8 @@ class Store:
         for course in courses:
             if course["teacher"] is None:
                 course.pop("teacher")
+            if course["course_type"] is None:
+                course.pop("course_type")
         return courses
 
     def set_legacy_teachers(self, ids, teacher):
@@ -325,6 +345,7 @@ class Store:
             """, record)
             self.timetable.set_attendance("legacy", (record["id"],), checked_attendance(record))
             self.set_legacy_teachers((record["id"],), record.get("teacher", ""))
+            self.timetable.catalog.set_legacy_type((record["id"],), checked_course_type(record))
         elif group == "events":
             self.db.execute("""
                 INSERT INTO events VALUES (:id, :name, :kind, :due, :leads)
@@ -332,6 +353,9 @@ class Store:
                     due=excluded.due, leads=excluded.leads
             """, dict(record, leads=json.dumps(record["leads"])))
             options = {key: record[key] for key in OPTION_FIELDS if key in record}
+            category_id = self.timetable.catalog.resolve(options.pop("category_id", None))
+            if category_id:
+                options["category_id"] = category_id
             if options:
                 self.db.execute("INSERT OR REPLACE INTO event_options VALUES (?, ?, ?)",
                                 (record["id"], record.get("end"), json.dumps(options, ensure_ascii=False)))
@@ -360,7 +384,7 @@ class Store:
         else:
             raise ValueError("未知记录类型。")
 
-    def save(self, group, record, related_ids=(), related_fields=("attendance",)):
+    def save(self, group, record, related_ids=(), related_fields=("attendance",), *, apply_type=False):
         validated = clean_record(group, record)
         with self.db:
             self._upsert(group, validated)
@@ -372,6 +396,10 @@ class Store:
                     self.set_legacy_teachers(related_ids, validated.get("teacher", ""))
                 if "attendance" in related_fields:
                     self.timetable.set_attendance("legacy", related_ids, checked_attendance(validated))
+            if group == "courses" and apply_type:
+                category = normalized_name(validated["name"])
+                matches = [row["id"] for row in self.courses() if normalized_name(row["name"]) == category]
+                self.timetable.catalog.set_legacy_type(matches, checked_course_type(validated))
 
     def delete(self, group, record_id, now=None):
         if group not in ("courses", "events", "term_courses"):
@@ -430,6 +458,21 @@ class Store:
                           now or datetime.now())
             self.timetable.remove_term(term_id)
 
+    def change_course_category(self, source, target=None):
+        with self._write_transaction():
+            self.timetable.catalog.change_category(source, target)
+            if target:
+                self.db.execute("""
+                    UPDATE event_options SET details = json_set(details, '$.category_id', ?)
+                    WHERE json_extract(details, '$.category_id') = ?
+                """, (target, source))
+            else:
+                self.db.execute("""
+                    UPDATE event_options SET details = json_remove(details, '$.category_id')
+                    WHERE json_extract(details, '$.category_id') = ?
+                """, (source,))
+            self.db.execute("UPDATE todos SET course_id = ? WHERE course_id = ?", (target, source))
+
     def recycle_items(self, retention, now):
         items = []
         expired = []
@@ -452,6 +495,8 @@ class Store:
             payload = json.loads(row["payload"])
             record, kind = payload["record"], row["kind"]
             if kind == "todo":
+                for task in (record, *payload["children"]):
+                    task["course_id"] = self.timetable.catalog.resolve(task["course_id"], preserve_unknown=True)
                 self.todos.restore(record, payload["children"])
             elif kind == "term":
                 existing_courses = {course["id"] for course in self.timetable.records()}
@@ -501,11 +546,11 @@ class Store:
             if len({row["id"] for row in records[group]}) != len(rows):
                 raise ValueError(f"{group} 中有重复的记录 ID。")
         with self.db:
+            if payload["version"] >= 3:
+                self.timetable.import_data(payload.get("timetable"))
             for group, rows in records.items():
                 for row in rows:
                     self._upsert(group, row)
-            if payload["version"] >= 3:
-                self.timetable.import_data(payload.get("timetable"))
             if payload["version"] == 4:
                 days = payload.get("countdown_days", [])
                 if not isinstance(days, list):

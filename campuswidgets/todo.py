@@ -21,6 +21,11 @@ class TodoStore:
                 due_at TEXT, course_id TEXT, exam_id TEXT
             )
         """)
+        with transaction():
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(todos)")}
+            for column in ("starts_at", "study_scope"):
+                if column not in columns:
+                    db.execute(f"ALTER TABLE todos ADD COLUMN {column} TEXT")
 
     def rows(self):
         return [dict(row) for row in self.db.execute("SELECT * FROM todos ORDER BY position, id")]
@@ -39,18 +44,30 @@ class TodoStore:
         return tuple(lines)
 
     def add(self, title, parent_id=None):
+        with self.db:
+            return self._insert(title, parent_id)
+
+    def _insert(self, title, parent_id, *, due_at=None, course_id=None, exam_id=None, starts_at=None, study_scope=None):
         title = self._title(title)
         key = str(uuid4())
-        with self.db:
-            if parent_id is not None and not self.db.execute(
-                "SELECT 1 FROM todos WHERE id = ? AND parent_id IS NULL", (parent_id,)
-            ).fetchone():
-                raise ValueError("请选择一个任务来添加子任务。")
-            self.db.execute("""
-                INSERT INTO todos (id, parent_id, title, position)
-                SELECT ?, ?, ?, COALESCE(MAX(position), -1) + 1 FROM todos WHERE parent_id IS ?
-            """, (key, parent_id, title, parent_id))
+        if parent_id is not None and not self.db.execute(
+            "SELECT 1 FROM todos WHERE id = ? AND parent_id IS NULL", (parent_id,)
+        ).fetchone():
+            raise ValueError("请选择一个任务来添加子任务。")
+        self.db.execute("""
+            INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id, starts_at, study_scope)
+            SELECT ?, ?, ?, COALESCE(MAX(position), -1) + 1, ?, ?, ?, ?, ? FROM todos WHERE parent_id IS ?
+        """, (key, parent_id, title, due_at, course_id, exam_id, starts_at, study_scope, parent_id))
         return key
+
+    def add_study_plan(self, exam, scope, blocks):
+        fields = {"course_id": exam.get("category_id"), "exam_id": exam["id"]}
+        root = self._insert(f'备考 · {exam["name"]}', None, due_at=exam["due"], study_scope=scope, **fields)
+        for index, block in enumerate(blocks, start=1):
+            topic = " ".join((block.topic or scope).split())[:165]
+            self._insert(f'复习 {index} · {topic}', root, starts_at=block.start.isoformat(timespec="seconds"),
+                         due_at=block.end.isoformat(timespec="seconds"), **fields)
+        return root
 
     @staticmethod
     def _title(title):
@@ -115,10 +132,11 @@ class TodoStore:
             "SELECT 1 FROM todos WHERE id = ? AND parent_id IS NULL", (parent,)
         ).fetchone():
             parent = None
+        rows = (dict(task, parent_id=parent), *children)
         self.db.executemany("""
-            INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id)
-            VALUES (:id, :parent_id, :title, :position, :due_at, :course_id, :exam_id)
-        """, (dict(task, parent_id=parent), *children))
+            INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id, starts_at, study_scope)
+            VALUES (:id, :parent_id, :title, :position, :due_at, :course_id, :exam_id, :starts_at, :study_scope)
+        """, ({"starts_at": None, "study_scope": None} | row for row in rows))
 
     def move(self, key, offset):
         with self.db:

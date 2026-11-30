@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from .data import WEEKDAYS
 from .attendance import parse_weeks
-from .course_options import AttendanceEditor
+from .course_options import AttendanceEditor, course_type_fields
 from .interface_copy import message
 from .timetable import MAX_PERIODS, MAX_WEEKS
 
@@ -171,6 +171,7 @@ class TermCourseDialog(ScheduleDialog):
             shortcuts.addWidget(button)
         self.form.insertRow(5, shortcuts)
         self.attendance = AttendanceEditor(self.form, self.record)
+        self.course_type, self.apply_course_type = course_type_fields(self.form, self.record)
         self.setMinimumWidth(360)
         self.add_buttons()
 
@@ -180,6 +181,7 @@ class TermCourseDialog(ScheduleDialog):
             first_period=self.first.value(), last_period=self.last.value(),
             weeks=parse_weeks(self.weeks.text(), self.term["week_count"]),
             room=self.room.text(), teacher=self.teacher.text(), attendance=self.attendance.choice.currentData(),
+            course_type=self.course_type.currentData(),
         )
         if self.attendance.choice.currentData() != self.attendance.initial:
             course.pop("attendance_weeks", None)
@@ -188,4 +190,5 @@ class TermCourseDialog(ScheduleDialog):
                                           if int(key) in course["weeks"]}
         related, fields = self.attendance.related_ids(self.timetable.records(self.term["id"]), course, self,
                                               getattr(self.parent(), "tone", "default"))
-        self.timetable.save_course(course, related_ids=related, related_fields=fields)
+        self.timetable.save_course(course, related_ids=related, related_fields=fields,
+                                   apply_type=self.apply_course_type.isChecked())

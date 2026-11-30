@@ -20,8 +20,10 @@ from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
-from .course_options import AttendanceEditor, CourseReminderDialog, format_duration
-from .data import KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
+from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
+from .course_catalog_dialog import CourseCatalogDialog
+from .course_options import AttendanceEditor, CourseReminderDialog, course_type_fields, format_duration
+from .data import EXAM_KINDS, KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
 from .theme_engine import DIALECTS
 from .theme_engine.migration import canonical_id
 from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
@@ -33,8 +35,10 @@ from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
 from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
+from .study_plan_dialog import StudyPlanDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
+from .timeline_dialog import TimelineDialog
 from .todo_panel import TodoPanel
 from .todo import DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
@@ -190,6 +194,7 @@ class RecordDialog(QDialog):
             self.teacher.setMaxLength(120)
             form.addRow("教师", self.teacher)
             self.attendance = AttendanceEditor(form, self.record)
+            self.course_type, self.apply_course_type = course_type_fields(form, self.record)
         else:
             self.kind = QComboBox()
             self.kind.setProperty("tone_options", True)
@@ -197,6 +202,21 @@ class RecordDialog(QDialog):
                 self.kind.addItem(label, key)
             self.kind.setCurrentIndex(self.kind.findData(self.record.get("kind", "assignment")))
             form.addRow("类型", self.kind)
+            self.category = QComboBox()
+            self.category.addItem("其他（不指定课程）", None)
+            catalog = store.timetable.catalog
+            for entry in catalog.categories():
+                self.category.addItem(f'{entry["term_name"]} · {entry["name"]}', entry["id"])
+            saved_category = self.record.get("category_id")
+            if saved_category and self.category.findData(saved_category) < 0:
+                entry = catalog.raw_category(saved_category)
+                if entry is not None:
+                    self.category.addItem(f'{entry["name"]}（学期暂不可用）', entry["id"])
+            self.category.setCurrentIndex(max(0, self.category.findData(saved_category)))
+            form.addRow("关联课程", self.category)
+            self.kind.currentIndexChanged.connect(
+                lambda: form.setRowVisible(self.category, self.kind.currentData() in EXAM_KINDS))
+            form.setRowVisible(self.category, self.kind.currentData() in EXAM_KINDS)
             self.due = QDateTimeEdit()
             self.due.setMinimumDate(QDate(1900, 1, 1))
             self.due.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
@@ -257,12 +277,14 @@ class RecordDialog(QDialog):
             record.update(weekday=self.weekday.currentIndex(), start=self.start.time().toString("HH:mm"),
                           end=self.end.time().toString("HH:mm"), room=self.room.text(), teacher=self.teacher.text())
             record["attendance"] = self.attendance.choice.currentData()
+            record["course_type"] = self.course_type.currentData()
         else:
             leads = self.reminders.values()
             record.update(kind=self.kind.currentData(), due=self.due.dateTime().toString("yyyy-MM-dd'T'HH:mm:ss"),
                           leads=leads, delete_on_final=self.delete_on_final.isChecked(),
                           countdown=self.countdown.isEnabled() and self.countdown.isChecked(), location=self.location.text(),
                           allow_route=self.allow_route.isEnabled() and self.allow_route.isChecked())
+            record["category_id"] = self.category.currentData()
             self.event_options.update(record)
             if record["due"] != self.record.get("due"):
                 record.pop("completed", None)
@@ -270,7 +292,8 @@ class RecordDialog(QDialog):
             if self.group == "courses":
                 related, fields = self.attendance.related_ids(self.store.courses(), record, self,
                                                       getattr(self.parent(), "tone", "default"))
-                self.store.save(self.group, record, related_ids=related, related_fields=fields)
+                self.store.save(self.group, record, related_ids=related, related_fields=fields,
+                                apply_type=self.apply_course_type.isChecked())
             elif self.record.get("legacy_countdown"):
                 self.store.recover_legacy_event(record)
             else:
@@ -388,6 +411,14 @@ class CampusWindow(QWidget):
             self.tabs.append(button)
         navigation.addStretch()
         layout.addLayout(navigation)
+        tools = QHBoxLayout()
+        for label, activate in (("学期课程一览", self.show_course_catalog), ("时间轴", self.show_timeline),
+                                ("备考作战", self.show_study_plan)):
+            button = QPushButton(label)
+            button.clicked.connect(activate)
+            tools.addWidget(button)
+        tools.addStretch()
+        layout.addLayout(tools)
 
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
@@ -994,6 +1025,52 @@ class CampusWindow(QWidget):
     def go_to_today(self):
         self.select_schedule_day(0, None)
 
+    def show_course_catalog(self):
+        dialog = CourseCatalogDialog(self)
+        if self.exec_dialog(dialog) and dialog.picked:
+            term_id, target, course_id = dialog.picked
+            self.load_terms(preferred=term_id)
+            self.jump_to_schedule_day(target, course_id)
+        dialog.deleteLater()
+
+    def show_timeline(self):
+        dialog = TimelineDialog(self)
+        if self.exec_dialog(dialog) and dialog.picked:
+            entry = dialog.picked
+            if entry.kind == "course":
+                self.load_terms(preferred=entry.term_id or "legacy")
+                self.jump_to_schedule_day(entry.start.date(), entry.id)
+            elif entry.kind == "todo":
+                self.switch(TODO_PAGE)
+                self.todo.refresh(entry.id)
+            else:
+                self.switch(1)
+                self.refresh()
+                for index, event in enumerate(self.rows["events"]):
+                    if event["id"] == entry.id:
+                        table = self.tables["events"]
+                        table.selectRow(index)
+                        table.scrollToItem(table.item(index, 0))
+                        break
+        dialog.deleteLater()
+
+    def show_study_plan(self):
+        dialog = StudyPlanDialog(self)
+        if self.exec_dialog(dialog) and dialog.jump_task:
+            self.switch(TODO_PAGE)
+            self.todo.refresh(dialog.jump_task)
+        dialog.deleteLater()
+
+    def start_study_focus(self, minutes, dialog):
+        if not self.widgets.options.pomodoro_enabled:
+            message(dialog, "information", "番茄钟", "请先在「设置 → 小部件」启用番茄钟。")
+            return False
+        if not self.widgets.pomodoro.start_focus(minutes):
+            message(dialog, "information", "番茄钟", "当前番茄钟正在运行或暂停，请先结束该段计时。")
+            return False
+        self.switch(WIDGETS_PAGE)
+        return True
+
     def jump_to_schedule_day(self, target, course_id):
         self.switch(0)
         term = self.current_term()
@@ -1336,6 +1413,7 @@ class CampusWindow(QWidget):
         self.fill("courses", courses, (
             (row["name"], self.course_times(row),
              " / ".join(filter(None, (row["room"], row.get("teacher"),
+                                     COURSE_TYPES[row.get("course_type", DEFAULT_COURSE_TYPE)],
                                      ATTENDANCE[row.get("attendance", DEFAULT_ATTENDANCE)]))))
             for row in courses
         ), upcoming, current_courses)

@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD, attendance_fields, attendance_for_week, checked_attendance
+from .course_catalog import CourseCatalog, DEFAULT_COURSE_TYPE
 
 
 DEFAULT_PERIODS = [
@@ -87,6 +88,7 @@ class Timetable:
                 DELETE FROM course_notice_offsets WHERE scope = 'legacy' AND course_id = OLD.id;
             END;
         """)
+        self.catalog = CourseCatalog(db)
 
     def defaults(self):
         row = self.db.execute("SELECT periods FROM timetable_defaults").fetchone()
@@ -122,10 +124,11 @@ class Timetable:
         return term_id
 
     def records(self, term_id=None, weekday=None):
-        query = """SELECT c.*, a.attendance,
+        query = """SELECT c.*, a.attendance, m.category_id, m.course_type,
                    (SELECT json_group_object(week, attendance) FROM term_attendance_weeks WHERE course_id = c.id)
                    AS attendance_weeks FROM term_courses c LEFT JOIN course_attendance a
-                   ON a.scope = 'term' AND a.course_id = c.id"""
+                   ON a.scope = 'term' AND a.course_id = c.id
+                   LEFT JOIN term_course_metadata m ON m.course_id = c.id"""
         params = []
         if term_id is not None:
             query += " WHERE term_id = ?"
@@ -136,6 +139,8 @@ class Timetable:
         results = []
         for row in self.db.execute(query + " ORDER BY weekday, first_period, last_period, name, id", params):
             course = dict(attendance_fields(row), weeks=json.loads(row["weeks"]))
+            if not course.get("course_type") or course["course_type"] == DEFAULT_COURSE_TYPE:
+                course.pop("course_type", None)
             overrides = json.loads(course.pop("attendance_weeks"))
             if overrides:
                 course["attendance_weeks"] = overrides
@@ -160,7 +165,7 @@ class Timetable:
         """, (term_id,))
         self.db.execute("DELETE FROM terms WHERE id = ?", (term_id,))
 
-    def save_course(self, record, related_ids=(), related_fields=("attendance",)):
+    def save_course(self, record, related_ids=(), related_fields=("attendance",), *, apply_type=False):
         attendance = checked_attendance(record)
         try:
             term = next((term for term in self.terms() if term["id"] == record["term_id"]), None)
@@ -185,6 +190,8 @@ class Timetable:
                 teacher=excluded.teacher
         """, (course_id, term["id"], field(record["name"], required=True), weekday,
               json.dumps(sorted(set(weeks))), first, last, field(record["room"]), field(record["teacher"])))
+        self.catalog.save_metadata(dict(record, name=field(record["name"], required=True)), course_id,
+                                   apply_to_category=apply_type)
         self.set_attendance("term", (course_id,), attendance)
         self.db.execute("DELETE FROM term_attendance_weeks WHERE course_id = ?", (course_id,))
         self.db.executemany("INSERT INTO term_attendance_weeks VALUES (?, ?, ?)", (
@@ -295,12 +302,15 @@ class Timetable:
         return sorted(notices, key=lambda row: row["starts_at"])
 
     def export_data(self):
-        return dict(defaults=self.defaults(), terms=self.terms(), courses=self.records())
+        return dict(defaults=self.defaults(), terms=self.terms(), courses=self.records(),
+                    categories=self.catalog.categories())
 
     def import_data(self, payload):
         if not isinstance(payload, dict):
             raise ValueError("JSON 缺少学期课表。")
         for key, save in (("terms", self.save_term), ("courses", self.save_course)):
+            if key == "courses":
+                self.catalog.import_categories(payload.get("categories", []))
             records = payload.get(key)
             if not isinstance(records, list) or any(not isinstance(row, dict) for row in records):
                 raise ValueError("学期课表记录格式错误。")

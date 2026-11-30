@@ -1,0 +1,113 @@
+"""Dated views of the existing timetable and events."""
+
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+
+from .event_options import next_occurrence
+from .timetable import week_number
+
+MAX_DAY_ENTRIES_PER_EVENT = 250
+
+
+@dataclass(frozen=True)
+class ScheduleEntry:
+    id: str
+    title: str
+    kind: str
+    start: datetime
+    end: datetime | None
+    detail: str = ""
+    term_id: str | None = None
+
+
+def day_bounds(day):
+    start = datetime.combine(day, time.min)
+    return start, start + timedelta(days=1)
+
+
+def event_occurrences(event, start, end):
+    current = datetime.fromisoformat(event["due"])
+    duration = datetime.fromisoformat(event["end"]) - current if event.get("end") else None
+    rule = event.get("repeat")
+    # A saved recurring event keeps the original anchor as it advances.
+    anchor = datetime.fromisoformat(event.get("repeat_anchor", event["due"])) if rule else current
+    earliest = start - min(duration or timedelta(), start - datetime.min)
+    occurrence = anchor
+    if rule and occurrence < earliest:
+        occurrence = next_occurrence(anchor, earliest - timedelta(microseconds=1), rule)
+    count = 0
+    while occurrence is not None and occurrence < end:
+        finish = occurrence + min(duration, datetime.max - occurrence) if duration else None
+        if (finish > start if finish else occurrence >= start):
+            if count > MAX_DAY_ENTRIES_PER_EVENT:
+                break
+            yield ScheduleEntry(event["id"], event["name"], "event", occurrence, finish, event.get("location", ""))
+            count += 1
+        occurrence = next_occurrence(anchor, occurrence, rule) if rule else None
+
+
+def day_schedule(store, day, *, terms=None, events=None, include_study=False):
+    start, end = day_bounds(day)
+    terms = store.timetable.terms() if terms is None else terms
+    events = store.events() if events is None else events
+    active = [(term, week) for term in terms if (week := week_number(term, day)) is not None]
+    courses = [course for term, week in active for course in store.timetable.day_courses(term, week, day.weekday())]
+    if not active:
+        courses = store.courses(day.weekday())
+    entries = [
+        ScheduleEntry(row["id"], row["name"], "course",
+                      datetime.combine(day, time.fromisoformat(row["start"])),
+                      datetime.combine(day, time.fromisoformat(row["end"])),
+                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"))
+        for row in courses
+    ]
+    dense = []
+    for event in events:
+        found = list(event_occurrences(event, start, end))
+        if len(found) > MAX_DAY_ENTRIES_PER_EVENT:
+            dense.append(event["name"])
+        entries.extend(found[:MAX_DAY_ENTRIES_PER_EVENT])
+    if include_study:
+        for task in store.todos.rows():
+            if task["starts_at"] and task["due_at"]:
+                task_start = datetime.fromisoformat(task["starts_at"])
+                task_end = datetime.fromisoformat(task["due_at"])
+                if task_start < end and task_end > start:
+                    detail = "已完成" if task["completed_at"] else "备考复习"
+                    entries.append(ScheduleEntry(task["id"], task["title"], "todo", task_start, task_end, detail))
+    return sorted(entries, key=lambda entry: (entry.start, entry.end or entry.start, entry.id)), dense
+
+
+@dataclass(frozen=True)
+class Lane:
+    entry: ScheduleEntry
+    start: datetime
+    finish: datetime
+    column: int
+    total: int
+
+
+def timeline_lanes(entries, start, end, minimum=timedelta(minutes=18)):
+    """Color overlapping groups using the first unoccupied column."""
+    positioned = []
+    group = []
+    columns = []
+    ordered = sorted(entries, key=lambda entry: max(entry.start, start))
+    for entry in ordered:
+        begins = max(entry.start, start)
+        finishes = min(end, max(entry.end or begins, begins + minimum))
+        if begins >= finishes:
+            continue
+        if columns and begins >= max(columns):
+            positioned.extend(Lane(*item, len(columns)) for item in group)
+            group, columns = [], []
+        for column, occupied_to in enumerate(columns):
+            if occupied_to <= begins:
+                columns[column] = finishes
+                break
+        else:
+            column = len(columns)
+            columns.append(finishes)
+        group.append((entry, begins, finishes, column))
+    positioned.extend(Lane(*item, len(columns)) for item in group)
+    return positioned

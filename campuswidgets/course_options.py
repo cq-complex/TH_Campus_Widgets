@@ -5,8 +5,20 @@ from PySide6.QtWidgets import (
 )
 
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, parse_weeks, similar_courses
+from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
 from .interface_copy import rephrase_widgets
 from .timetable_grid import week_ranges
+
+
+def course_type_fields(form, record):
+    choice = QComboBox()
+    for key, label in COURSE_TYPES.items():
+        choice.addItem(label, key)
+    choice.setCurrentIndex(choice.findData(record.get("course_type", DEFAULT_COURSE_TYPE)))
+    apply = QCheckBox("将课程类型同时应用到同类课程")
+    form.addRow("课程类型", choice)
+    form.addRow(apply)
+    return choice, apply
 
 
 def format_duration(seconds):
