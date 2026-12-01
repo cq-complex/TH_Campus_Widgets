@@ -1142,7 +1142,7 @@ def verify_desktop_companion(app, window, preferences):
     if (not pet.isVisible() or pet.clip != "relax" or not pet.frame.hasAlphaChannel()
             or pet.frame.pixelColor(0, 0).alpha() != 0
             or not pet.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-            or pet.frameGeometry().bottom() >= pet.screen().availableGeometry().bottom() + 1):
+            or pet.y() + pet.contact_height() > pet.screen().availableGeometry().bottom() + 1):
         raise RuntimeError("Desktop companion could not start a transparent idle animation over the work area")
     base_size = pet.size()
     center = pet.rect().center()
@@ -1198,11 +1198,87 @@ def verify_desktop_companion(app, window, preferences):
     pet.request("special")
     if pet.clip != "special" or pet.skin.outfit != "寻翼之歌":
         raise RuntimeError("The registered alternate outfit could not play its own special action")
+    verify_companion_movement(app, window)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
         raise RuntimeError("Desktop companion could not be disabled from Settings")
     preferences.tabs.setCurrentIndex(0)
+
+
+def verify_companion_movement(app, window):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+
+    pet = window.desktop_pet
+    screen = pet.current_screen()
+    work, geometry = screen.availableGeometry(), screen.geometry()
+    pet.request("relax")
+    contact = pet.contact_height()
+    platform_top = max(work.top() + contact + 40, work.center().y())
+    center = QPoint(work.left() + work.width() // 3, platform_top - contact // 2 - 25)
+    ratio = screen.devicePixelRatio()
+
+    def native(x, y):
+        return (round(geometry.x() + (x - geometry.x()) * ratio),
+                round(geometry.y() + (y - geometry.y()) * ratio))
+
+    real_platforms = pet.platform_rectangles
+    if window.window_order:
+        probe = QWidget()
+        probe.resize(240, 140)
+        probe.move(center.x(), platform_top)
+        probe.show()
+        app.processEvents()
+        x, y = native(*probe.frameGeometry().getRect()[:2])
+        if not any(abs(left - x) <= 20 and abs(top - y) <= 20
+                   for left, top, _, _ in real_platforms()):
+            raise RuntimeError("Windows window enumeration did not expose a visible application frame")
+        probe.hide()
+        probe.deleteLater()
+    first = native(center.x() - 130, platform_top)
+    last = native(center.x() + 170, platform_top + 150)
+    pet.platform_rectangles = lambda: [(*first, *last)]
+    pet.platform_deadline = 0
+    try:
+        button = Qt.MouseButton.LeftButton
+        local = QPointF(pet.rect().center())
+        origin = QPointF(pet.mapToGlobal(local.toPoint()))
+        for kind, point, changed, held in (
+            (QEvent.Type.MouseButtonPress, origin, button, button),
+            (QEvent.Type.MouseMove, QPointF(center), Qt.MouseButton.NoButton, button),
+            (QEvent.Type.MouseButtonRelease, QPointF(center), button, Qt.MouseButton.NoButton),
+        ):
+            QApplication.sendEvent(pet, QMouseEvent(kind, local, point, changed, held, Qt.KeyboardModifier.NoModifier))
+        if pet.dragging or pet.level >= platform_top or pet.clip == "interact":
+            raise RuntimeError("Dragging the companion did not release it above the ledge")
+        y = pet.level
+        pet.move_pet(0, elapsed=0.05)
+        if not y < pet.level < platform_top:
+            raise RuntimeError("The companion did not accelerate from its release point")
+        for _ in range(12):
+            pet.move_pet(0, elapsed=0.05)
+        if abs(pet.level - platform_top) > 1 or pet.fall_speed:
+            raise RuntimeError("The companion fell through the first available ledge")
+        pet.request("sit")
+        if abs(pet.y() + pet.contact_height() - platform_top) > 1:
+            raise RuntimeError("The sitting anchor did not stay on the window ledge")
+        start = pet.position
+        QTest.keyPress(pet, Qt.Key.Key_Right)
+        pet.last_tick -= 0.08
+        pet.tick()
+        QTest.keyRelease(pet, Qt.Key.Key_Right)
+        if pet.position <= start or pet.direction != 1 or pet.keys:
+            raise RuntimeError("Holding and releasing a direction key did not move the selected companion")
+        pet.platform_rectangles = lambda: ()
+        pet.platform_deadline = 0
+        pet.move_pet(0, elapsed=0.05)
+        if not platform_top < pet.level < work.bottom() + 1:
+            raise RuntimeError("The companion did not fall when its supporting window disappeared")
+    finally:
+        pet.platform_rectangles = real_platforms
+        pet.platform_deadline = 0
 
 
 def verify_reminder_clicks(app, window):

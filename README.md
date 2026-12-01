@@ -18,7 +18,7 @@ TH Campus Widgets 致力于将校园日程、学习管理、健康生活、兴�
 
 CampusWidgets 使用 Python 3 和 PySide6，支持 Windows 10（1809 或更新版本）及 Windows 11。课表、事件、待办和设置保存在本机。桌面助手和日常日程可离线使用。
 
-已构建的 Windows x64 程序位于 `dist/0.20.1/CampusWidgets.exe`。历次更新见 [CHANGELOG.md](CHANGELOG.md)。
+已构建的 Windows x64 程序位于 `dist/0.20.2/CampusWidgets.exe`。历次更新见 [CHANGELOG.md](CHANGELOG.md)。
 
 从源码运行时，建议使用 64 位 Python 3.13 或 3.14。在项目根目录运行以下命令。
 
@@ -33,6 +33,7 @@ python -m venv .venv
 在「设置 → 桌面助手」启用助手，选择服装，再点击「应用」。0.20.0 首发能天使 · 新约能天使的「默认服装」和「寻翼之歌」。下拉列表使用各服装的 `default.png` 作为预览。
 
 - 角色通常站在 Windows 任务栏上方。任务栏位于侧边或顶部时，角色沿屏幕下边缘活动。
+- 拖动桌宠并松开后，它会下落到可见窗口的顶边或任务栏。左键选中后可按住左右方向键移动，走出支撑边缘也会自然下落。
 - 在「设置 → 桌面助手」可将大小设为 50%–200%，右键「桌宠大小」可选常用比例。坐下时，角色以坐点贴齐任务栏上缘，腿部可垂到任务栏区域。
 - 左键点击会播放一次交互动画及该服装的音效。右键可选择站立、行走、坐下、交互、睡觉、特殊动作或关闭助手。特殊动作目前由「寻翼之歌」提供。
 - 自动行走、坐下和随机特殊动作可分别开启。行走时到达可行走区域的边界会转身。
@@ -67,7 +68,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m tools.build_pet_cache themes/arknights/exusiai/pet/exusiai_the_new_covenant/base
 ```
 
-缓存按整套服装计算固定裁剪范围，各动作共用画布。角色清单中可用 `seat_y` 指定坐点在缓存画布中的纵坐标。Qt 播放预处理的 Alpha WebP，运行和普通打包均无需安装 FFmpeg。
+缓存按整套服装计算固定裁剪范围，各动作共用画布。角色清单中可用 `seat_y` 指定坐点的纵坐标，用 `walk_speed` 指定每秒自动行走的逻辑像素数。Qt 播放预处理的 Alpha WebP，运行和普通打包均无需安装 FFmpeg。
 
 ```powershell
 .\.venv\Scripts\python.exe -m campuswidgets.theme_engine.validate

@@ -11,11 +11,13 @@ from PySide6.QtGui import QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
+from .pet_motion import fall_step, window_platforms
 from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
 DRAW_SCALE = 0.72
-WALK_SPEED = 50
+KEY_WALK_MULTIPLIER = 1.6
+PLATFORM_REFRESH = 0.15
 MARGIN = 8
 if sys.platform == "win32":
     import winsound
@@ -41,24 +43,35 @@ def walking_area(screen, work, height, obstacle=None, width=0, *, contact_height
 class DesktopPet(QWidget):
     options_changed = Signal(object)
 
-    def __init__(self, settings, routine, screen, obstacle):
-        flags = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
-                 | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: ()):
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setWindowTitle("CampusWidgets 桌面角色助手")
         self.settings = settings
         self.routine = routine
         self.target_screen = screen
         self.obstacle = obstacle
+        self.platform_rectangles = platform_rectangles
         self.skins = pet_skins(ENGINE)
         self.options = PetOptions()
         self.skin = None
         self.available = set()
         self.state = None
         self.position = None
+        self.level = None
+        self.fall_speed = 0.0
+        self.screen_name = None
+        self.platform_key = None
+        self.platform_deadline = 0
+        self.platforms = ()
+        self.pointer_start = None
+        self.pointer_offset = None
+        self.dragging = False
+        self.keys = set()
         self.direction = 1
         self.reader = None
         self.clip = None
@@ -86,6 +99,10 @@ class DesktopPet(QWidget):
             self.available = set(skin.clips)
             self.state = PetState(monotonic())
             self.position = None
+            self.level = None
+            self.fall_speed = 0.0
+            self.screen_name = None
+            self.platform_key = None
             self.direction = 1
             self.placeholder = QImage(str(skin.thumbnail))
             self.resize_pet()
@@ -101,6 +118,10 @@ class DesktopPet(QWidget):
 
     def stop(self):
         self.timer.stop()
+        self.keys.clear()
+        self.pointer_start = self.pointer_offset = None
+        self.dragging = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hide()
         self.reader = None
         self.clip = None
@@ -131,25 +152,62 @@ class DesktopPet(QWidget):
         self.update()
 
     def contact_height(self):
-        if self.clip == "sit" and not self.frame.isNull() and self.skin.seat_y is not None:
-            return round(self.height() * self.skin.seat_y / self.skin.size[1])
-        return self.height()
+        if self.frame.isNull():
+            return self.height()
+        anchor = self.skin.seat_y if self.clip == "sit" and self.skin.seat_y is not None else self.skin.anchor[1]
+        return round(self.height() * anchor / self.skin.size[1])
 
-    def move_pet(self, distance):
-        screen = self.target_screen() or QApplication.primaryScreen()
+    def current_screen(self):
+        if self.screen_name is not None:
+            for screen in QApplication.screens():
+                if screen.name() == self.screen_name:
+                    return screen
+        return self.target_screen() or QApplication.primaryScreen()
+
+    def visible_platforms(self, screen, contact, floor):
+        geometry = screen.geometry()
+        ratio = screen.devicePixelRatio()
+        key = (screen.name(), geometry.getRect(), ratio, contact, floor)
+        now = monotonic()
+        if now >= self.platform_deadline or key != self.platform_key:
+            self.platform_deadline = now + PLATFORM_REFRESH
+            self.platform_key = key
+            self.platforms = window_platforms(self.platform_rectangles(), geometry.getRect(), ratio,
+                                              screen.availableGeometry().top() + contact, floor)
+        return self.platforms
+
+    def move_pet(self, distance, *, elapsed=0.0, keyboard=0):
+        screen = self.current_screen()
         if screen is None:
             return
+        self.screen_name = screen.name()
         obstacle = self.obstacle()
         contact = self.contact_height()
-        low, high, floor = walking_area(screen.geometry(), screen.availableGeometry(), self.height(),
-                                        obstacle, self.width(), contact_height=contact)
-        if self.position is None:
-            self.position = low + (high - low) * 0.18
+        geometry, work = screen.geometry(), screen.availableGeometry()
+        low, high, floor = walking_area(geometry, work, self.height(), width=self.width(), contact_height=contact)
+        floor_low, floor_high, safe_floor = walking_area(geometry, work, self.height(), obstacle, self.width(),
+                                                          contact_height=contact)
+        if self.level is None:
+            self.level = safe_floor
+            self.position = floor_low + (floor_high - floor_low) * 0.18
+        on_floor = self.level >= safe_floor and self.fall_speed == 0
+        if on_floor:
+            low, high, floor = floor_low, floor_high, safe_floor
         self.position = max(low, min(high, self.position))
-        if distance:
+        if keyboard:
+            self.direction = keyboard
+            self.position = max(low, min(high, self.position + keyboard * distance))
+        elif distance:
             self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
-        # Standing poses clear the taskbar. The seated contact point rests on its rim.
-        x, y = round(self.position), floor - contact
+        center = self.position + self.width() / 2
+        self.level, self.fall_speed = fall_step(self.level, self.fall_speed, center, elapsed,
+                                               self.visible_platforms(screen, contact, floor), floor)
+        if self.level >= floor and obstacle is not None:
+            proposed = QRect(round(self.position), round(self.level) - contact, self.width(), self.height())
+            if proposed.intersects(obstacle):
+                self.level = safe_floor
+                self.position = max(floor_low, min(floor_high, self.position))
+        x, y = round(self.position), round(self.level) - contact
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
         blocked = obstacle is not None and QRect(x, y, self.width(), self.height()).intersects(obstacle)
@@ -205,15 +263,25 @@ class DesktopPet(QWidget):
         now = monotonic()
         elapsed = min(0.1, now - self.last_tick)
         self.last_tick = now
+        if self.pointer_start is not None and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
+            self.finish_pointer()
         routine = self.routine()
         sleeping = in_sleep_period(datetime.now().time(), time.fromisoformat(routine.bedtime),
                                    time.fromisoformat(routine.wake_time))
-        self.state.tick(now, sleeping, self.options, self.available)
+        if self.keys:
+            self.state.last_interaction = now
+        elif self.pointer_start is None:
+            self.state.tick(now, sleeping, self.options, self.available)
         if self.clip != self.state.state:
             self.set_animation(self.state.state, now)
         else:
             self.advance_animation(now)
-        self.move_pet(elapsed * WALK_SPEED if self.state.state == "move" else 0)
+        if self.pointer_start is None:
+            direction = int(Qt.Key.Key_Right in self.keys) - int(Qt.Key.Key_Left in self.keys)
+            distance = 0
+            if direction or (not self.keys and self.state.state == "move"):
+                distance = self.skin.walk_speed * elapsed * (KEY_WALK_MULTIPLIER if direction else 1)
+            self.move_pet(distance, elapsed=elapsed, keyboard=direction)
 
     def request(self, action):
         if not self.timer.isActive():
@@ -246,12 +314,92 @@ class DesktopPet(QWidget):
             bounds = self.rect()
         painter.drawImage(bounds, image)
 
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.activateWindow()
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self.pointer_start = event.globalPosition().toPoint()
+            self.pointer_offset = event.position().toPoint()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.pointer_start is None:
+            super().mouseMoveEvent(event)
+            return
+        point = event.globalPosition().toPoint()
+        if not self.dragging and (point - self.pointer_start).manhattanLength() < QApplication.startDragDistance():
+            return
+        if not self.dragging:
+            self.release_keys()
+            self.dragging = True
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        screen = QApplication.screenAt(point) or self.current_screen()
+        if screen is not None:
+            self.screen_name = screen.name()
+            work = screen.availableGeometry()
+            corner = point - self.pointer_offset
+            contact = self.contact_height()
+            self.position = max(work.left(), min(corner.x(), max(work.left(), work.right() + 1 - self.width())))
+            self.level = max(work.top() + contact, min(corner.y() + contact, work.bottom() + 1))
+            self.fall_speed = 0.0
+            self.move(round(self.position), round(self.level) - contact)
+        event.accept()
+
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self.request("interact")
+            click = self.pointer_start is not None and not self.dragging
+            self.finish_pointer()
+            if click:
+                self.request("interact")
             event.accept()
         else:
             super().mouseReleaseEvent(event)
+
+    def finish_pointer(self):
+        self.pointer_start = self.pointer_offset = None
+        if self.dragging:
+            self.dragging = False
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.state.last_interaction = monotonic()
+            self.platform_deadline = 0
+            self.move_pet(0)
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        if key not in (Qt.Key.Key_Left, Qt.Key.Key_Right) or self.pointer_start is not None:
+            super().keyPressEvent(event)
+            return
+        if not event.isAutoRepeat():
+            now = monotonic()
+            self.keys.add(key)
+            self.direction = 1 if key == Qt.Key.Key_Right else -1
+            self.state.request("move" if "move" in self.available else "relax", now, self.available)
+            if self.clip != self.state.state:
+                self.set_animation(self.state.state, now)
+        event.accept()
+
+    def keyReleaseEvent(self, event):
+        key = event.key()
+        if key not in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            super().keyReleaseEvent(event)
+            return
+        if not event.isAutoRepeat() and key in self.keys:
+            if len(self.keys) == 1:
+                self.release_keys()
+            else:
+                self.keys.discard(key)
+        event.accept()
+
+    def release_keys(self):
+        if self.keys:
+            self.keys.clear()
+            self.state.request("relax", monotonic(), self.available)
+
+    def focusOutEvent(self, event):
+        self.release_keys()
+        super().focusOutEvent(event)
 
     def contextMenuEvent(self, event):
         menu = QMenu(self.skin.label, self)

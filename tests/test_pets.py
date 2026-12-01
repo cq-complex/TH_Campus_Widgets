@@ -10,6 +10,7 @@ from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QImageReader
 
 from campuswidgets.pet_assets import pet_skins, read_skin
+from campuswidgets.pet_motion import Platform, fall_step, window_platforms
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
 from campuswidgets.theme_engine import ENGINE
@@ -23,6 +24,7 @@ class DesktopPetTests(unittest.TestCase):
             self.assertEqual(skin.thumbnail.name, "default.png")
             self.assertEqual(skin.anchor[0] * 2, skin.size[0])
             self.assertEqual(skin.seat_y, {"默认服装": 124, "寻翼之歌": 194}[skin.outfit])
+            self.assertEqual(skin.walk_speed, {"默认服装": 50, "寻翼之歌": 30}[skin.outfit])
             self.assertEqual(skin.sound.name, "interact.wav")
             self.assertEqual("special" in skin.clips, skin.outfit == "寻翼之歌")
             for action, path in skin.clips.items():
@@ -140,3 +142,30 @@ class DesktopPetTests(unittest.TestCase):
             for bad, limit in ((25, 50), (500, 200)):
                 settings.setValue("pet/size_percent", bad)
                 self.assertEqual(PetOptions.load(settings).size_percent, limit)
+
+    def test_gravity_accelerates_stops_at_first_edge_and_resumes_without_support(self):
+        visible = (Platform(20, 80, 160), Platform(20, 150, 240))
+        y, speed = fall_step(100, 0, 50, 0.1, visible, 340)
+        next_y, next_speed = fall_step(y, speed, 50, 0.1, visible, 340)
+        self.assertGreater(next_speed, speed)
+        self.assertGreater(next_y - y, y - 100)
+        for _ in range(8):
+            y, speed = fall_step(y, speed, 50, 0.1, visible, 340)
+        self.assertEqual((y, speed), (160, 0))
+        for _ in range(8):
+            y, speed = fall_step(y, speed, 100, 0.1, visible, 340)
+        self.assertEqual((y, speed), (240, 0))
+        for _ in range(8):
+            y, speed = fall_step(y, speed, 100, 0.1, (), 340)
+        self.assertEqual((y, speed), (340, 0))
+        self.assertEqual(fall_step(360, 500, 100, 0.1, visible, 340), (340, 0))
+
+    def test_window_edges_use_display_origin_and_skip_covered_segments(self):
+        screen = (-1920, 0, 1280, 720)
+        rectangles = [(-1620, 200, -1170, 550), (-1770, 350, -870, 740), (0, 400, 1800, 900)]
+        edges = window_platforms(rectangles, screen, 1.5, 100, 680)
+        self.assertEqual(edges, (
+            Platform(-1720, -1420, 200 / 1.5),
+            Platform(-1820, -1720, 350 / 1.5), Platform(-1420, -1220, 350 / 1.5),
+        ))
+        self.assertFalse(window_platforms([(-1920, 0, 0, 1080)], screen, 1.5, 120, 680))

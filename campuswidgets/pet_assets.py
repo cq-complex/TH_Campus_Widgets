@@ -9,6 +9,7 @@ import re
 
 ACTIONS = ("relax", "move", "sit", "sleep", "interact", "special")
 CACHE_SCHEMA = 1
+DEFAULT_WALK_SPEED = 50
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class PetSkin:
     clips: dict[str, Path]
     sound: Path | None
     seat_y: int | None = None
+    walk_speed: int = DEFAULT_WALK_SPEED
 
     @property
     def label(self):
@@ -33,7 +35,7 @@ def asset_hash(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None):
+def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED):
     if not all(re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", value) for value in (form, skin)):
         raise ValueError("Invalid companion form or skin ID")
     key = "/".join((theme.game, theme.id, form, skin))
@@ -76,8 +78,12 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None):
             raise ValueError(f"Invalid companion seat anchor: {key}")
         logging.warning("Ignoring invalid companion seat anchor: %s", key)
         seat_y = None
+    if type(walk_speed) is not int or not 10 <= walk_speed <= 200:
+        if strict:
+            raise ValueError(f"Invalid companion walking speed: {key}")
+        walk_speed = DEFAULT_WALK_SPEED
     return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips,
-                   sound if sound.is_file() else None, seat_y)
+                   sound if sound.is_file() else None, seat_y, walk_speed)
 
 
 def pet_skins(engine, *, strict=False):
@@ -94,9 +100,11 @@ def pet_skins(engine, *, strict=False):
                 try:
                     outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
                     seat_y = metadata.get("seat_y") if isinstance(metadata, dict) else None
+                    speed = metadata.get("walk_speed", DEFAULT_WALK_SPEED) if isinstance(metadata, dict) else DEFAULT_WALK_SPEED
                     if not isinstance(outfit, str) or not outfit.strip():
                         raise ValueError("Missing companion outfit name")
-                    record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y)
+                    record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
+                                       walk_speed=speed)
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     if strict:
                         raise

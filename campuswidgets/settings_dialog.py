@@ -314,6 +314,7 @@ class SettingsDialog(QDialog):
         form.addRow("角色与服装", self.pet_skin)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
         form.addRow("桌宠大小", self.pet_size)
+        form.addRow(QLabel("拖动后松手可落到窗口顶边。左键选中后可按住 ← 或 → 移动。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
         form.addRow(self.pet_thumbnail)

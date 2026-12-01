@@ -509,6 +509,7 @@ class CampusWindow(QWidget):
         self.desktop_pet = DesktopPet(
             settings, lambda: self.widgets.options, self.screen,
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
+            self.desktop_pet_platform_rects,
         )
         self.widgets.pomodoro.study_requested.connect(self.open_todo)
         self.widgets.pomodoro.study_link_requested.connect(self.edit_pomodoro_study_link)
@@ -688,6 +689,14 @@ class CampusWindow(QWidget):
             self.quota_tray_pending = False
             if self.tray.isVisible():
                 self.tray.showMessage("Codex 额度", self.widgets.quota_result())
+
+    def desktop_pet_platform_rects(self):
+        order = getattr(self, "window_order", None)
+        if order is None:
+            return ()
+        excluded = (self.desktop_pet, self.countdown_overlay, getattr(self, "reminder_popup", None))
+        return order.platform_rectangles(int(widget.winId()) for widget in excluded
+                                         if widget is not None and widget.isVisible())
 
     def prepare_shutdown(self):
         if self.exiting:

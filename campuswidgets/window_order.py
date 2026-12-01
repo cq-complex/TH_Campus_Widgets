@@ -5,8 +5,17 @@ from ctypes import wintypes
 
 class WindowsWindowOrder:
     GW_HWNDPREV = 3
+    GW_HWNDNEXT = 2
+    GW_OWNER = 4
+    GWL_STYLE = -16
     GWL_EXSTYLE = -20
     WS_EX_TOPMOST = 0x00000008
+    WS_EX_TRANSPARENT = 0x00000020
+    WS_EX_TOOLWINDOW = 0x00000080
+    WS_EX_APPWINDOW = 0x00040000
+    WS_CAPTION = 0x00C00000
+    WS_THICKFRAME = 0x00040000
+    DWMWA_EXTENDED_FRAME_BOUNDS = 9
     DWMWA_CLOAKED = 14
     HWND_TOP = 0
     HWND_TOPMOST = -1
@@ -22,6 +31,9 @@ class WindowsWindowOrder:
         self.get_window = user32.GetWindow
         self.get_window.argtypes = (wintypes.HWND, wintypes.UINT)
         self.get_window.restype = wintypes.HWND
+        self.get_top_window = user32.GetTopWindow
+        self.get_top_window.argtypes = (wintypes.HWND,)
+        self.get_top_window.restype = wintypes.HWND
         self.get_style = user32.GetWindowLongW
         self.get_style.argtypes = (wintypes.HWND, ctypes.c_int)
         self.get_style.restype = wintypes.LONG
@@ -84,6 +96,34 @@ class WindowsWindowOrder:
             seen.add(previous)
             yield previous
             previous = self.get_window(previous, self.GW_HWNDPREV)
+
+    def platform_rectangles(self, excluded=()):
+        """Return visible desktop app frame bounds in native pixels, front first."""
+        excluded = set(excluded)
+        seen = set()
+        window = self.get_top_window(None)
+        result = []
+        while window and window not in seen:
+            seen.add(window)
+            if window not in excluded and self.is_visible(window) and not self.is_minimized(window):
+                style = self.get_style(window, self.GWL_STYLE)
+                extended = self.get_style(window, self.GWL_EXSTYLE)
+                if (not extended & (self.WS_EX_TOOLWINDOW | self.WS_EX_TRANSPARENT)
+                        and (extended & self.WS_EX_APPWINDOW or (
+                            ((style & self.WS_CAPTION) == self.WS_CAPTION or style & self.WS_THICKFRAME)
+                            and not self.get_window(window, self.GW_OWNER)
+                        ))):
+                    cloaked = wintypes.DWORD()
+                    self.dwm_attribute(window, self.DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+                    if not cloaked.value:
+                        rect = wintypes.RECT()
+                        visible = self.dwm_attribute(window, self.DWMWA_EXTENDED_FRAME_BOUNDS,
+                                                     ctypes.byref(rect), ctypes.sizeof(rect)) == 0
+                        if visible or self.get_rect(window, ctypes.byref(rect)):
+                            if rect.right - rect.left >= 64 and rect.bottom - rect.top >= 48:
+                                result.append((rect.left, rect.top, rect.right, rect.bottom))
+            window = self.get_window(window, self.GW_HWNDNEXT)
+        return result
 
     def overlaps(self, window, bounds):
         if not self.is_visible(window) or self.is_minimized(window):
