@@ -247,8 +247,9 @@ class Store:
                 self._add_pomodoro_time(segment_phase, portions)
             if paused:
                 self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
-                if focus_minutes is not None and phase == "focus":
-                    self.db.execute("INSERT INTO pomodoro_pause_focus VALUES (1, ?)", (focus_minutes,))
+                if phase == "focus":
+                    if focus_minutes is not None:
+                        self.db.execute("INSERT INTO pomodoro_pause_focus VALUES (1, ?)", (focus_minutes,))
                     if study_task_id:
                         self.db.execute("INSERT INTO pomodoro_pause_study VALUES (1, ?, ?)",
                                         (study_task_id, auto_complete))

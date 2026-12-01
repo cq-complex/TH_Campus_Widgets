@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, parse_weeks, similar_courses
 from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
 from .interface_copy import rephrase_widgets
+from .interface_copy import exec_window_dialog
 from .timetable_grid import week_ranges
 
 
@@ -157,7 +158,7 @@ class AttendanceEditor:
         dialog = SimilarAttendanceDialog(candidates, self.choice.currentData(), parent,
                                          fields=fields, labels=labels)
         rephrase_widgets(dialog, tone)
-        return (dialog.selection, fields) if dialog.exec() else ((), ())
+        return (dialog.selection, fields) if exec_window_dialog(dialog) else ((), ())
 
 
 class SimilarAttendanceDialog(QDialog):

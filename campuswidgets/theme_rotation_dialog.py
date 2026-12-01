@@ -2,9 +2,10 @@ from datetime import datetime
 
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-    QInputDialog, QMessageBox, QPushButton, QSpinBox, QWidget,
+    QPushButton, QSpinBox, QWidget,
 )
 
+from .interface_copy import confirm, input_text, message
 from .retention import RETENTION_FIELDS, Retention
 from .theme_dialog import ThemeDialog
 from .theme_rotation import MODES, RotationOptions
@@ -100,10 +101,10 @@ class ThemeRotationDialog(QDialog):
         options = RotationOptions(self.enabled.isChecked(), self.mode.currentData(), self.weekday.currentData(),
                                   Retention(**values), self.presets)
         if options.enabled and len(options.presets) < 2:
-            QMessageBox.warning(self, "随机主题", "请至少选择两个主题，确保每次都能换成不同主题。")
+            message(self, "warning", "随机主题", "请至少选择两个主题，确保每次都能换成不同主题。")
             return
         if options.mode == "custom" and not any(values.values()):
-            QMessageBox.warning(self, "随机主题", "自定义间隔必须大于零。")
+            message(self, "warning", "随机主题", "自定义间隔必须大于零。")
             return
         return options
 
@@ -137,23 +138,23 @@ class ThemeRotationDialog(QDialog):
         if options is None:
             return
         if len(options.presets) < 2:
-            QMessageBox.warning(self, "随机主题", "保存套组前请至少选择两个主题。")
+            message(self, "warning", "随机主题", "保存套组前请至少选择两个主题。")
             return
-        name, accepted = QInputDialog.getText(self, "保存随机主题套组", "套组名称",
+        name, accepted = input_text(self, "保存随机主题套组", "套组名称",
                                               text=self.saved_set.currentData() or "")
         name = name.strip()
         if not accepted or not name:
             return
         rotation = self.window_owner.theme_rotation
         if name in rotation.sets() and name != self.saved_set.currentData():
-            if QMessageBox.question(self, "覆盖套组", f"替换已有套组「{name}」？") != QMessageBox.StandardButton.Yes:
+            if not confirm(self, "覆盖套组", f"替换已有套组「{name}」？", default_yes=True):
                 return
         rotation.save_set(name, options)
         self.list_sets(name)
 
     def delete_set(self):
         name = self.saved_set.currentData()
-        if name and QMessageBox.question(self, "删除套组", f"确定删除「{name}」？") == QMessageBox.StandardButton.Yes:
+        if name and confirm(self, "删除套组", f"确定删除「{name}」？", default_yes=True):
             self.window_owner.theme_rotation.save_set(name)
             self.list_sets()
             self.load_set()

@@ -1,7 +1,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QAbstractButton, QComboBox, QGroupBox, QLabel, QMessageBox, QTabWidget, QTableWidget, QWidget,
+    QAbstractButton, QComboBox, QFileDialog, QGroupBox, QInputDialog, QLabel, QMessageBox, QTabWidget,
+    QTableWidget, QWidget,
 )
 
 from .theme_engine import interface_text
@@ -16,8 +17,49 @@ def message(parent, method, title, body):
     dialog = QMessageBox(icon, interface_text(tone, title), interface_text(tone, body),
                          QMessageBox.StandardButton.Ok, parent)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
+    exec_window_dialog(dialog)
+
+
+def exec_window_dialog(dialog):
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
-    dialog.exec()
+    return dialog.exec()
+
+
+def confirm(parent, title, body, *, default_yes=False):
+    yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+    dialog = QMessageBox(QMessageBox.Icon.Question, title, body, yes | no, parent)
+    dialog.setTextFormat(Qt.TextFormat.PlainText)
+    dialog.setDefaultButton(yes if default_yes else no)
+    return exec_window_dialog(dialog) == yes
+
+
+def input_text(parent, title, label, *, text=""):
+    dialog = QInputDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setLabelText(label)
+    dialog.setTextValue(text)
+    accepted = bool(exec_window_dialog(dialog))
+    return dialog.textValue(), accepted
+
+
+def input_choice(parent, title, label, choices):
+    dialog = QInputDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setLabelText(label)
+    dialog.setComboBoxItems(choices)
+    dialog.setComboBoxEditable(False)
+    accepted = bool(exec_window_dialog(dialog))
+    return dialog.textValue(), accepted
+
+
+def choose_file(parent, title, filter_text, *, filename=""):
+    dialog = QFileDialog(parent, title, "", filter_text)
+    if filename:
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.selectFile(filename)
+    else:
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+    return dialog.selectedFiles()[0] if exec_window_dialog(dialog) and dialog.selectedFiles() else ""
 
 
 def rephrase_widgets(root, tone):

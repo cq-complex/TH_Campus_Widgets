@@ -4,12 +4,13 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
+    QAbstractItemView, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
 from .data import WEEKDAYS
+from .interface_copy import input_choice, message
 from .timetable_grid import week_ranges
 
 
@@ -93,10 +94,10 @@ class CourseCatalogDialog(QDialog):
         try:
             self.store.change_course_category(source, target)
         except ValueError as error:
-            QMessageBox.warning(self, "课程分类", str(error))
+            message(self, "warning", "课程分类", str(error))
         except sqlite3.Error:
             logging.exception("Could not update course category")
-            QMessageBox.warning(self, "课程分类", "无法保存课程分类，详情见日志。")
+            message(self, "warning", "课程分类", "无法保存课程分类，详情见日志。")
         else:
             self.owner.todo.refresh()
             self.owner.refresh()
@@ -106,7 +107,7 @@ class CourseCatalogDialog(QDialog):
         source = self.category.currentData()
         options = [category for category in self.categories if category["id"] != source]
         labels = {f'{index}. {category["name"]}': category["id"] for index, category in enumerate(options, 1)}
-        choice, accepted = QInputDialog.getItem(self, "合并课程分类", "保留的目标分类", tuple(labels), editable=False)
+        choice, accepted = input_choice(self, "合并课程分类", "保留的目标分类", tuple(labels))
         if not accepted:
             return
         prompt = (f'将「{self.category.currentText()}」合并到「{choice}」？\n'

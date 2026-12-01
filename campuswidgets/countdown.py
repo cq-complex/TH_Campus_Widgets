@@ -4,7 +4,7 @@ from math import ceil
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+    QAbstractItemView, QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -211,6 +211,8 @@ class SleepCourseTable(QTableWidget):
 
 
 class CountdownCard(QFrame):
+    study_link_requested = Signal()
+    notice_requested = Signal(str, str)
     def __init__(self, event, now, finish, copy_text, tone, refresh_quota, pomodoro_action=None, *,
                  colors=None, show_current_time=True, open_todo=None):
         super().__init__()
@@ -302,7 +304,13 @@ class CountdownCard(QFrame):
             self.pomodoro_study_button = QPushButton("查看备考待办")
             self.pomodoro_study_button.clicked.connect(lambda: open_todo(self.record["pomodoro_study_id"]))
             layout.addWidget(self.pomodoro_study)
-            layout.addWidget(self.pomodoro_study_button, alignment=Qt.AlignmentFlag.AlignRight)
+            self.pomodoro_link_button = QPushButton("关联备考待办…")
+            self.pomodoro_link_button.clicked.connect(self.study_link_requested)
+            study_actions = QHBoxLayout()
+            study_actions.addStretch()
+            study_actions.addWidget(self.pomodoro_study_button)
+            study_actions.addWidget(self.pomodoro_link_button)
+            layout.addLayout(study_actions)
             self.close_button.setToolTip("")
             self.close_button.setProperty("tone_dynamic", True)
             self.pomodoro_controls = QWidget()
@@ -486,6 +494,8 @@ class CountdownCard(QFrame):
         linked = bool(event.get("pomodoro_study_id"))
         self.pomodoro_study.setVisible(linked)
         self.pomodoro_study_button.setVisible(linked)
+        self.pomodoro_link_button.setVisible(event.get("pomodoro_phase") == "focus")
+        self.pomodoro_link_button.setText("更改关联…" if linked else "关联备考待办…")
         self.pomodoro_study.setText(event.get("pomodoro_study_title", ""))
         self.pomodoro_totals.setVisible(showing_summary)
         for widget in (self.pomodoro_progress, self.pomodoro_controls, self.remaining, self.note):
@@ -539,12 +549,12 @@ class CountdownCard(QFrame):
     def open_link(self):
         url = self.record.get("url", "")
         if valid_link(url) and not QDesktopServices.openUrl(QUrl(url)):
-            QMessageBox.warning(self, "打开链接失败", "无法通过默认浏览器打开此链接。")
+            self.notice_requested.emit("打开链接失败", "无法通过默认浏览器打开此链接。")
 
     def open_route(self):
         url = route_url(self.record)
         if url and not QDesktopServices.openUrl(QUrl(url)):
-            QMessageBox.warning(self, "打开地图失败", "无法通过默认浏览器打开百度地图。")
+            self.notice_requested.emit("打开地图失败", "无法通过默认浏览器打开百度地图。")
 
 
 class QuotaCountdownDisplay(QWidget):
@@ -639,8 +649,11 @@ class CountdownOverlay(QWidget):
     todo_activated = Signal(str)
     timeline_activated = Signal(object)
     pomodoro_todo_requested = Signal(str)
+    pomodoro_link_requested = Signal()
+    notice_requested = Signal(str, str)
     availability_changed = Signal(bool)
     shown = Signal()
+    geometry_changed = Signal()
 
     def __init__(self, settings):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -752,6 +765,14 @@ class CountdownOverlay(QWidget):
         self.previous_button.setFixedWidth(scaled_size(26, font_size))
         self.next_button.setFixedWidth(scaled_size(26, font_size))
         self.render()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self.geometry_changed.emit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.geometry_changed.emit()
 
     def update_events(self, events, now):
         was_active = bool(self.events)
@@ -870,6 +891,9 @@ class CountdownOverlay(QWidget):
                                      self.refresh_quota.emit, self.pomodoro_action.emit, colors=self.colors,
                                      show_current_time=self.show_current_time, open_todo=self.pomodoro_todo_requested.emit)
                 card.setParent(self.body)
+                card.notice_requested.connect(self.notice_requested)
+                if key == POMODORO_CARD_ID:
+                    card.study_link_requested.connect(self.pomodoro_link_requested)
                 if card.todo_preview is not None:
                     card.todo_preview.checked.connect(self.todo_checked)
                     card.todo_preview.todo_requested.connect(self.todo_activated)

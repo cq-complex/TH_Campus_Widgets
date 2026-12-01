@@ -4,11 +4,12 @@ from datetime import date
 
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox,
+    QAbstractItemView, QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .event_options import DATE_INTERVAL_FIELDS, REPEAT_MODES
+from .interface_copy import confirm, exec_window_dialog, message
 from .repeat_editor import RepeatEditor
 
 
@@ -43,10 +44,10 @@ class CountdownDayEditor(QDialog):
                                 self.record.get("id"), show_on_desktop=self.desktop.isChecked(),
                                 repeat=self.repeat.rule())
         except ValueError as error:
-            QMessageBox.warning(self, "保存失败", str(error))
+            message(self, "warning", "保存失败", str(error))
         except sqlite3.Error:
             logging.exception("Could not save the countdown day")
-            QMessageBox.warning(self, "保存失败", "无法保存倒数日，详情见日志。")
+            message(self, "warning", "保存失败", "无法保存倒数日，详情见日志。")
         else:
             self.accept()
 
@@ -109,18 +110,18 @@ class CountdownDays(QWidget):
         if record is None:
             return
         dialog = CountdownDayEditor(self.store, record, self, adding=add)
-        if dialog.exec():
+        if exec_window_dialog(dialog):
             self.refresh(date.today())
             self.changed.emit()
         dialog.deleteLater()
 
     def delete(self):
         record = self.selected()
-        if record and QMessageBox.question(self, "删除倒数日", f"确定删除「{record['name']}」？") == QMessageBox.StandardButton.Yes:
+        if record and confirm(self, "删除倒数日", f"确定删除「{record['name']}」？", default_yes=True):
             try:
                 self.store.delete_day(record["id"])
                 self.refresh(date.today())
                 self.changed.emit()
             except sqlite3.Error:
                 logging.exception("Could not delete the countdown day")
-                QMessageBox.warning(self, "删除失败", "无法删除倒数日。")
+                message(self, "warning", "删除失败", "无法删除倒数日。")

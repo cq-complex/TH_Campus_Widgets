@@ -187,3 +187,13 @@ class PlanningTests(unittest.TestCase):
         resumed.save_pomodoro_progress([], "focus", None)
         self.assertIsNone(resumed.pomodoro_focus_task())
         self.assertIsNone(resumed.todos.get(task)["completed_at"])
+
+    def test_manual_focus_persists_task_without_changing_configured_duration(self):
+        task = self.store.todos.add("Manual review")
+        self.store.save_pomodoro_progress([], "focus", 570, study_task_id=task)
+        with closing(Store(self.path).db) as database:
+            self.assertEqual(tuple(database.execute("SELECT phase, seconds FROM pomodoro_pause").fetchone()),
+                             ("focus", 570))
+            self.assertIsNone(database.execute("SELECT minutes FROM pomodoro_pause_focus").fetchone())
+            self.assertEqual(tuple(database.execute("SELECT study_task_id, auto_complete FROM pomodoro_pause_study")
+                                   .fetchone()), (task, 0))

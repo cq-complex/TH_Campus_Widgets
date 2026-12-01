@@ -148,6 +148,7 @@ class PomodoroPanel(QGroupBox):
     changed = Signal()
     study_completed = Signal(str)
     study_requested = Signal(str)
+    study_link_requested = Signal()
 
     def __init__(self, settings, store, *, progress_mode="increase"):
         super().__init__()
@@ -205,9 +206,12 @@ class PomodoroPanel(QGroupBox):
         self.study_label = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="muted")
         self.study_button = QPushButton("查看备考待办", autoDefault=False)
         self.study_button.clicked.connect(lambda: self.study_requested.emit(self.study_task_id) if self.study_task_id else None)
+        self.study_link_button = QPushButton("关联备考待办…", autoDefault=False)
+        self.study_link_button.clicked.connect(self.study_link_requested)
         study_row = QHBoxLayout()
         study_row.addWidget(self.study_label, 1)
         study_row.addWidget(self.study_button)
+        study_row.addWidget(self.study_link_button)
         form.addRow(study_row)
         self.progress = PomodoroProgress()
         form.addRow(self.progress)
@@ -278,6 +282,19 @@ class PomodoroPanel(QGroupBox):
         self.study_task_id = task["id"] if task else None
         self.study_task_title = task["title"] if task else ""
         self.complete_study_task = bool(task and auto_complete)
+
+    def set_study_link(self, key, auto_complete):
+        if self.update_clock() or self.session.phase != "focus":
+            return False
+        task = self.store.todos.get(key) if key else None
+        if key and (not task or not task["starts_at"] or task["completed_at"]):
+            return False
+        self.bind_study_task(task, auto_complete)
+        if self.session.paused is not None:
+            self.save_progress()
+        self.update_clock()
+        self.changed.emit()
+        return True
 
     def start_focus(self, minutes, *, task=None, auto_complete=False):
         if self.state() != "start" or not 1 <= minutes <= self.durations["focus"].maximum():
@@ -477,6 +494,8 @@ class PomodoroPanel(QGroupBox):
         self.study_label.setText(self.study_task_title)
         self.study_label.setVisible(bool(self.study_task_id))
         self.study_button.setVisible(bool(self.study_task_id))
+        self.study_link_button.setVisible(self.session.phase == "focus")
+        self.study_link_button.setText("更改关联…" if self.study_task_id else "关联备考待办…")
         self.toggle_button.setText(text(self.tone, f"pomodoro.{state}"))
         for control in self.durations.values():
             control.setEnabled(state == "start")

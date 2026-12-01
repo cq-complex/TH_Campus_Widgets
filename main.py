@@ -254,6 +254,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not show the location after the final advance reminder")
             if not any(event["id"] in overlay.cards for event in store.events()):
                 raise RuntimeError("Smoke test found a countdown whose event was deleted prematurely")
+            verify_reminder_clicks(app, window)
             if window.window_order:
                 native = window.window_order
                 blocker = QWidget(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
@@ -1123,12 +1124,59 @@ def report_error(exc_type, error, traceback):
     QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
 
 
+def verify_reminder_clicks(app, window):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog
+
+    overlay = window.countdown_overlay
+    saved_mode = overlay.topmost_mode
+    for mode in ("normal", "full"):
+        window.set_overlay_topmost_mode(mode)
+        window.show_reminder_popup("起床问候", "07:40 · 早上好。")
+        popup = window.reminder_popup
+        popup.move(overlay.frameGeometry().topLeft())
+        window.place_reminder_popup()
+        app.processEvents()
+        if not popup.isVisible() or popup.windowModality() != Qt.WindowModality.NonModal:
+            raise RuntimeError("Reminder popup blocked other application windows")
+        if popup.frameGeometry().intersects(overlay.frameGeometry()):
+            raise RuntimeError("Reminder popup still overlaps the countdown")
+        button = overlay.minimize_button
+        center = button.rect().center()
+        if window.window_order:
+            window.ensure_overlay_topmost(force=True)
+            hit = QApplication.widgetAt(button.mapToGlobal(center))
+            if hit is not None and hit.window() is popup:
+                raise RuntimeError("Native hit test found the reminder over the countdown")
+        QTest.mouseClick(overlay.windowHandle(), Qt.MouseButton.LeftButton, pos=button.mapTo(overlay, center))
+        if not overlay.minimized or not popup.isVisible():
+            raise RuntimeError("Countdown did not respond while the reminder was visible")
+        overlay.reveal()
+        popup.close()
+    window.set_overlay_topmost_mode(saved_mode)
+
+    dialog = QDialog(window)
+
+    def interact_with_overlay():
+        button = overlay.minimize_button
+        QTest.mouseClick(overlay.windowHandle(), Qt.MouseButton.LeftButton,
+                         pos=button.mapTo(overlay, button.rect().center()))
+        dialog.accept()
+
+    QTimer.singleShot(0, interact_with_overlay)
+    window.exec_dialog(dialog)
+    if not overlay.minimized:
+        raise RuntimeError("A confirmation scoped to the main window blocked the countdown")
+    overlay.reveal()
+
+
 def verify_planning_tools(app, window, store):
     from PySide6.QtTest import QTest
     from campuswidgets.countdown_days import CountdownDayEditor
     from campuswidgets.course_catalog_dialog import CourseCatalogDialog
     from campuswidgets.countdown import SleepCourseTable, TIMELINE_CARD_ID
-    from campuswidgets.study_plan_dialog import StudyFocusDialog, StudyPlanDialog
+    from campuswidgets.pomodoro import POMODORO_CARD_ID
+    from campuswidgets.study_plan_dialog import StudyFocusDialog, StudyLinkDialog, StudyPlanDialog
     from campuswidgets.timeline_dialog import TimelineDialog
 
     normal_font = window.font_size
@@ -1206,6 +1254,7 @@ def verify_planning_tools(app, window, store):
         raise RuntimeError("Study plan did not save confirmed blocks as todos")
     planning.sessions.selectRow(0)
     task_id = planning.session_rows[0]["id"]
+    manual_task_id = planning.session_rows[1]["id"]
     pomodoro = window.widgets.pomodoro
     pomodoro.reset()
     original_minutes = pomodoro.durations["focus"].value()
@@ -1240,6 +1289,35 @@ def verify_planning_tools(app, window, store):
     pomodoro.update_clock(pomodoro.session.deadline)
     if not store.todos.get(task_id)["completed_at"]:
         raise RuntimeError("Finishing a linked focus timer did not complete the study todo")
+    pomodoro.reset()
+
+    def choose_manual_task():
+        link = QApplication.activeModalWidget()
+        if isinstance(link, StudyLinkDialog):
+            link.tasks.setCurrentIndex(link.tasks.findData(manual_task_id))
+            link.auto_complete.setChecked(False)
+            link.accept()
+
+    QTimer.singleShot(0, choose_manual_task)
+    pomodoro.study_link_button.click()
+    if pomodoro.state() != "start" or pomodoro.study_task_id != manual_task_id:
+        raise RuntimeError("Could not choose a study todo before starting a manual focus")
+    pomodoro.toggle_button.click()
+    if pomodoro.duration() != original_minutes * 60 or pomodoro.study_task_id != manual_task_id:
+        raise RuntimeError("Linking a manual timer changed its duration")
+    pomodoro.toggle_button.click()
+    paused = pomodoro.session.paused
+    overlay = window.countdown_overlay
+    overlay.reveal_entry(POMODORO_CARD_ID)
+    QTimer.singleShot(5, choose_manual_task)
+    overlay.cards[POMODORO_CARD_ID].pomodoro_link_button.click()
+    app.processEvents()
+    if pomodoro.session.paused != paused or tuple(store.pomodoro_focus_task()) != (manual_task_id, 0):
+        raise RuntimeError("Could not change or persist a paused manual timer link from the overlay")
+    pomodoro.toggle_button.click()
+    pomodoro.update_clock(pomodoro.session.deadline)
+    if store.todos.get(manual_task_id)["completed_at"]:
+        raise RuntimeError("Manual focus completed its todo despite the disabled option")
     pomodoro.reset()
 
     simulated_midnight = datetime.combine(day, QTime(0, 5).toPython())

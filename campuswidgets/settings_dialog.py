@@ -5,7 +5,7 @@ from PySide6.QtCore import QSignalBlocker, Qt, QTime
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
-    QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+    QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
     QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
@@ -17,7 +17,7 @@ from .data import KINDS
 from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
-from .interface_copy import message, rephrase_widgets
+from .interface_copy import choose_file, message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
 from .term_manager import TermManagerDialog
@@ -300,7 +300,7 @@ class SettingsDialog(QDialog):
         self.quota_result.setText(self.window_owner.widgets.quota_result())
 
     def find_codex(self):
-        path, _ = QFileDialog.getOpenFileName(self, "选择 Codex 程序", filter="Codex (codex.exe)")
+        path = choose_file(self, "选择 Codex 程序", "Codex (codex.exe)")
         if path:
             self.codex_path.setText(path)
 

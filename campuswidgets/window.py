@@ -3,11 +3,11 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from math import ceil
 
-from PySide6.QtCore import QDate, QDateTime, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
+from PySide6.QtCore import QDate, QDateTime, QPoint, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDateTimeEdit, QDialog,
-    QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+    QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
     QScrollArea, QSizeGrip, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget,
     QTableWidgetItem, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
@@ -31,12 +31,12 @@ from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
 from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
-from .interface_copy import message, rephrase_widgets
+from .interface_copy import choose_file, exec_window_dialog, message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
 from .schedule_dialogs import TermCourseDialog, TermDialog
 from .settings_dialog import SettingsDialog
-from .study_plan_dialog import StudyFocusDialog, StudyPlanDialog
+from .study_plan_dialog import StudyFocusDialog, StudyLinkDialog, StudyPlanDialog
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timeline_dialog import TimelineDialog
@@ -506,6 +506,10 @@ class CampusWindow(QWidget):
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
         self.widgets.pomodoro.study_requested.connect(self.open_todo)
+        self.widgets.pomodoro.study_link_requested.connect(self.edit_pomodoro_study_link)
+        self.countdown_overlay.pomodoro_link_requested.connect(
+            self.edit_pomodoro_study_link, Qt.ConnectionType.QueuedConnection)
+        self.pomodoro_link_dialog = None
         self.widgets.pomodoro.study_completed.connect(lambda key: self.todo.set_completion(key, True))
         self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=WIDGETS_PAGE))
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
@@ -614,6 +618,9 @@ class CampusWindow(QWidget):
             "自动恢复置顶", settings.value("auto_topmost", True, type=bool), self.set_auto_topmost
         )
         self.countdown_overlay.shown.connect(self.apply_overlay_order_on_show)
+        self.countdown_overlay.shown.connect(self.place_reminder_popup)
+        self.countdown_overlay.geometry_changed.connect(self.place_reminder_popup, Qt.ConnectionType.QueuedConnection)
+        self.countdown_overlay.notice_requested.connect(self.show_reminder_popup)
         self.countdown_overlay.selector.popup_opened.connect(self.apply_overlay_order_on_show)
         QApplication.instance().aboutToQuit.connect(self.prepare_shutdown)
         if self.window_order and self.auto_topmost_action.isChecked():
@@ -765,7 +772,12 @@ class CampusWindow(QWidget):
         if self.exiting or (modal and modal.isActiveWindow()) or QApplication.activePopupWidget():
             self.ensure_overlay_topmost(force)
             return
-        candidates = (self if self.top_action.isChecked() else None, self.reminder_popup)
+        popup = self.reminder_popup
+        if popup is not None and self.countdown_overlay.isVisible() and popup.frameGeometry().intersects(
+            self.countdown_overlay.frameGeometry()
+        ):
+            popup = None
+        candidates = (self if self.top_action.isChecked() else None, popup)
         visible = [widget for widget in candidates if widget is not None and widget.isVisible()
                    and not widget.isMinimized()]
         if self.window_order is None:
@@ -788,8 +800,7 @@ class CampusWindow(QWidget):
 
     def exec_dialog(self, dialog):
         rephrase_widgets(dialog, self.text_tone())
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        return dialog.exec()
+        return exec_window_dialog(dialog)
 
     def set_appearance(self, color, tone):
         tone = canonical_id(tone)
@@ -1132,6 +1143,29 @@ class CampusWindow(QWidget):
             return False
         self.switch(WIDGETS_PAGE)
         return True
+
+    def edit_pomodoro_study_link(self):
+        if self.exiting:
+            return
+        if self.pomodoro_link_dialog is not None:
+            self.pomodoro_link_dialog.raise_()
+            self.pomodoro_link_dialog.activateWindow()
+            return
+        pomodoro = self.widgets.pomodoro
+        if pomodoro.update_clock() or pomodoro.session.phase != "focus":
+            return
+        session = pomodoro.session
+        dialog = StudyLinkDialog(self.store.todos.rows(), pomodoro.study_task_id, pomodoro.complete_study_task, self)
+        self.pomodoro_link_dialog = dialog
+        try:
+            if self.exec_dialog(dialog) and not self.exiting:
+                if session is not pomodoro.session or not pomodoro.set_study_link(
+                    dialog.tasks.currentData(), dialog.auto_complete.isChecked()
+                ):
+                    message(self, "information", "关联备考待办", "专注阶段已结束，或所选待办已完成或移除。")
+        finally:
+            self.pomodoro_link_dialog = None
+            dialog.deleteLater()
 
     def jump_to_schedule_day(self, target, course_id):
         self.switch(0)
@@ -1553,7 +1587,8 @@ class CampusWindow(QWidget):
             self.tick()
 
     def delete(self):
-        record = self.selected(self.group)
+        group = self.group
+        record = self.selected(group)
         if record is None:
             return
         dialog = QMessageBox(QMessageBox.Icon.Question, "删除记录", self.copy_text("remove_event_question", name=record["name"]),
@@ -1564,7 +1599,7 @@ class CampusWindow(QWidget):
             if record.get("legacy_countdown"):
                 self.complete_countdown(record["id"], record["due"])
             else:
-                self.perform(lambda: self.store.delete("term_courses" if "term_id" in record else self.group,
+                self.perform(lambda: self.store.delete("term_courses" if "term_id" in record else group,
                                                        record["id"]))
 
     def perform(self, action, parent=None):
@@ -1584,13 +1619,13 @@ class CampusWindow(QWidget):
         return False
 
     def import_json(self):
-        path, _ = QFileDialog.getOpenFileName(self, interface_text(self.tone, "导入 JSON"), filter="JSON (*.json)")
+        path = choose_file(self, interface_text(self.tone, "导入 JSON"), "JSON (*.json)")
         if path:
             self.perform(lambda: self.store.import_json(path))
 
     def import_html(self, *, parent=None):
         parent = parent or self
-        path, _ = QFileDialog.getOpenFileName(parent, interface_text(self.tone, "导入 HTML 课表"), filter="HTML (*.html *.htm)")
+        path = choose_file(parent, interface_text(self.tone, "导入 HTML 课表"), "HTML (*.html *.htm)")
         if not path:
             return
         try:
@@ -1608,7 +1643,7 @@ class CampusWindow(QWidget):
     def export_json(self):
         if self.compatibility:
             return
-        path, _ = QFileDialog.getSaveFileName(self, interface_text(self.tone, "导出 JSON"), "CampusWidgets.json", "JSON (*.json)")
+        path = choose_file(self, interface_text(self.tone, "导出 JSON"), "JSON (*.json)", filename="CampusWidgets.json")
         if path:
             self.perform(lambda: self.store.export_json(path))
 
@@ -1740,6 +1775,40 @@ class CampusWindow(QWidget):
     def test_reminder(self):
         self.notify(self.copy_text("test_title"), self.copy_text("test_message"))
 
+    def place_reminder_popup(self):
+        popup, overlay = self.reminder_popup, self.countdown_overlay
+        if self.exiting or popup is None or not (popup.isVisible() and overlay.isVisible()):
+            return
+        frame, obstacle = popup.frameGeometry(), overlay.frameGeometry()
+        if not frame.intersects(obstacle):
+            return
+        candidates = []
+        for screen in QApplication.screens():
+            bounds = screen.availableGeometry()
+            if frame.width() > bounds.width() or frame.height() > bounds.height():
+                continue
+
+            def clamp(x, y):
+                return QPoint(max(bounds.left(), min(x, bounds.right() - frame.width() + 1)),
+                              max(bounds.top(), min(y, bounds.bottom() - frame.height() + 1)))
+
+            for x, y in ((frame.x(), frame.y()), (obstacle.left() - frame.width() - 8, frame.y()),
+                         (obstacle.right() + 9, frame.y()), (frame.x(), obstacle.top() - frame.height() - 8),
+                         (frame.x(), obstacle.bottom() + 9)):
+                corner = clamp(x, y)
+                if not QRect(corner, frame.size()).intersects(obstacle):
+                    candidates.append(corner)
+        if candidates:
+            nearest = min(candidates, key=lambda corner: (corner - frame.topLeft()).manhattanLength())
+            popup.move(nearest)
+        elif self.window_order is not None:
+            if overlay.topmost_mode == "normal":
+                handle = int(popup.winId())
+                self.window_order.raise_without_focus(handle, after=self.window_order.HWND_NOTOPMOST)
+            self.ensure_overlay_topmost(force=True)
+        else:
+            overlay.raise_()
+
     def notify(self, title, message, page=1):
         self.notification_page = page
         tray_available = self.tray.isVisible() and self.tray.isSystemTrayAvailable() and self.tray.supportsMessages()
@@ -1747,16 +1816,25 @@ class CampusWindow(QWidget):
             self.tray.showMessage(title, message, QSystemTrayIcon.MessageIcon.Information, 10000)
             logging.info("Submitted a Windows notification")
         if not tray_available or self.app_reminder_action.isChecked():
-            if self.reminder_popup is None:
-                self.reminder_popup = QMessageBox()
-                self.reminder_popup.setWindowIcon(self.windowIcon())
-                self.reminder_popup.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
-                self.reminder_popup.setIcon(QMessageBox.Icon.Information)
-                self.reminder_popup.setTextFormat(Qt.TextFormat.PlainText)
-                self.reminder_popup.setStandardButtons(QMessageBox.StandardButton.Close)
-            popup = self.reminder_popup
-            popup.button(QMessageBox.StandardButton.Close).setText(interface_text(self.tone, "关闭"))
-            popup.setWindowTitle(title)
-            popup.setText(message)
-            popup.show()
-            popup.raise_()
+            self.show_reminder_popup(title, message)
+
+    def show_reminder_popup(self, title, message):
+        if self.exiting:
+            return
+        if self.reminder_popup is None:
+            self.reminder_popup = QMessageBox()
+            self.reminder_popup.setWindowModality(Qt.WindowModality.NonModal)
+            self.reminder_popup.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            self.reminder_popup.setWindowIcon(self.windowIcon())
+            self.reminder_popup.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+            self.reminder_popup.setIcon(QMessageBox.Icon.Information)
+            self.reminder_popup.setTextFormat(Qt.TextFormat.PlainText)
+            self.reminder_popup.setStandardButtons(QMessageBox.StandardButton.Close)
+        popup = self.reminder_popup
+        popup.button(QMessageBox.StandardButton.Close).setText(interface_text(self.tone, "关闭"))
+        popup.setWindowTitle(title)
+        popup.setText(message)
+        popup.show()
+        popup.adjustSize()
+        popup.raise_()
+        self.place_reminder_popup()

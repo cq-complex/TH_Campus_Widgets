@@ -5,11 +5,11 @@ from datetime import datetime
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout, QHeaderView, QInputDialog, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QHBoxLayout, QHeaderView, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
 )
 
-from .interface_copy import message
+from .interface_copy import exec_window_dialog, input_text, message
 
 
 class TodoTree(QTreeWidget):
@@ -202,7 +202,7 @@ class TodoPanel(QWidget):
         if child and current is None:
             return
         parent = (current.parent() or current).data(0, Qt.ItemDataRole.UserRole) if child else None
-        title, accepted = QInputDialog.getText(self, self.copy_text("todo.child" if child else "todo.add"),
+        title, accepted = input_text(self, self.copy_text("todo.child" if child else "todo.add"),
                                                self.copy_text("todo.title"))
         if accepted:
             self.perform(lambda: self.store.add(title, parent))
@@ -212,7 +212,7 @@ class TodoPanel(QWidget):
         if current is None:
             return
         key = current.data(0, Qt.ItemDataRole.UserRole)
-        title, accepted = QInputDialog.getText(self, self.copy_text("todo.edit"), self.copy_text("todo.title"),
+        title, accepted = input_text(self, self.copy_text("todo.edit"), self.copy_text("todo.title"),
                                                text=current.text(0))
         if accepted:
             self.perform(lambda: self.store.rename(key, title), key)
@@ -228,7 +228,7 @@ class TodoPanel(QWidget):
                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setDefaultButton(QMessageBox.StandardButton.No)
-        if dialog.exec() == QMessageBox.StandardButton.Yes:
+        if exec_window_dialog(dialog) == QMessageBox.StandardButton.Yes:
             self.perform(lambda: self.store.delete(key))
 
     def mark(self, item, column):
