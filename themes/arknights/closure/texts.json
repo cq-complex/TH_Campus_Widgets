@@ -48,7 +48,7 @@
     "sleep.analysis.trend": "运行日志按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "博士，在运行日志上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "翻看运行日志上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。工程终端待机啦！站起来走两步，别把休息也积进队列。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。工程终端待机啦！站起来走两步，别把休息也积进队列。",
     "pomodoro.focus_done": "这一段交付完毕。先写下能接上进度的一行，再开休息。",
     "pomodoro.break_done": "待机结束！下一轮先看要解决哪个故障点。",
     "routine.wake_greeting": "{time} · 工程部晨间终端上线！博士，先给自己补一格电，工单等吃完早餐再派。"

@@ -59,7 +59,8 @@ class DesktopPetTests(unittest.TestCase):
         for cue in ("bedtime", "wake"):
             self.assertEqual(len({skin.line(cue, time="07:00") for skin in skins.values()}), len(skins))
         for cue in PET_TEXTS:
-            values = dict(name="课程", time="08:00", place="教室", duration="30 分钟", score="75")
+            values = dict(name="课程", time="08:00", place="教室", duration="30 分钟", score="75",
+                          window="5 小时", remaining="10%")
             self.assertNotEqual(base.line(cue, **values), seeker.line(cue, **values))
         self.assertNotEqual(seeker.line("interact", 0), seeker.line("interact", 1))
         with TemporaryDirectory() as directory:

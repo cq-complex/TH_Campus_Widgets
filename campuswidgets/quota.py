@@ -60,6 +60,39 @@ def due_quota_resets(windows, now, attempted):
     return due
 
 
+def quota_pet_notices(state, now, fresh_windows=()):
+    """Track only confirmed active windows, keyed by their reported reset timestamp."""
+    state = {label: dict(entry) for label, entry in state.items()}
+    cues = []
+    timestamp = now.timestamp()
+    for label in QUOTA_RESET_LABELS:
+        entry = state.get(label, {})
+        if (deadline := entry.get("active")) is not None and deadline <= timestamp:
+            entry.pop("active")
+            if deadline > entry.get("reset_notified", 0):
+                cues.append(("quota_reset", {"window": label}))
+                entry["reset_notified"] = deadline
+    for window in fresh_windows:
+        if window.label not in QUOTA_RESET_LABELS:
+            continue
+        if window.not_started:
+            state.get(window.label, {}).pop("active", None)
+            continue
+        if not window.reset:
+            continue
+        deadline = window.reset.timestamp()
+        if deadline <= timestamp:
+            continue
+        entry = state.setdefault(window.label, {})
+        if deadline <= entry.get("reset_notified", 0):
+            continue
+        entry["active"] = deadline
+        if quota_level(window.remaining) >= 3 and deadline > entry.get("red_notified", 0):
+            cues.append(("quota_red", {"window": window.label, "remaining": f"{window.remaining:g}%"}))
+            entry["red_notified"] = deadline
+    return state, cues
+
+
 def parse_quota(result):
     buckets = result.get("rateLimitsByLimitId")
     snapshot = buckets.get("codex") if isinstance(buckets, dict) else None

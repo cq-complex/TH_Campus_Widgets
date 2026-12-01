@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "中场记事按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "拿中场记事里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "中场记事上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。中场到啦，跳下来走两步，脚底也要喘气。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。中场到啦，跳下来走两步，脚底也要喘气。",
     "pomodoro.focus_done": "这段节奏完整落地了。把最好的一拍记住再歇！",
     "pomodoro.break_done": "下半场预备，挑一句你想从头跟上的节奏。",
     "sleep.schedule_has_classes": "第一节开场在哪儿？确认一下，把书都放在伸手能拿的地方！",

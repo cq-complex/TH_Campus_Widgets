@@ -1,10 +1,11 @@
+import json
 import logging
 import sqlite3
 from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
@@ -52,7 +53,7 @@ class RecycleDialog(QDialog):
         self.items = None
         self.category.currentIndexChanged.connect(self.refresh)
         self.table.itemSelectionChanged.connect(self.update_button)
-        self.table.cellDoubleClicked.connect(lambda *_: self.restore_selected())
+        self.table.cellDoubleClicked.connect(self.open_details)
         self.refresh()
         self.timer = QTimer(self, interval=1000)
         self.timer.timeout.connect(self.refresh)
@@ -95,6 +96,42 @@ class RecycleDialog(QDialog):
                 self.table.selectRow(index)
         self.empty.setVisible(not items)
         self.update_button()
+
+    def open_details(self, row, _column):
+        item = self.items[row]
+        owner = self.window_owner
+        try:
+            payload = owner.store.recycled_details(item["id"], owner.retention, datetime.now())
+        except ValueError as error:
+            message(self, "warning", "无法查看回收站项目", str(error))
+            return
+        except sqlite3.Error:
+            logging.exception("Could not read recycled item")
+            message(self, "warning", "无法查看回收站项目", "无法读取本地数据库。详情见日志。")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("回收站详情")
+        layout = QVBoxLayout(dialog)
+        heading = QLabel(f'{item["name"]} · {self.table.item(row, 1).text()}')
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        heading.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(QLabel(f'删除于 {item["deleted_at"].replace("T", " ")}'))
+        details = QPlainTextEdit(readOnly=True)
+        sections = {"record": "原始记录", "children": "子任务", "courses": "课程安排",
+                    "history": "提醒记录", "offsets": "调课记录", "notices": "课程提醒记录"}
+        details.setPlainText("\n\n".join(f"{sections.get(key, key)}\n{json.dumps(value, ensure_ascii=False, indent=2)}"
+                                         for key, value in payload.items() if value or key == "record"))
+        layout.addWidget(details)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(560, 430)
+        try:
+            owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
 
     def restore_selected(self):
         item = self.selected()

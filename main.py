@@ -568,6 +568,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test found Apply on the appearance tab")
             verify_desktop_companion(app, window, preferences)
             verify_sleep_management(app, window)
+            verify_staged_settings(window)
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
             window.todo.refresh()
@@ -1129,7 +1130,12 @@ def report_error(exc_type, error, traceback):
 def verify_sleep_management(app, window):
     import json
 
-    from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QPlainTextEdit, QTableWidget
+    from unittest.mock import patch
+
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QPlainTextEdit, QTableWidget, QToolTip
+    from campuswidgets.recycle_dialog import RecycleDialog
     from campuswidgets.calendar_schedule import schedule_range
     from campuswidgets.sleep_page import SleepEditor
     from campuswidgets.window import SLEEP_PAGE
@@ -1156,6 +1162,21 @@ def verify_sleep_management(app, window):
     app.processEvents()
     if "主睡眠 1 天" not in page.report.toPlainText() or not page.plot.values:
         raise RuntimeError("Sleep trends were not refreshed from local storage")
+    plot = page.plot
+    last = plot.plot_area()
+    def hover(x):
+        point = QPoint(x, last.center().y())
+        event = QMouseEvent(QEvent.Type.MouseMove, QPointF(point), QPointF(plot.mapToGlobal(point)),
+                            Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        app.sendEvent(plot, event)
+
+    with patch.object(QToolTip, "showText") as tooltip:
+        hover(last.right())
+        if not tooltip.called or "7 小时 40 分" not in tooltip.call_args.args[1]:
+            raise RuntimeError("Hovering the sleep chart did not show the source duration")
+        hover(last.left())
+        if "无记录" not in tooltip.call_args.args[1]:
+            raise RuntimeError("Hovering over a date with missing data did not mark it as missing")
     previous_theme = window.theme_color, window.tone
     previous_dialect = window.dialect_enabled("nian")
     stats = page.report.toPlainText().split("\n\n", 1)[1]
@@ -1225,7 +1246,48 @@ def verify_sleep_management(app, window):
         window.exec_dialog = original_exec
     page.store.delete(key, datetime.now())
     page.refresh()
+    recycle = RecycleDialog(window, window)
+    try:
+        row = next(index for index, item in enumerate(recycle.items) if item["kind"] == "sleep")
+        def inspect_recycled(dialog):
+            details = dialog.findChild(QPlainTextEdit)
+            if not details.isReadOnly() or record["start"] not in details.toPlainText():
+                raise RuntimeError("The recycle bin preview did not show the archived sleep record")
+            return False
+        window.exec_dialog = inspect_recycled
+        recycle.table.cellDoubleClicked.emit(row, 0)
+        if key in page.store.records() or recycle.items[row]["kind"] != "sleep":
+            raise RuntimeError("Previewing the recycle bin restored a deleted item")
+    finally:
+        window.exec_dialog = original_exec
+        recycle.close()
+        recycle.deleteLater()
     window.switch(0)
+
+
+def verify_staged_settings(window):
+    original = window.widgets.options, window.desktop_pet.options, window.todo_hide_delay
+    dialog = SettingsDialog(window)
+    try:
+        dialog.show()
+        dialog.sleep_enabled.setChecked(not original[0].sleep_enabled)
+        dialog.pet_throw.setChecked(not original[1].throw_on_release)
+        dialog.todo_hide_delay.set_seconds(0)
+        dialog.close()
+        if (window.widgets.options, window.desktop_pet.options, window.todo_hide_delay) != original:
+            raise RuntimeError("Closing settings applied pending edits")
+        dialog.show()
+        dialog.ok_button.click()
+        if (dialog.isVisible() or window.widgets.options.sleep_enabled == original[0].sleep_enabled
+                or window.desktop_pet.options.throw_on_release == original[1].throw_on_release
+                or window.todo_hide_delay != 0):
+            raise RuntimeError("OK did not save pending edits across settings tabs")
+    finally:
+        dialog.deleteLater()
+        window.widgets.configure(original[0])
+        window.desktop_pet.configure(original[1])
+        window.todo_hide_delay = original[2]
+        window.settings.setValue("todo_overlay_hide_delay", original[2])
 
 
 def verify_desktop_companion(app, window, preferences):
@@ -1361,11 +1423,15 @@ def verify_pet_gallery_and_changelog(window, preferences):
         preferences.show_changelog()
         target = summer, "应用桌宠"
         preferences.show_pets()
+        if pet.options != original_options:
+            raise RuntimeError("Pet gallery selection bypassed settings confirmation")
+        preferences.save_pet()
         if (not pet.options.enabled or pet.options.skin_id != summer or (window.theme_color, window.tone) != original_theme
                 or preferences.pet_skin.currentData() != summer):
             raise RuntimeError("Selecting only a pet did not preserve the active theme")
         target = base, "同时应用对应主题"
         preferences.show_pets()
+        preferences.save_pet()
         if pet.options.skin_id != base or (window.theme_color, window.tone) != PRESETS["exusiai"][1:]:
             raise RuntimeError("Applying a pet with its theme did not select the matching preset")
     finally:

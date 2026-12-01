@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开工台日志一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "工台日志标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在工台日志上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。工台停机，起来活动手指，零件又不会跑。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。工台停机，起来活动手指，零件又不会跑。",
     "pomodoro.focus_done": "测完啦！记好读数，记得把电源切掉再去歇。",
     "pomodoro.break_done": "工台可以重新上电。选一项还没排除的故障吧。",
     "sleep.schedule_has_classes": "先读第一条日程！把明早要带的零件和书都归位，然后关台灯。",

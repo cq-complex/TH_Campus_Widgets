@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "交接单按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "博士，交接单标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "交接单上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。装备放下，活动肩膀，现在不必冲。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。装备放下，活动肩膀，现在不必冲。",
     "pomodoro.focus_done": "这一段漂亮收工！留好记录，去喘口气。",
     "pomodoro.break_done": "站稳了再开下一轮，先给我指出你要处理的那处。",
     "sleep.schedule_has_classes": "第一节要在哪报到？确认完就把包放稳，明早才冲得痛快！",

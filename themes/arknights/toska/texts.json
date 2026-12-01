@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的暖桌边的笔记摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "把暖桌边的笔记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "翻看暖桌边的笔记上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。往暖和处挪一点，手指松开，缓一缓。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。往暖和处挪一点，手指松开，缓一缓。",
     "pomodoro.focus_done": "这一段已走完，记下雪地上的路标再歇。",
     "pomodoro.break_done": "暖过手再继续。下一段路，先认准落脚处。",
     "sleep.schedule_has_classes": "把第一节的去处确认好，书放门边，今晚就别再走动了。",

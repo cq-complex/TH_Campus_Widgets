@@ -61,7 +61,7 @@
     "sleep.analysis.trend": "把几天的枕边纸条摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "枕边纸条标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在枕边纸条上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这下能趴一会儿了吧？钟会照常走的。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。这下能趴一会儿了吧？钟会照常走的。",
     "pomodoro.focus_done": "嗯，这段做完了，把书合上歇会儿。",
     "pomodoro.break_done": "醒了的话慢慢挑下一件，我还没站起来呢。",
     "sleep.schedule_has_classes": "第一节最早……你先把书放好，我就不提醒第二遍啦。",

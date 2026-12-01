@@ -54,7 +54,7 @@
     "sleep.analysis.trend": "翻开观测册一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "把观测册中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "翻看观测册上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这里暂时封存，休息结束再重开。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。这里暂时封存，休息结束再重开。",
     "pomodoro.focus_done": "本段结案。把未解决事项写进下一份记录。",
     "pomodoro.break_done": "下一轮可开始，先复核你准备接手的那一项。",
     "sleep.schedule_has_classes": "核实首个到场时段，材料集中放置，余事留待休息后处理。",

@@ -55,7 +55,7 @@
     "sleep.analysis.trend": "配送记录按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "在配送记录上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "翻看配送记录上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。靠边停一会儿，目光离开屏幕。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。靠边停一会儿，目光离开屏幕。",
     "pomodoro.focus_done": "单子结了。保存，休息。",
     "pomodoro.break_done": "回到路线。先确认下一站。",
     "sleep.schedule_has_classes": "先对第一节的时间和教室。包收好，就睡。",

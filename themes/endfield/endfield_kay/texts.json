@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份背包便签作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "背包便签标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "背包便签上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。补给时间？我想先看看有没有能吃的。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。补给时间？我想先看看有没有能吃的。",
     "pomodoro.focus_done": "这栏盖章啦！跑下一趟之前能歇一歇了。",
     "pomodoro.break_done": "小刻的补给吃完啦。管理员来选新的任务吧！",
     "sleep.schedule_has_classes": "管理员，小刻找到第一站教室啦！把要用的塞进包里就能睡了。",

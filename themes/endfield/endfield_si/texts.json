@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份手边札记作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "拿手边札记里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "翻看手边札记上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。留一小段给自己调匀呼吸。环境让它静一会儿。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。留一小段给自己调匀呼吸。环境让它静一会儿。",
     "pomodoro.focus_done": "手头这一处料理完了，把记号留在原地再歇。",
     "pomodoro.break_done": "气息已定，从你最能下手的那一步继续。",
     "sleep.schedule_has_classes": "把第一节的到场时辰记好。其他作业收在一旁，先调匀呼吸。",

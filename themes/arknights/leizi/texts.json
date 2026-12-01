@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "案卷按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "拿案卷里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "案卷上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂缓审阅，目光离开案卷。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。暂缓审阅，目光离开案卷。",
     "pomodoro.focus_done": "这一节核对已毕，笔录收好，再去休息。",
     "pomodoro.break_done": "返回案前时，从尚未核实的一条起。",
     "sleep.schedule_has_classes": "先核准第一节的时间、地点。既已核清，今日可先收案。",

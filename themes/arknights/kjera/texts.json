@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开雪窗边的日记一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "把雪窗边的日记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "翻看雪窗边的日记上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。泡口热茶吧，隔着窗看一眼雪也好。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。泡口热茶吧，隔着窗看一眼雪也好。",
     "pomodoro.focus_done": "忙碌这会儿已过去啦，把记好的那页压在茶杯旁。",
     "pomodoro.break_done": "茶喝完了？还有一份暖和劲儿，可以留给下一轮。",
     "sleep.schedule_has_classes": "课表的第一行已写好啦，确认读书的地方，便把暖茶喝完睡下吧。",

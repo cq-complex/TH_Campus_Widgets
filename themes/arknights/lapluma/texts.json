@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份桌边便签作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "把桌边便签中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "在桌边便签上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。刀放稳了就歇歇手吧，钟会继续走。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。刀放稳了就歇歇手吧，钟会继续走。",
     "pomodoro.focus_done": "这遍做完了。留个记号，下一遍等会儿再做。",
     "pomodoro.break_done": "好了。想的话，我们从刚才最生疏的地方再来一遍。",
     "sleep.schedule_has_classes": "只看第一节就好。书放稳了，我们把灯轻轻关掉吧。",

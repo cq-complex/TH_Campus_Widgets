@@ -60,7 +60,7 @@
     "sleep.analysis.trend": "案头日记按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "在案头日记上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "在案头日记上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。少坐片刻，舒展手足，再临案头。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。少坐片刻，舒展手足，再临案头。",
     "pomodoro.focus_done": "此节已毕，手记数语，稍作休整。",
     "pomodoro.break_done": "既休，再定一事，从明白处着手。",
     "sleep.schedule_has_classes": "按表察明首课时地，书具预备齐全，即可安寝。",

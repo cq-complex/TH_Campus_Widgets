@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份仪表记录作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "拿仪表记录里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "仪表记录上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停测量。环境噪声留给仪表，人可以安静一会儿。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。暂停测量。环境噪声留给仪表，人可以安静一会儿。",
     "pomodoro.focus_done": "信号已记下，是否复测可以等休息结束再决定。",
     "pomodoro.break_done": "校验窗口再次开放，请选择下一条输入。",
     "sleep.schedule_has_classes": "请核验最早的课堂信号以及地点，之后可以关闭监听。",

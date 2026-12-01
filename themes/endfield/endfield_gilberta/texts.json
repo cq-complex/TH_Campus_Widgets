@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份沿途便签作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "把沿途便签中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "沿途便签上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。轻装停靠，沿路看看远处，让眼睛也出个门。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。轻装停靠，沿路看看远处，让眼睛也出个门。",
     "pomodoro.focus_done": "送达了！保存签收信息，下一程等你歇好再定。",
     "pomodoro.break_done": "好啦，下一批有什么，先挑一件装进包里。",
     "sleep.schedule_has_classes": "管理员，第一份到场清单放在行囊上面了。补给就位，这趟可以停靠。",

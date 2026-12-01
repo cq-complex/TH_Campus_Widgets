@@ -53,7 +53,7 @@
     "sleep.analysis.trend": "取出几份窗边册页作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "窗边册页标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "窗边册页上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。窗边正好有个空位。到那儿坐坐，不必带着清单。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。窗边正好有个空位。到那儿坐坐，不必带着清单。",
     "pomodoro.focus_done": "本页核对完了。所需材料收好，稍后再翻。",
     "pomodoro.break_done": "休息时间到了，下一页从你夹好的地方开始。",
     "sleep.schedule_has_classes": "我替你把第一页夹好了，睡前只要核准这间教室。",

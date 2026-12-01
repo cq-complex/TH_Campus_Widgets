@@ -54,7 +54,7 @@
     "sleep.analysis.trend": "取出几份演出札记作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "演出札记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "演出札记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。幕间！把没演完的那段留在舞台上。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。幕间！把没演完的那段留在舞台上。",
     "pomodoro.focus_done": "这幕可以落了，别把返场也算进来。",
     "pomodoro.break_done": "观众席安静了。下一幕由你决定从哪里开。",
     "sleep.schedule_has_classes": "下一场的开幕时间就在这里，别顺手在睡前给自己加戏。",

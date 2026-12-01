@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的行动记录摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "把行动记录中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "行动记录上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。眼睛离开目标。该休整时就休整。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。眼睛离开目标。该休整时就休整。",
     "pomodoro.focus_done": "这一轮到点。结果留档，把余下的放回清单。",
     "pomodoro.break_done": "检查准备。下一轮开始前别漏掉该带的东西。",
     "sleep.schedule_has_classes": "最早一项课业写在前面。核对地点，把闹钟定好就休息。",

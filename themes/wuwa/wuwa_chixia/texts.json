@@ -61,7 +61,7 @@
     "sleep.analysis.trend": "取出几份巡逻笔记作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "在巡逻笔记上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "巡逻笔记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这段路归我看着，你先喝口水，看看远处。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。这段路归我看着，你先喝口水，看看远处。",
     "pomodoro.focus_done": "巡到站点啦！记好进展，余下的休息后再巡。",
     "pomodoro.break_done": "集合时间到！下一段走哪条街，你来定。",
     "sleep.schedule_has_classes": "伙伴，第一站巡到哪间教室？书包准备好，晚上就先收队！",

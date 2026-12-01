@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份中场记录作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "拿中场记录里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "在中场记录上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。中场！番茄酱可以有，工作群先别点。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。中场！番茄酱可以有，工作群先别点。",
     "pomodoro.focus_done": "这镜杀青啦！素材别忘了存，你先决定休息多久。",
     "pomodoro.break_done": "场记准备！下一镜要拍什么，你给我报个数吧。",
     "sleep.schedule_has_classes": "第一镜课堂几点开拍？确认那个地址，然后去睡，番茄酱醒了再找！",

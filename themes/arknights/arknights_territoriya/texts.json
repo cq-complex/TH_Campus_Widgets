@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "手稿按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "拿手稿里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "翻看手稿上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂且离开文稿，给眼睛留一点不用辨字的时间。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。暂且离开文稿，给眼睛留一点不用辨字的时间。",
     "pomodoro.focus_done": "这一节撰毕。日期和归档位置都记好，再停笔。",
     "pomodoro.break_done": "纸页已经整理好，可以从下一条可核实的记录开始。",
     "sleep.schedule_has_classes": "把最早到场的日期和地点记在日历首行，便可封笔。",

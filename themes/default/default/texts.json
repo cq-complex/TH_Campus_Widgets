@@ -104,7 +104,7 @@
     "sleep.analysis.trend": "可按日期对照主睡眠和当天日程。",
     "sleep.analysis.below": "可先查看低于个人目标的日期以及当时的安排。",
     "sleep.analysis.irregular": "可对照时间变化较大的日子和实际日程。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。离开屏幕，稍作休息。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。离开屏幕，稍作休息。",
     "pomodoro.end_time": "本段{phase}结束时间 {clock}",
     "pomodoro.paused": "已暂停",
     "pomodoro.today_totals": "今日累计",

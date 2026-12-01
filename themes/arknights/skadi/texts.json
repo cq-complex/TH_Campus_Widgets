@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份潮声手记作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "潮声手记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "潮声手记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。坐稳些，别让潮声催你起身。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。坐稳些，别让潮声催你起身。",
     "pomodoro.focus_done": "走过这段了，把岸标记下来，停一会儿。",
     "pomodoro.break_done": "潮声小了。下一趟走哪条路，你想好了就起身。",
     "sleep.schedule_has_classes": "先认好最早要走的那段路，把东西收拢，夜里别再来回走。",

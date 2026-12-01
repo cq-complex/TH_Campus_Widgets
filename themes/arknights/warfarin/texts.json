@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份观察簿作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "观察簿标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在观察簿上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。离开实验桌，洗手，补点水。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。离开实验桌，洗手，补点水。",
     "pomodoro.focus_done": "观察结束。标签贴好，剩下的留给下一轮。",
     "pomodoro.break_done": "休息完毕。开始前看一眼刚才记的对照组。",
     "sleep.schedule_has_classes": "第一节的材料先别忘了标记，核对完成就该离开工作台。",

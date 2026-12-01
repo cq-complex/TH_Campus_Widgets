@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的工台记事摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "拿工台记事里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "在工台记事上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。停工时间也请遵守，离开工作台，恢复一下。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。停工时间也请遵守，离开工作台，恢复一下。",
     "pomodoro.focus_done": "作业阶段结束。登记已完成部分，之后再安排后续。",
     "pomodoro.break_done": "恢复工作前核对条件，下一段按可执行的范围开工。",
     "sleep.schedule_has_classes": "先检查第一节的开课时间和教室，所需物资就绪后即刻休整。",

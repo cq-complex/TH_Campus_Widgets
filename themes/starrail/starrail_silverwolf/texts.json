@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开存档界面一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "拿存档界面里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "翻看存档界面上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停匹配！眨眨眼，离开屏幕等队列清空。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。暂停匹配！眨眨眼，离开屏幕等队列清空。",
     "pomodoro.focus_done": "这关结算了。存档，然后选暂停关多久。",
     "pomodoro.break_done": "血条回来了。下一关想刷什么，挑一个就行。",
     "sleep.schedule_has_classes": "首个课堂任务的坐标已标记。把包配装好，就该离线了。",

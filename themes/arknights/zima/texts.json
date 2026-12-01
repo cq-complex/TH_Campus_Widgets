@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开交班册一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "交班册标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在交班册上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。计时还在走，去歇着，没人要你站岗。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。计时还在走，去歇着，没人要你站岗。",
     "pomodoro.focus_done": "这一段够了。东西存好，休息去。",
     "pomodoro.break_done": "铃响了。下一段做什么，由你自己拍板。",
     "sleep.schedule_has_classes": "把最早那节看准了就关灯，别在睡前把整天的事都扛上。",

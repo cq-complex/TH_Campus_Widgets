@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "谱页按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "拿谱页里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "谱页上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。给旋律留个休止，再听听自己的呼吸。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。给旋律留个休止，再听听自己的呼吸。",
     "pomodoro.focus_done": "这一乐句收住了。先闭上谱，别急着解释它。",
     "pomodoro.break_done": "休止结束。等你选好下一段，再落第一个音。",
     "sleep.schedule_has_classes": "先记住第一节的起拍，余下的音节留到清晨。",

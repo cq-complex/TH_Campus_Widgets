@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份联络日志作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "拿联络日志里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "联络日志上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停接收。留一会儿安静，随后恢复连线。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。暂停接收。留一会儿安静，随后恢复连线。",
     "pomodoro.focus_done": "该段信号已接收，记下确认回执，再安排休息。",
     "pomodoro.break_done": "频道恢复。选择下一条输入后开始计时。",
     "sleep.schedule_has_classes": "首堂课程频道已列出。请核对地址，随后结束本日连线。",

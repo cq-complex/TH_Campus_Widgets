@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份旅途册作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "旅途册标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "旅途册上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。停在背风处，给自己留口喘气的工夫。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。停在背风处，给自己留口喘气的工夫。",
     "pomodoro.focus_done": "到地方了。捡起成果，下一段等歇够再跑。",
     "pomodoro.break_done": "快慢由你定，下一段先看清地形。",
     "sleep.schedule_has_classes": "看准第一个路标，收好要带的东西。今晚别省那一觉。",

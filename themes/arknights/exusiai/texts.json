@@ -55,7 +55,7 @@
     "sleep.analysis.trend": "翻开派送清单一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "老板，拿派送清单里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "派送清单上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。频道静音，先去看看苹果派还热不热。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。频道静音，先去看看苹果派还热不热。",
     "pomodoro.focus_done": "这单送达！先把回执存好，休息时间你来定。",
     "pomodoro.break_done": "歇够了？下一单开跑前，先对一眼地址！",
     "sleep.schedule_has_classes": "老板，看看首单在哪儿签收！书包打好包就关灯。",

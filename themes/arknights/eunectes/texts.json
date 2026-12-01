@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份工台记录作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "博士，在工台记录上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "工台记录上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。机器熄火，人也出去吹吹风。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。机器熄火，人也出去吹吹风。",
     "pomodoro.focus_done": "这一轮运转正常。把调过的参数记下再收工具。",
     "pomodoro.break_done": "先听一下空转声，确认之后再挑下一处调试。",
     "sleep.schedule_has_classes": "第一节需要的东西先集中好，别等脚踩到门口才找工具。",

@@ -54,7 +54,7 @@
     "sleep.analysis.trend": "把几天的炉边记录摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "把炉边记录中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "翻看炉边记录上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。让火熄低一点，留出一段安静的时间。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。让火熄低一点，留出一段安静的时间。",
     "pomodoro.focus_done": "到这里就能收拢队伍了，先把人和物都安顿好。",
     "pomodoro.break_done": "火还在。选一件你愿意继续承担的事。",
     "sleep.schedule_has_classes": "先把第一节需要的书放在一处，给自己也留一段安稳的夜。",

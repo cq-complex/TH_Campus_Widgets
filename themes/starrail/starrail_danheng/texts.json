@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开智库条目一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "拿智库条目里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "智库条目上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。智库已留存进度。离席片刻，回来再查。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。智库已留存进度。离席片刻，回来再查。",
     "pomodoro.focus_done": "这一段可以归档了。标明待核证处，稍后再续。",
     "pomodoro.break_done": "查阅可继续。上次停在标记页，从那里开始。",
     "sleep.schedule_has_classes": "第一节的时间及地点在表首。复核这两项之后，可以关闭智库。",

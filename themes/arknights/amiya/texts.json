@@ -56,7 +56,7 @@
     "sleep.analysis.trend": "取出几份值夜记录作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "博士，在值夜记录上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "值夜记录上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。我帮您守着资料，先松一松肩膀。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。我帮您守着资料，先松一松肩膀。",
     "pomodoro.focus_done": "本轮记录完成了。博士，这几分钟可以留给自己。",
     "pomodoro.break_done": "我们继续吧，先确认您最想完成哪一项。",
     "sleep.schedule_has_classes": "博士，先看看第一节要带什么。准备妥当了，我们就安心休息吧。",

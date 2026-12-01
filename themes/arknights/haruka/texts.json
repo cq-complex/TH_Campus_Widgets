@@ -83,7 +83,7 @@
     "sleep.analysis.trend": "翻开窗边手记一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "把窗边手记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "在窗边手记上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。把书签夹好，起来听听窗外吧。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。把书签夹好，起来听听窗外吧。",
     "pomodoro.focus_done": "写到这里就可以打上勾啦，下一页等会儿翻。",
     "pomodoro.break_done": "喝过水了吗？准备好再打开手帐。",
     "sleep.schedule_has_classes": "我在手帐上圈了第一节，书和笔放到门边就可以睡啦。",

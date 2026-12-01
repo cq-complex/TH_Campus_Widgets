@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的频道日志摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "在频道日志上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "频道日志上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。通话暂挂，去活动肩膀，过一会儿再联络。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。通话暂挂，去活动肩膀，过一会儿再联络。",
     "pomodoro.focus_done": "这项交接完了，记录留存，接着安排短休。",
     "pomodoro.break_done": "恢复联络。看看下一条待办，选定再出发。",
     "sleep.schedule_has_classes": "第一节的到场位置已确认，代理人，把资料收好就暂挂通话。",

@@ -58,7 +58,7 @@
     "sleep.analysis.trend": "翻开任务便条一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "在任务便条上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "在任务便条上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。呼，别盯着进度条，暂时把耳朵和眼睛借给自己。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。呼，别盯着进度条，暂时把耳朵和眼睛借给自己。",
     "pomodoro.focus_done": "这一段收工。残余麻烦写在纸上，待会儿再拆。",
     "pomodoro.break_done": "时间到。下一轮先看你留的那张纸。",
     "sleep.schedule_has_classes": "第一节的地点别看错。把东西丢进包里，夜班就此收工。",

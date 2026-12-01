@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份读书笔记作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "读书笔记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "读书笔记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。书先合起。阅读的空白也是段落的一部分。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。书先合起。阅读的空白也是段落的一部分。",
     "pomodoro.focus_done": "这一页看完，你可以留个问题在书签背面。",
     "pomodoro.break_done": "从夹签处继续；先看看那个问题是否还成立。",
     "sleep.schedule_has_classes": "先把第一节的那行夹上书签，其余页可等醒来再读。",

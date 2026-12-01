@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开作息日志一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "管理员，把作息日志中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "作息日志上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。本段进入休息，手边工具已可暂时放下。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。本段进入休息，手边工具已可暂时放下。",
     "pomodoro.focus_done": "阶段记录提交。建议给下一步留出补给时间。",
     "pomodoro.break_done": "休息协议结束。请选定新的短时作业目标。",
     "sleep.schedule_has_classes": "管理员，阶段结束前请核对首个课堂任务，随后可进入休息。",

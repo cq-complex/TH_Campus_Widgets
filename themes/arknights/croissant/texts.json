@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "账本按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "把账本中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "翻看账本上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。账本先合咯，起来活动活动，省下来的是真力气。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。账本先合咯，起来活动活动，省下来的是真力气。",
     "pomodoro.focus_done": "这笔账结清啦，收据放好，先歇一单。",
     "pomodoro.break_done": "柜台重新开张！下一件先看看值不值得占用这段钟。",
     "sleep.schedule_has_classes": "先看第一节的出发时间！书包打点好，省回来的功夫拿去睡。",

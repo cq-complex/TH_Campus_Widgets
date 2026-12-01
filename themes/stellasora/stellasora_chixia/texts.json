@@ -61,7 +61,7 @@
     "sleep.analysis.trend": "把几天的案头墨记摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "把案头墨记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "在案头墨记上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。毛笔搁在笔架上吧，人也从案前挪一挪。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。毛笔搁在笔架上吧，人也从案前挪一挪。",
     "pomodoro.focus_done": "这张符画好了！等墨干的工夫，该你活动活动。",
     "pomodoro.break_done": "纸面已干，下一道想画什么，你来选。",
     "sleep.schedule_has_classes": "在第一节那格落个记号吧。书包就是行囊，本道符画完也该睡了。",

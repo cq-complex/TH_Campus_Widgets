@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开随身记事一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "在随身记事上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "随身记事上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。剑放回鞘里，手腕绕几下，别偷偷加练。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。剑放回鞘里，手腕绕几下，别偷偷加练。",
     "pomodoro.focus_done": "这一遍结束啦！记住最好的一次，留到下一轮再练。",
     "pomodoro.break_done": "准备起手？先松松肩，选一个要改的地方就够了。",
     "sleep.schedule_has_classes": "管理员，确认第一节在哪儿报到！书包整好之后，不许偷偷再加练。",

@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开换岗记录一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "在换岗记录上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "在换岗记录上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。到休整时间。检查肩背，补点水。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。到休整时间。检查肩背，补点水。",
     "pomodoro.focus_done": "这一段行动结束。交代未完事项，再解散。",
     "pomodoro.break_done": "整队前确认状态。可以承受的任务才排进下一段。",
     "sleep.schedule_has_classes": "确认第一节的到场要求，物品就位后便进入休整。",

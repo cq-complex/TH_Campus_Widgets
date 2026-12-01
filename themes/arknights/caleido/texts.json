@@ -48,7 +48,7 @@
     "sleep.analysis.trend": "镜台手记按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "在镜台手记上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "翻看镜台手记上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。把手从玻璃边收回来，看看远处，让眼睛歇一歇。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。把手从玻璃边收回来，看看远处，让眼睛歇一歇。",
     "pomodoro.focus_done": "这一面磨好了。放稳成品，给手腕几分钟歇息。",
     "pomodoro.break_done": "休息够了，从上回留下的那道记号接着做吧。",
     "routine.wake_greeting": "{time} · 博士，早安。等晨光把镜面照清楚，第一件要做的事再拿上镜台。"

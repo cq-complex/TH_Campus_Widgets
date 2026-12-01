@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开台面札记一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "台面札记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "台面札记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。让尘屑落尽，工具可以留在台面。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。让尘屑落尽，工具可以留在台面。",
     "pomodoro.focus_done": "这一段的形已经出来了，隔阵子再来看细处。",
     "pomodoro.break_done": "现在看得更清了。下一刀打算从哪里起？",
     "sleep.schedule_has_classes": "第一节的时刻已经刻下。现在把工具搁稳，让自己睡一会儿。",

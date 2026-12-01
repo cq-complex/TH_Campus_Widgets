@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的镜前便签摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "镜前便签标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "镜前便签上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。放下剪刀，歇一会儿手，也歇一会儿心。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。放下剪刀，歇一会儿手，也歇一会儿心。",
     "pomodoro.focus_done": "这一边理顺啦。把零散的东西扫起来，就能休息。",
     "pomodoro.break_done": "手还累吗？不累的话，下一边从容易理的地方开始。",
     "sleep.schedule_has_classes": "先把第一节要用的那一小份理顺啦。随后关灯，别再用眼太久。",

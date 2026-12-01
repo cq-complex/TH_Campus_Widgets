@@ -55,7 +55,7 @@
     "sleep.analysis.trend": "翻开棋谱一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "拿棋谱里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "在棋谱上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。棋局暂封。离开棋盘，才能看清下一步。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。棋局暂封。离开棋盘，才能看清下一步。",
     "pomodoro.focus_done": "这一手已经落定，记下局面，稍作休整。",
     "pomodoro.break_done": "棋盘已备好。下一手先想清收益，再落子。",
     "sleep.schedule_has_classes": "先确定必须动身的时刻。凡能提前备好的，今晚到此为止。",

@@ -55,7 +55,7 @@
     "sleep.analysis.trend": "窗边记录按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "拿窗边记录里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "翻看窗边记录上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。听一会儿风吧，把惦记的事先搁在案上。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。听一会儿风吧，把惦记的事先搁在案上。",
     "pomodoro.focus_done": "这一段到这里。合上书，让心绪慢慢安静下来。",
     "pomodoro.break_done": "钟声又近了；下一段从最清楚的那句话开始。",
     "sleep.schedule_has_classes": "看清第一节开始之时，再让书页与钟声一同安静下来。",

@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开小纸包一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "博士，把小纸包中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "小纸包上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。现在可以去找点好吃的了……先喝水也行。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。现在可以去找点好吃的了……先喝水也行。",
     "pomodoro.focus_done": "做完这段啦！把东西放在找得着的地方再跑。",
     "pomodoro.break_done": "我回来啦，下一件要做什么，让我也看看！",
     "sleep.schedule_has_classes": "第一节最先到！小刻提醒你把用得上的东西塞到包里面噢。",

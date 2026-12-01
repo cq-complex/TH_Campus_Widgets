@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "路线笔记按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "把路线笔记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "路线笔记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。脚架放下，喝口水。路线可以晚些再看。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。脚架放下，喝口水。路线可以晚些再看。",
     "pomodoro.focus_done": "签收成功。把回执夹好，再去歇一下。",
     "pomodoro.break_done": "准备发车的话，先对一下下一张单子的地址。",
     "sleep.schedule_has_classes": "先按出发单对第一节的地址和到达时间，收齐东西再关灯。",

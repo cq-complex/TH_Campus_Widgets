@@ -281,9 +281,19 @@ def clock_offset(clock, planned):
     return (seconds - goal + 43200) % 86400 - 43200
 
 
+def daily_sleep_totals(records):
+    """Sum all recorded sleep by the local date on which each session ends."""
+    totals = {}
+    for row in records:
+        day = row["end"][:10]
+        totals[day] = totals.get(day, 0) + row["sleep_seconds"]
+    return totals
+
+
 def sleep_summary(records, ratings, first, last, target_seconds, *, bedtime=None, wake_time=None):
-    """Summarize main sleep by waking date, with separate naps and missing days."""
+    """Summarize daily totals, longest main sessions, naps and missing days."""
     selected = records_for_range(records, first, last, ratings)
+    totals = daily_sleep_totals(selected["records"])
     main, naps = {}, {}
     for row in selected["records"]:
         day = row["end"][:10]
@@ -296,13 +306,15 @@ def sleep_summary(records, ratings, first, last, target_seconds, *, bedtime=None
     for day in sorted(set(main) | set(naps) | set(selected.get("daily_ratings", {}))):
         row = main.get(day, {})
         point = dict(selected.get("daily_ratings", {}).get(day, {}), **row)
+        if day in totals:
+            point["daily_sleep_seconds"] = totals[day]
         if day in naps:
             point["nap_seconds"] = sum(naps[day])
         for field, plan in (("start", bedtime), ("end", wake_time)):
             if row and plan is not None:
                 point[f"{field}_offset"] = clock_offset(datetime.fromisoformat(row[field]).time(), plan)
         daily[day] = point
-    metrics = ("sleep_seconds", BED_TIME, "sleep_efficiency_percent", "awakening_count", "awake_seconds",
+    metrics = ("daily_sleep_seconds", "sleep_seconds", BED_TIME, "sleep_efficiency_percent", "awakening_count", "awake_seconds",
                "nap_seconds", "fatigue", "sleepiness", "start_offset", "end_offset",
                *HRV_BASELINE, *(key for key, _ in (*STAGES, *METRICS, *RATINGS)))
     averages = {}
@@ -312,12 +324,12 @@ def sleep_summary(records, ratings, first, last, target_seconds, *, bedtime=None
             averages[key] = mean(values)
     durations = [row["sleep_seconds"] for row in nights]
     nap_durations = [seconds for items in naps.values() for seconds in items]
-    return dict(daily=daily, nights=len(nights), naps=len(nap_durations), averages=averages,
+    return dict(daily=daily, recorded_days=len(totals), nights=len(nights), naps=len(nap_durations), averages=averages,
                 shortest=min(durations, default=None), longest=max(durations, default=None),
                 average_nap=mean(nap_durations) if nap_durations else None,
                 naps_10_to_20=sum(600 <= seconds <= 1200 for seconds in nap_durations),
-                below_goal=sum(row["sleep_seconds"] < target_seconds for row in nights),
-                goal_gap=sum(max(0, target_seconds - row["sleep_seconds"]) for row in nights),
+                below_goal=sum(seconds < target_seconds for seconds in totals.values()),
+                goal_gap=sum(max(0, target_seconds - seconds) for seconds in totals.values()),
                 bedtime_spread=clock_spread(nights, "start") if len(nights) > 1 else None,
                 wake_spread=clock_spread(nights, "end") if len(nights) > 1 else None)
 
@@ -326,10 +338,10 @@ def sleep_guidance(summary):
     """Rules use recorded duration and schedule only. Wearable estimates are descriptive."""
     lines = []
     if summary["below_goal"]:
-        lines.append(f"有 {summary['below_goal']}/{summary['nights']} 个已记录夜晚低于个人目标，"
+        lines.append(f"有 {summary['below_goal']}/{summary['recorded_days']} 个有记录的日期总睡眠低于个人目标，"
                      f"合计少于目标 {display_duration(summary['goal_gap'])}。可给接下来的夜晚留出更多睡眠时间。")
-    elif not summary["nights"]:
-        lines.append("暂无主睡眠记录；缺失日期不计作睡眠不足。")
+    elif not summary["recorded_days"]:
+        lines.append("暂无睡眠记录。缺失日期不计入目标比较。")
     if any(summary[key] is not None and summary[key] > 3600 for key in ("bedtime_spread", "wake_spread")):
         lines.append("记录到的入睡或起床时间波动超过一小时。可以试着保持起床和就寝时间更一致。")
     if summary["naps"]:
@@ -350,7 +362,7 @@ def analysis_single_voice(record, rating):
 
 
 def analysis_trend_voice(summary):
-    cues = ["trend" if summary["nights"] >= 2 else "sparse" if summary["daily"] else "empty"]
+    cues = ["trend" if summary["recorded_days"] >= 2 else "sparse" if summary["daily"] else "empty"]
     if summary["below_goal"]:
         cues.append("below")
     if any(summary[key] is not None and summary[key] > 3600 for key in ("bedtime_spread", "wake_spread")):

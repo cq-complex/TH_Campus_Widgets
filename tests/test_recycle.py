@@ -32,6 +32,17 @@ class RecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.restore_recycled(item["id"], retention, expiry)
 
+    def test_details_does_not_restore_or_remove_an_expired_item(self):
+        self.store.save("events", self.event)
+        self.store.delete("events", self.event["id"], self.now)
+        item, = self.store.recycle_items(self.retention, self.now)
+        payload = self.store.recycled_details(item["id"], self.retention, self.now)
+        self.assertEqual(payload["record"], self.event)
+        self.assertEqual(self.store.events(), [])
+        with self.assertRaises(ValueError):
+            self.store.recycled_details(item["id"], self.retention, self.retention.expires(self.now))
+        self.assertEqual(self.store.recycle_items(self.retention, self.now), [item])
+
     def test_manual_event_recovery_retains_countdown_and_dispatch_history(self):
         self.store.save("events", self.event)
         self.assertEqual(self.store.claim_reminders(self.now), [self.event])

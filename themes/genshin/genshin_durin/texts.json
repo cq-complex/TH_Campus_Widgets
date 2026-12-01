@@ -61,7 +61,7 @@
     "sleep.analysis.trend": "把几天的窗边图书摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "窗边图书标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "窗边图书上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。书页夹好啦，一起去看看窗外有什么吧。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。书页夹好啦，一起去看看窗外有什么吧。",
     "pomodoro.focus_done": "这段故事读完了，我会记住停下来的地方。",
     "pomodoro.break_done": "你回来了吗？下一页我留着，等你选什么时候读。",
     "sleep.schedule_has_classes": "旅行者，第一节课像故事的第一行！看清地点，再夹上书签睡吧。",

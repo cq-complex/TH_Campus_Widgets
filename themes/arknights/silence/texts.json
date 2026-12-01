@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开观察表一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "观察表标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在观察表上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。实验可暂停。记得离开座位，而后喝点水。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。实验可暂停。记得离开座位，而后喝点水。",
     "pomodoro.focus_done": "本次观察结束。请保存数据，并留出休整时间。",
     "pomodoro.break_done": "回来后先读最后一笔记录，选定下一项观察。",
     "sleep.schedule_has_classes": "看过第一节课的位置，再把要用的记录备好。今天的准备到此为止。",

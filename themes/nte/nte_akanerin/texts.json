@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份练习谱作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "在练习谱上圈出低于个人目标的几日，回头查一查那几天的安排。",
     "sleep.analysis.irregular": "练习谱上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。乐句里的停顿也算节奏，先松口气。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。乐句里的停顿也算节奏，先松口气。",
     "pomodoro.focus_done": "这段唱完啦。留一拍给休息，再找下一段的起音。",
     "pomodoro.break_done": "安静够久了呢。准备好时，从你最熟的一拍接上。",
     "sleep.schedule_has_classes": "先对好上第一节的拍点，再把书放到伸手可及的地方。歇息也有自己的节奏呀。",

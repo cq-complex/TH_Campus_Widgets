@@ -32,6 +32,7 @@ from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
 from .pet_window import DesktopPet
+from .quota import quota_pet_notices
 from .pet_notices import PetNoticeClock
 from .interface_copy import choose_file, exec_window_dialog, message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
@@ -526,7 +527,9 @@ class CampusWindow(QWidget):
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
         self.quota_tray_pending = False
+        self.quota_pet_state = settings.value("quota/pet_notices", {})
         self.widgets.reader.changed.connect(self.show_tray_quota_result)
+        self.widgets.reader.changed.connect(self.check_quota_pet_sample)
         self.widgets_scroll = QScrollArea()
         self.widgets_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.widgets_scroll.setWidgetResizable(True)
@@ -700,6 +703,22 @@ class CampusWindow(QWidget):
             self.quota_tray_pending = False
             if self.tray.isVisible():
                 self.tray.showMessage("Codex 额度", self.widgets.quota_result())
+
+    def check_quota_pet_sample(self):
+        reader = self.widgets.reader
+        if reader.updated is not None and not reader.status:
+            self.check_quota_pet_notices(datetime.now(), reader.windows)
+
+    def check_quota_pet_notices(self, now, fresh_windows=()):
+        if not self.widgets.options.quota_enabled:
+            return
+        state, cues = quota_pet_notices(self.quota_pet_state, now, fresh_windows)
+        if state != self.quota_pet_state:
+            self.quota_pet_state = state
+            self.settings.setValue("quota/pet_notices", state)
+            self.settings.sync()
+        for cue, values in cues:
+            self.desktop_pet.speak(cue, **values)
 
     def desktop_pet_platform_rects(self):
         order = getattr(self, "window_order", None)
@@ -1733,6 +1752,7 @@ class CampusWindow(QWidget):
             self.refresh(now)
         reminders = []
         notices = []
+        self.check_quota_pet_notices(now)
         sleep_reminder = self.widgets.tick(now)
         greeting = self.widgets.wake_greeting(now)
         if sleep_reminder:

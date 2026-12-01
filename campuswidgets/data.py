@@ -501,6 +501,12 @@ class Store:
                 self.db.executemany("DELETE FROM recycle_bin WHERE id = ?", expired)
         return items
 
+    def recycled_details(self, item_id, retention, now):
+        row = self.db.execute("SELECT payload, deleted_at FROM recycle_bin WHERE id = ?", (item_id,)).fetchone()
+        if row is None or retention.expires(datetime.fromisoformat(row["deleted_at"])) <= now:
+            raise ValueError("该回收站项目已过期或已恢复。")
+        return json.loads(row["payload"])
+
     def restore_recycled(self, item_id, retention, now):
         with self._write_transaction():
             row = self.db.execute("SELECT * FROM recycle_bin WHERE id = ?", (item_id,)).fetchone()

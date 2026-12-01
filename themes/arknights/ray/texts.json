@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "行路记号按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "行路记号标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "翻看行路记号上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。砂地安静了，收起目镜，看看其他地方。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。砂地安静了，收起目镜，看看其他地方。",
     "pomodoro.focus_done": "这段追踪结束，标下位置就撤回歇一会儿。",
     "pomodoro.break_done": "准备好了就沿标记再查一段，不用一口气找齐。",
     "sleep.schedule_has_classes": "先确认最近的那个标记点，就是第一节的教室。确认后就把目镜收好。",

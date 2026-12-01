@@ -11,13 +11,13 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-    QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget,
+    QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QToolTip, QVBoxLayout, QWidget,
 )
 
 from .interface_copy import choose_file, message
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
-    analysis_single_voice, analysis_trend_voice, display_duration, duration_seconds, make_record, optional_number,
+    analysis_single_voice, analysis_trend_voice, daily_sleep_totals, display_duration, duration_seconds, make_record, optional_number,
     score_grade, sleep_breakdown, sleep_continuity,
     sleep_guidance, sleep_interval, sleep_summary,
 )
@@ -26,11 +26,17 @@ from .sleep_store import duration_fields, normalize_record
 FIELDS = (*METRICS, (HRV_BASELINE[0], "个人 HRV 基线下限（ms）"), (HRV_BASELINE[1], "个人 HRV 基线上限（ms）"),
           ("fatigue", "醒后疲劳（0–10）"), ("sleepiness", "醒后困倦（0–10）"))
 LENGTHS = ((BED_TIME, "卧床"), *STAGES)
-TREND = (("sleep_seconds", "实际睡眠（小时）"), (BED_TIME, "卧床（小时）"),
+TREND = (("daily_sleep_seconds", "当日睡眠（小时）"), ("sleep_seconds", "主睡眠（小时）"), (BED_TIME, "卧床（小时）"),
          ("sleep_efficiency_percent", "效率（%）"), ("start_offset", "入睡偏差（分钟）"),
          ("end_offset", "起床偏差（分钟）"), ("awakening_count", "夜醒次数"),
          ("awake_seconds", "清醒（分钟）"), ("nap_seconds", "短睡眠（分钟）"),
          *tuple((key, label + "（分钟）") for key, label in STAGES), *FIELDS, *RATINGS)
+
+
+def trend_scale(key):
+    if key in ("daily_sleep_seconds", "sleep_seconds", BED_TIME):
+        return 3600
+    return 60 if key.endswith(("_seconds", "_offset")) else 1
 
 
 def date_field(day):
@@ -179,22 +185,73 @@ class SleepEditor(QDialog):
 class TrendPlot(QWidget):
     def __init__(self):
         super().__init__()
-        self.values = []
+        self.values = {}
+        self.hover_day = None
+        self.metric_key = None
+        self.setMouseTracking(True)
         self.setMinimumHeight(135)
         self.setAccessibleName("睡眠趋势图")
+
+    def set_series(self, first, last, metric, values):
+        self.first, self.last = first, last
+        self.span = (last - first).days
+        self.metric_key = metric
+        self.values = values
+        if self.hover_day is not None:
+            QToolTip.hideText()
+        self.hover_day = None
+        self.update()
+
+    def plot_area(self):
+        return self.rect().adjusted(52, 15, -15, -28)
+
+    def day_at(self, position):
+        box = self.plot_area()
+        if not self.values or box.width() < 2 or not box.contains(position):
+            return None
+        index = round(self.span * (position.x() - box.left()) / (box.width() - 1))
+        return self.first + timedelta(days=index)
+
+    def mouseMoveEvent(self, event):
+        position = event.position().toPoint()
+        day = self.day_at(position)
+        if day != self.hover_day or (day is not None and not QToolTip.isVisible()):
+            self.hover_day = day
+            if day is None:
+                QToolTip.hideText()
+            else:
+                label = dict(TREND)[self.metric_key]
+                value = self.values.get(day)
+                scale = trend_scale(self.metric_key)
+                if value is None:
+                    detail = "无记录"
+                elif scale == 1:
+                    detail = f"{value:g}"
+                else:
+                    detail = ("−" if value < 0 else "") + display_duration(abs(value))
+                QToolTip.showText(event.globalPosition().toPoint(), f"{day.isoformat()} · {label}\n{detail}",
+                                  self, self.plot_area())
+            self.update()
+
+    def leaveEvent(self, event):
+        if self.hover_day is not None:
+            self.hover_day = None
+            QToolTip.hideText()
+            self.update()
+        super().leaveEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = self.rect().adjusted(52, 15, -15, -28)
-        values = self.values
-        points = [value for _, value in values if value is not None]
+        box = self.plot_area()
+        scale = trend_scale(self.metric_key) if self.metric_key else 1
+        points = [value / scale for value in self.values.values()]
         ink = self.palette().text().color()
         painter.setPen(ink)
         if not points:
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "该时段没有此指标的记录")
             return
-        low, high = min(0, min(points)), max(points)
+        low, high = min(0, min(points)), max(0, max(points))
         if high == low:
             high = low + 1
         for i in range(3):
@@ -203,23 +260,26 @@ class TrendPlot(QWidget):
             painter.drawLine(box.left(), y, box.right(), y)
             painter.setPen(ink)
             painter.drawText(3, y + 4, f"{low + (high - low) * i / 2:.3g}")
+        def x_coord(day):
+            return box.left() + round((box.width() - 1) * (day - self.first).days / max(1, self.span))
+
+        if self.hover_day is not None:
+            x = x_coord(self.hover_day)
+            painter.setPen(QPen(ink, 1, Qt.PenStyle.DotLine))
+            painter.drawLine(x, box.top(), x, box.bottom())
         previous = None
-        span = max(1, (values[-1][0] - values[0][0]).days)
-        for day, value in values:
-            x = box.left() + round(box.width() * (day - values[0][0]).days / span)
-            if value is None:
-                previous = None
-                continue
-            y = box.bottom() - round(box.height() * (value - low) / (high - low))
+        for day, value in sorted(self.values.items()):
+            x = x_coord(day)
+            y = box.bottom() - round(box.height() * (value / scale - low) / (high - low))
             painter.setPen(QPen(QColor("#2d91cd"), 2))
             if previous and (day - previous[0]).days == 1:
                 painter.drawLine(previous[1], previous[2], x, y)
             painter.drawEllipse(x - 2, y - 2, 4, 4)
             previous = day, x, y
         painter.setPen(ink)
-        painter.drawText(box.left(), self.height() - 7, values[0][0].strftime("%m-%d"))
-        if span > 1:
-            painter.drawText(box.right() - 41, self.height() - 7, values[-1][0].strftime("%m-%d"))
+        painter.drawText(box.left(), self.height() - 7, self.first.strftime("%m-%d"))
+        if self.span:
+            painter.drawText(box.right() - 41, self.height() - 7, self.last.strftime("%m-%d"))
 
 
 class SleepStrip(QWidget):
@@ -522,9 +582,11 @@ class SleepPage(QWidget):
             records = self.store.records(first=day, last=day)
         except sqlite3.Error:
             return
-        main = [row["sleep_seconds"] for row in records.values()
-                if row["type"] == "long" and datetime.fromisoformat(row["end"]) <= now]
-        if main and (gap := self.target() * 60 - max(main)) > 0:
+        completed = [row for row in records.values() if datetime.fromisoformat(row["end"]) <= now]
+        if not any(row["type"] == "long" for row in completed):
+            return
+        total = daily_sleep_totals(completed)[stamp]
+        if (gap := self.target() * 60 - total) > 0:
             duration = display_duration(gap)
             pet.speak("shortfall", duration=duration)
             self.owner.settings.setValue("sleep/pet_reminded", stamp)
@@ -567,23 +629,19 @@ class SleepPage(QWidget):
             date.today() - timedelta(days=days - 1), date.today())
         if first > last:
             self.report.setPlainText("结束日期不能早于开始日期。")
-            self.plot.values = []
-            self.plot.update()
+            self.plot.set_series(first, first, None, {})
             return
         options = self.owner.widgets.options
         summary = sleep_summary(self.store.records(first=first, last=last), self.store.ratings(), first, last,
                                 60 * self.target(), bedtime=time.fromisoformat(options.bedtime),
                                 wake_time=time.fromisoformat(options.wake_time))
         key = self.trend_metric.currentData()
-        divisor = 3600 if key in ("sleep_seconds", BED_TIME) else 60 if key.endswith(("_seconds", "_offset")) else 1
         mapping = summary["daily"]
-        chart_days = sorted({first, last, *(date.fromisoformat(day) for day in mapping)})
-        self.plot.values = [(day, value / divisor if (value := mapping.get(day.isoformat(), {}).get(key)) is not None else None)
-                            for day in chart_days]
-        self.plot.update()
+        self.plot.set_series(first, last, key, {date.fromisoformat(day): row[key] for day, row in mapping.items()
+                                                if key in row})
         lines = [f"{first} 至 {last} · 主睡眠 {summary['nights']} 天 · 短睡眠 {summary['naps']} 次",
                  f"计划就寝 {options.bedtime} · 起床 {options.wake_time} · 目标 {self.target()} 分钟",
-                 "每日主睡眠取醒来日期相同且实际睡眠最长的一条。正偏差表示比计划晚。"]
+                 "当日睡眠按醒来日期合计全部长睡眠和短睡眠。主睡眠指当天最长的一次长睡眠。正偏差表示比计划晚。"]
         if summary["nights"]:
             lines.append(f"最短主睡眠 {display_duration(summary['shortest'])} · "
                          f"最长主睡眠 {display_duration(summary['longest'])}")
@@ -596,19 +654,22 @@ class SleepPage(QWidget):
         for item, label in TREND:
             value = summary["averages"].get(item)
             if value is not None:
-                scale = 3600 if item in ("sleep_seconds", BED_TIME) else 60 if item.endswith(("_seconds", "_offset")) else 1
-                lines.append(f"平均{label}  {value / scale:.2f}")
+                lines.append(f"平均{label}  {value / trend_scale(item):.2f}")
         lines.extend(("", *sleep_guidance(summary), "",
                       "参考资料：CDC 睡眠概览 · NHLBI 健康睡眠习惯 · AASM 消费级睡眠技术立场声明"))
-        days_with_sleep = [(day, row) for day, row in mapping.items() if "start" in row]
-        if days_with_sleep:
-            lines.extend(("", "逐日主睡眠"))
-            for day, row in days_with_sleep:
-                prefix = "前日 " if row["start"][:10] != day else ""
+        if summary["recorded_days"]:
+            lines.extend(("", "逐日睡眠"))
+            for day, row in mapping.items():
+                if "daily_sleep_seconds" not in row:
+                    continue
+                detail = f"{day} · 当日睡眠 {display_duration(row['daily_sleep_seconds'])}"
+                if "start" in row:
+                    prefix = "前日 " if row["start"][:10] != day else ""
+                    detail += f" · 主睡眠 {prefix}{row['start'][11:16]}–{row['end'][11:16]}"
                 score = row.get("sleep_score")
-                rating = f" · {score:g} 分 / {score_grade(score)[1]}" if score is not None else ""
-                lines.append(f"{day} · {prefix}{row['start'][11:16]}–{row['end'][11:16]}"
-                             f" · {display_duration(row['sleep_seconds'])}{rating}")
+                if score is not None:
+                    detail += f" · {score:g} 分 / {score_grade(score)[1]}"
+                lines.append(detail)
         self.report.setPlainText(self.analysis_copy(analysis_trend_voice(summary), "\n".join(lines)))
 
     def import_file(self):

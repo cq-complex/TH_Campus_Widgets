@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "随身便笺按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "随身便笺标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "随身便笺上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。此刻去走几步。搁下的事情可以回来再说。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。此刻去走几步。搁下的事情可以回来再说。",
     "pomodoro.focus_done": "这一段可以合拢了。写下还有谁、还有什么待确认。",
     "pomodoro.break_done": "休息够了就择一项继续，急事也值得静下来做。",
     "sleep.schedule_has_classes": "你且对照最早一节备好东西，夜里的剩余时间留给自己。",

@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "余烬旁的手记按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "余烬旁的手记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "在余烬旁的手记上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。余热够用，把火降下来，手也松开。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。余热够用，把火降下来，手也松开。",
     "pomodoro.focus_done": "锻这一轮已够。标记还未成形的位置，稍后再续。",
     "pomodoro.break_done": "炉温稳了。决定下一处要修什么，再伸手。",
     "sleep.schedule_has_classes": "看清首节作业的地点，备好书具。炉火可以先熄下去。",

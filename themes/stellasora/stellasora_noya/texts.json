@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "行旅路标按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "把行旅路标中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "在行旅路标上勾出就寝与起床各自变动的日子，一个个看过去。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。在路标边歇脚吧，顺便看看周围有什么新鲜的。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。在路标边歇脚吧，顺便看看周围有什么新鲜的。",
     "pomodoro.focus_done": "找到路标啦！把它画在纸上，再倒回去坐一会儿。",
     "pomodoro.break_done": "好像可以出发了，这次给地图添哪一小段？",
     "sleep.schedule_has_classes": "先在课堂地图上画好第一站，别让明早的行囊落下一本书！",

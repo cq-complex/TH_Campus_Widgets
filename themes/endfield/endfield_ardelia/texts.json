@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开采样札记一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "拿采样札记里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "翻看采样札记上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。采样暂时停下，慢慢动一动酸掉的手腕。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。采样暂时停下，慢慢动一动酸掉的手腕。",
     "pomodoro.focus_done": "样本整理完成了，放进该放的盒子，才好休息。",
     "pomodoro.break_done": "仪器准备好啦。想从哪一个待观测点重新开始？",
     "sleep.schedule_has_classes": "管理员，先核对第一组课程时间，材料放在盒里，就能暂停观测休息。",

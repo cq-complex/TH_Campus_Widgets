@@ -1,4 +1,4 @@
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -196,9 +196,10 @@ class SettingsDialog(QDialog):
         pet = self.page("桌面助手")
         self.pet_settings(pet, window.desktop_pet)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close | QDialogButtonBox.StandardButton.Apply)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
-        buttons.rejected.connect(self.reject)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Apply)
+        self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok_button.setText("确定")
+        buttons.accepted.connect(self.apply_and_close)
         self.apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
         self.apply_button.setText("应用")
         self.apply_button.setAutoDefault(False)
@@ -319,6 +320,7 @@ class SettingsDialog(QDialog):
             self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         form.addRow("角色与服装", self.pet_skin)
+        self.pending_pet_theme = None
         self.pet_browser = self.command("浏览桌宠…", self.show_pets)
         self.pet_browser.setEnabled(bool(pet.skins))
         form.addRow(self.pet_browser)
@@ -374,14 +376,23 @@ class SettingsDialog(QDialog):
         self.pet_enabled.setChecked(options.enabled)
         self.pet_size.setValue(options.size_percent)
 
-    def save_pet(self):
-        self.window_owner.desktop_pet.configure(PetOptions(
+    def pet_options(self):
+        return PetOptions(
             enabled=self.pet_enabled.isChecked(), skin_id=self.pet_skin.currentData() or "",
             auto_walk=self.pet_actions["move"].isChecked(), auto_sit=self.pet_actions["sit"].isChecked(),
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
-        ))
+        )
+
+    def save_pet(self):
+        options = self.pet_options()
+        pet = self.window_owner.desktop_pet
+        if options != pet.options:
+            pet.configure(options)
+        if self.pending_pet_theme == options.skin_id:
+            self.apply_preset(options.skin_id.split("/")[1])
+        self.pending_pet_theme = None
 
     def sync_quota_result(self):
         self.quota_result.setText(self.window_owner.widgets.quota_result())
@@ -391,8 +402,8 @@ class SettingsDialog(QDialog):
         if path:
             self.codex_path.setText(path)
 
-    def save_widgets(self):
-        self.window_owner.widgets.configure(WidgetOptions(
+    def widget_options(self):
+        return WidgetOptions(
             pomodoro_enabled=self.pomodoro_enabled.isChecked(),
             pomodoro_overlay=self.pomodoro_overlay.isChecked(),
             pomodoro_summary_seconds=self.pomodoro_summary.value(),
@@ -403,7 +414,19 @@ class SettingsDialog(QDialog):
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
             codex_path=self.codex_path.text().strip(),
-        ))
+        )
+
+    def save_widgets(self):
+        widgets = self.window_owner.widgets
+        options = self.widget_options()
+        if options != widgets.options:
+            widgets.configure(options)
+
+    def apply_and_close(self):
+        if self.save_data_settings():
+            self.save_widgets()
+            self.save_pet()
+            self.accept()
 
     def show_themes(self):
         dialog = ThemeDialog(self.window_owner, self)
@@ -426,9 +449,8 @@ class SettingsDialog(QDialog):
         if key not in pet.skins:
             return
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(key))
-        pet.configure(replace(pet.options, enabled=True, skin_id=key))
-        if with_theme:
-            self.apply_preset(key.split("/")[1])
+        self.pet_enabled.setChecked(True)
+        self.pending_pet_theme = key if with_theme else None
 
     def show_changelog(self):
         path = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
@@ -444,9 +466,9 @@ class SettingsDialog(QDialog):
         viewer.setOpenLinks(False)
         viewer.setMarkdown(markdown)
         layout.addWidget(viewer)
-        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        controls.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
-        controls.rejected.connect(dialog.reject)
+        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+        controls.button(QDialogButtonBox.StandardButton.Ok).setText("确定")
+        controls.accepted.connect(dialog.accept)
         layout.addWidget(controls)
         screen = self.screen().availableGeometry()
         dialog.resize(min(720, screen.width() - 40), min(580, screen.height() - 40))
@@ -483,10 +505,14 @@ class SettingsDialog(QDialog):
         window = self.window_owner
         hide_delay = self.todo_hide_delay.seconds()
         recycle_delay = self.todo_recycle_delay.seconds()
+        value = Retention(**{key: field.value() for key, field in self.retention_parts.items()})
+        auto = self.todo_auto_recycle.isChecked()
+        if (value, auto, recycle_delay, hide_delay) == (
+                window.retention, window.todo_auto_recycle, window.todo_recycle_delay, window.todo_hide_delay):
+            return True
         if recycle_delay < hide_delay:
             message(self, "warning", "请检查待办延时", "待办回收延时须大于或等于浮窗隐藏延时。")
-            return
-        value = Retention(**{key: field.value() for key, field in self.retention_parts.items()})
+            return False
         if value != window.retention:
             dialog = QMessageBox(
                 QMessageBox.Icon.Question, "更改回收站保留时间",
@@ -495,11 +521,11 @@ class SettingsDialog(QDialog):
             )
             dialog.setDefaultButton(QMessageBox.StandardButton.No)
             if window.exec_dialog(dialog) != QMessageBox.StandardButton.Yes:
-                return
+                return False
         window.retention = value
         for key, amount in asdict(value).items():
             window.settings.setValue(f"recycle_retention/{key}", amount)
-        window.todo_auto_recycle = self.todo_auto_recycle.isChecked()
+        window.todo_auto_recycle = auto
         window.todo_recycle_delay = recycle_delay
         window.todo_hide_delay = hide_delay
         window.settings.setValue("todo_auto_recycle", window.todo_auto_recycle)
@@ -508,6 +534,7 @@ class SettingsDialog(QDialog):
         window.settings.sync()
         window.last_event_expiry = None
         window.tick()
+        return True
 
     def page(self, name):
         page = QWidget()

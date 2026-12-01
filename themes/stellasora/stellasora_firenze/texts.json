@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "取出几份交接清单作对照，每一页都可以连同当天的安排一起读。",
     "sleep.analysis.below": "交接清单标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "翻看交接清单上时间变动的那几页，找找是哪几日改了计划。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。交接暂缓，离开桌面几分钟，精力也要结算。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。交接暂缓，离开桌面几分钟，精力也要结算。",
     "pomodoro.focus_done": "本段已登记。保存材料，下一笔交易等休息结束。",
     "pomodoro.break_done": "现在可以重开账页。先核对下一件事的条件。",
     "sleep.schedule_has_classes": "先核对第一项课堂委托的交付时间和地点，登记之后便停止营业。",

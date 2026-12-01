@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "翻开火光便签一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "拿火光便签里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "火光便签上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。凑过来看火可以，脑袋不用再贴着纸啦。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。凑过来看火可以，脑袋不用再贴着纸啦。",
     "pomodoro.focus_done": "已经照到终点了！把做好的那部分好好收起，先歇。",
     "pomodoro.break_done": "灯还亮着，要不要从下一步比较容易的地方做起？",
     "sleep.schedule_has_classes": "火垂把灯挪近啦，照着第一节的名字看看地点，准备完就熄灯。",

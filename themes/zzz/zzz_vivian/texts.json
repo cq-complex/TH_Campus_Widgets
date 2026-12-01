@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "窗帘边的便签按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "把窗帘边的便签中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "窗帘边的便签上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。把窗帘拉开一点，让眼睛歇在光线里。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。把窗帘拉开一点，让眼睛歇在光线里。",
     "pomodoro.focus_done": "这环已经合上了，想留下的东西记在纸上再休息。",
     "pomodoro.break_done": "下一幕未必和预见相同。我们从能确认的地方开始。",
     "sleep.schedule_has_classes": "先记好预见中最早那节的教室，代理人，然后让夜幕落下来吧。",

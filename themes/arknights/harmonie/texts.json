@@ -51,7 +51,7 @@
     "sleep.analysis.trend": "把几天的棋局手记摊开，先找一天和另一天的共同点。",
     "sleep.analysis.below": "棋局手记标出的那几天比目标短。挑一天想想，是哪一项安排占去了睡眠时间。",
     "sleep.analysis.irregular": "棋局手记上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。棋子都在桌上，先去让头脑凉下来。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。棋子都在桌上，先去让头脑凉下来。",
     "pomodoro.focus_done": "本段留档。把还拿不准的那张牌扣好再歇。",
     "pomodoro.break_done": "下一轮可以开始了，你想先翻哪一张？",
     "sleep.schedule_has_classes": "先把最早那一格核对清楚。其余日程不妨晚几个小时再揭开。",

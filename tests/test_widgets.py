@@ -1,11 +1,13 @@
 import sys
 import unittest
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
+from PySide6.QtCore import QCoreApplication, QEventLoop, QSettings, QTimer
 
-from campuswidgets.quota import QuotaReader, QuotaWindow, due_quota_resets, parse_quota, quota_level
+from campuswidgets.quota import QuotaReader, QuotaWindow, due_quota_resets, parse_quota, quota_level, quota_pet_notices
 from campuswidgets.routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder
 from campuswidgets.theme_engine import DIALECTS, ENGINE, PRESETS, THEME_GROUPS, TONES, text
 
@@ -41,6 +43,39 @@ class WidgetTests(unittest.TestCase):
         self.assertEqual(panel.reader.windows[0].remaining, 100)
         self.assertFalse(panel.reader.windows[0].not_started)
         self.assertEqual(WidgetsPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
+
+    def test_pet_notices_are_deduplicated_per_confirmed_quota_window(self):
+        now = datetime(2026, 12, 1, 9)
+        reset = now + timedelta(hours=2)
+        weekly = reset + timedelta(days=2)
+        near_red = QuotaWindow("5 小时", 15, reset)
+        red = QuotaWindow("5 小时", 14, reset)
+        exhausted = QuotaWindow("5 小时", 0, reset)
+        weekly_red = QuotaWindow("每周", 5, weekly)
+        state, cues = quota_pet_notices({}, now, [near_red, QuotaWindow("每周", 100, None, True)])
+        self.assertEqual(cues, [])
+        state, cues = quota_pet_notices(state, now, [red, weekly_red])
+        self.assertEqual(cues, [("quota_red", {"window": "5 小时", "remaining": "14%"}),
+                                ("quota_red", {"window": "每周", "remaining": "5%"})])
+        with TemporaryDirectory() as folder:
+            path = str(Path(folder) / "quota.ini")
+            settings = QSettings(path, QSettings.Format.IniFormat)
+            settings.setValue("quota/pet_notices", state)
+            settings.sync()
+            del settings
+            state = QSettings(path, QSettings.Format.IniFormat).value("quota/pet_notices")
+        state, cues = quota_pet_notices(state, now + timedelta(minutes=20), [exhausted, weekly_red])
+        self.assertEqual(cues, [])
+        next_reset = reset + timedelta(hours=5)
+        state, cues = quota_pet_notices(state, reset, [QuotaWindow("5 小时", 3, next_reset)])
+        self.assertEqual(cues, [("quota_reset", {"window": "5 小时"}),
+                                ("quota_red", {"window": "5 小时", "remaining": "3%"})])
+        state, cues = quota_pet_notices(state, reset, [exhausted, weekly_red])
+        self.assertEqual(cues, [])
+        state, cues = quota_pet_notices(state, weekly)
+        self.assertEqual(cues, [("quota_reset", {"window": "5 小时"}), ("quota_reset", {"window": "每周"})])
+        self.assertEqual(quota_pet_notices(state, weekly)[1], [])
+        self.assertEqual(quota_pet_notices(state, now, [exhausted, weekly_red])[1], [])
 
     def test_only_unqueried_quota_resets_are_due(self):
         reset = datetime(2030, 1, 8, 9, 30)

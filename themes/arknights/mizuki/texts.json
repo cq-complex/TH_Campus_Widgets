@@ -54,7 +54,7 @@
     "sleep.analysis.trend": "翻开潮汐手记一页接着一页读，你可以顺手想想那阵子的日程。",
     "sleep.analysis.below": "把潮汐手记中的个人目标和已记时长放到一处，先找能留出时间的那一晚。",
     "sleep.analysis.irregular": "潮汐手记上的时点前后挪了些，先从改动最大的那一天看起。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。退潮时就让身体轻一点，离远些看看。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。退潮时就让身体轻一点，离远些看看。",
     "pomodoro.focus_done": "这一程漂到了岸边，把找到的东西先收好。",
     "pomodoro.break_done": "潮水回来了。下一程你想捞起哪一个念头？",
     "sleep.schedule_has_classes": "看清第一节课在哪里靠岸。东西放好后，让杂念跟着潮水退吧。",

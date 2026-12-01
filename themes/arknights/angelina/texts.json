@@ -53,7 +53,7 @@
     "sleep.analysis.trend": "旅行便签按日期展开后，挑两个有记录的白天，回顾它们之前的夜晚。",
     "sleep.analysis.below": "博士，拿旅行便签里那几个低于目标的日子，和当时的行程放在一起看。",
     "sleep.analysis.irregular": "旅行便签上的钟点有些跳动，翻回排程发生变化的那几日看看。",
-    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。现在可以把包放下啦，肩膀也一起放松。",
+    "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。现在可以把包放下啦，肩膀也一起放松。",
     "pomodoro.focus_done": "这一段顺利送到了！下一程之前，先喝口水。",
     "pomodoro.break_done": "准备重新出发了吗？只带这一段用得上的东西。",
     "sleep.schedule_has_classes": "把第一节要用的东西放到行囊最上层，醒来拿起来就能走。",
