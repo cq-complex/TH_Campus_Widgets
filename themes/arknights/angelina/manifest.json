@@ -10,7 +10,7 @@
   "pet_skins": {
     "angelina": {
       "name": "安洁莉娜",
-      "skins": {"summer_flower_fa017": {"name": "夏卉 FA017", "seat_y": 323}}
+      "skins": {"summer_flower_fa017": {"name": "夏卉 FA017", "seat_y": 323, "walk_speed": 45}}
     },
     "angelina_the_mellow_wish": {
       "name": "予愿安洁莉娜",

@@ -2,7 +2,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTime
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
     QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
@@ -28,6 +28,24 @@ from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 from .course_options import DurationInput
 from .todo import MAX_RECYCLE_HOURS
 from .widgets import WidgetOptions
+
+
+def crop_pet_thumbnail(image):
+    if image.isNull() or not image.hasAlphaChannel():
+        return image
+    alpha = image.convertToFormat(QImage.Format.Format_Alpha8)
+    pixels = alpha.constBits()
+    width, height, stride = alpha.width(), alpha.height(), alpha.bytesPerLine()
+    left, top, right, bottom = width, height, 0, -1
+    for y in range(height):
+        row = bytes(pixels[y * stride:y * stride + width])
+        trimmed = row.lstrip(b"\0")
+        if trimmed:
+            left = min(left, width - len(trimmed))
+            right = max(right, len(row.rstrip(b"\0")))
+            top = min(top, y)
+            bottom = y
+    return image.copy(left, top, right - left, bottom - top + 1) if bottom >= 0 else image
 
 
 class SettingsDialog(QDialog):
@@ -307,8 +325,11 @@ class SettingsDialog(QDialog):
         form.addRow(self.pet_enabled)
         self.pet_skin = QComboBox()
         self.pet_skin.setIconSize(QSize(44, 44))
+        previews = {}
         for key, skin in pet.skins.items():
-            self.pet_skin.addItem(QIcon(str(skin.thumbnail)), skin.label, key)
+            preview = crop_pet_thumbnail(QImage(str(skin.thumbnail)))
+            previews[key] = preview
+            self.pet_skin.addItem(QIcon(QPixmap.fromImage(preview)), skin.label, key)
             self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         form.addRow("角色与服装", self.pet_skin)
@@ -316,7 +337,10 @@ class SettingsDialog(QDialog):
         form.addRow("桌宠大小", self.pet_size)
         self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
         form.addRow(self.pet_bubbles)
-        form.addRow(QLabel("拖动时快速松手可抛出桌宠。左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
+        self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)
+        self.pet_throw.setToolTip("关闭后，桌宠会从松手位置自然下落。")
+        form.addRow(self.pet_throw)
+        form.addRow(QLabel("左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
         form.addRow(self.pet_thumbnail)
@@ -333,12 +357,18 @@ class SettingsDialog(QDialog):
         form.addRow("入睡前无交互时间", self.pet_sleep_idle)
 
         def refresh_skin():
-            skin = pet.skins.get(self.pet_skin.currentData())
+            key = self.pet_skin.currentData()
+            skin = pet.skins.get(key)
             self.pet_enabled.setEnabled(skin is not None)
             self.pet_bubbles.setEnabled(bool(skin and self.pet_enabled.isChecked()))
+            self.pet_throw.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             if skin:
-                self.pet_thumbnail.setPixmap(QPixmap(str(skin.thumbnail)).scaled(
-                    106, 106, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                ratio = self.pet_thumbnail.devicePixelRatioF()
+                size = round(106 * ratio)
+                pixmap = QPixmap.fromImage(previews[key].scaled(
+                    size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                pixmap.setDevicePixelRatio(ratio)
+                self.pet_thumbnail.setPixmap(pixmap)
                 self.pet_thumbnail.setAccessibleName(skin.label)
             for action, field in self.pet_actions.items():
                 field.setEnabled(bool(skin and action in skin.clips and self.pet_enabled.isChecked()))
@@ -361,7 +391,7 @@ class SettingsDialog(QDialog):
             auto_walk=self.pet_actions["move"].isChecked(), auto_sit=self.pet_actions["sit"].isChecked(),
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
-            bubbles=self.pet_bubbles.isChecked(),
+            bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
         ))
 
     def sync_quota_result(self):

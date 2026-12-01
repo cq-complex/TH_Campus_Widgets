@@ -100,6 +100,8 @@ class DesktopPet(QWidget):
                           size_percent=pet_size_percent(options.size_percent))
         previous = self.options
         self.options = options
+        if not options.throw_on_release:
+            self.throw_velocity = None
         if not options.bubbles:
             self.clear_bubble()
         if persist:
@@ -450,7 +452,7 @@ class DesktopPet(QWidget):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             now = monotonic()
             self.state.last_interaction = now
-            self.throw_velocity = self.drag_motion.release(now) if throw else None
+            self.throw_velocity = self.drag_motion.release(now) if throw and self.options.throw_on_release else None
             if self.throw_velocity is not None and self.throw_velocity[0]:
                 self.direction = 1 if self.throw_velocity[0] > 0 else -1
             self.platform_deadline = 0

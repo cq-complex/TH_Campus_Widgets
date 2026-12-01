@@ -24,6 +24,7 @@ class PetOptions:
     sleep_idle: int = 600
     size_percent: int = 100
     bubbles: bool = True
+    throw_on_release: bool = True
 
     @classmethod
     def load(cls, settings):

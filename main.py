@@ -1129,6 +1129,7 @@ def verify_desktop_companion(app, window, preferences):
     from PySide6.QtGui import QContextMenuEvent
     from PySide6.QtTest import QTest
     from campuswidgets.pet_window import walking_area
+    from campuswidgets.settings_dialog import crop_pet_thumbnail
 
     pet = window.desktop_pet
     if pet.isVisible() or preferences.pet_skin.count() != 4:
@@ -1140,6 +1141,13 @@ def verify_desktop_companion(app, window, preferences):
     preferences.pet_actions["sleep"].setChecked(False)
     preferences.apply_button.click()
     app.processEvents()
+    preview = preferences.pet_thumbnail.pixmap().toImage()
+    icon = preferences.pet_skin.itemIcon(preferences.pet_skin.currentIndex()).pixmap(
+        preferences.pet_skin.iconSize()).toImage()
+    if (not preferences.pet_throw.isChecked() or preview.isNull() or icon.isNull()
+            or crop_pet_thumbnail(preview).height() < 0.95 * preview.height()
+            or crop_pet_thumbnail(icon).height() < 0.9 * icon.height()):
+        raise RuntimeError("The companion preview retained transparent padding or throw was disabled by default")
     if (not pet.isVisible() or pet.clip != "relax" or not pet.frame.hasAlphaChannel()
             or pet.frame.pixelColor(0, 0).alpha() != 0
             or not pet.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -1208,7 +1216,7 @@ def verify_desktop_companion(app, window, preferences):
     pet.request("special")
     if pet.clip != "special" or pet.skin.outfit != "寻翼之歌":
         raise RuntimeError("The registered alternate outfit could not play its own special action")
-    verify_companion_movement(app, window)
+    verify_companion_movement(app, window, preferences)
     verify_companion_bubbles(app, window, preferences)
     verify_companion_sleep(pet)
     verify_angelina_companions(window, preferences)
@@ -1320,7 +1328,7 @@ def verify_companion_bubbles(app, window, preferences):
         raise RuntimeError("Disabling companion speech did not suppress the greeting")
 
 
-def verify_companion_movement(app, window):
+def verify_companion_movement(app, window, preferences):
     from PySide6.QtCore import QEvent, QPointF
     from PySide6.QtGui import QMouseEvent
     from PySide6.QtTest import QTest
@@ -1355,18 +1363,25 @@ def verify_companion_movement(app, window):
     last = native(center.x() + 170, platform_top + 150)
     pet.platform_rectangles = lambda: [(*first, *last)]
     pet.platform_deadline = 0
-    try:
+
+    def drag_and_release(*, momentum):
         button = Qt.MouseButton.LeftButton
         local = QPointF(pet.rect().center())
         origin = QPointF(pet.mapToGlobal(local.toPoint()))
-        for kind, point, changed, held in (
-            (QEvent.Type.MouseButtonPress, origin, button, button),
-            (QEvent.Type.MouseMove, QPointF(center), Qt.MouseButton.NoButton, button),
-            (QEvent.Type.MouseButtonRelease, QPointF(center), button, Qt.MouseButton.NoButton),
-        ):
-            if kind == QEvent.Type.MouseButtonRelease:
-                pet.drag_motion.reset()
-            QApplication.sendEvent(pet, QMouseEvent(kind, local, point, changed, held, Qt.KeyboardModifier.NoModifier))
+        QApplication.sendEvent(pet, QMouseEvent(QEvent.Type.MouseButtonPress, local, origin, button, button,
+                                               Qt.KeyboardModifier.NoModifier))
+        QApplication.sendEvent(pet, QMouseEvent(QEvent.Type.MouseMove, local, QPointF(center),
+                                               Qt.MouseButton.NoButton, button, Qt.KeyboardModifier.NoModifier))
+        pet.drag_motion.reset()
+        if momentum:
+            stamp = monotonic()
+            pet.drag_motion.record(stamp - 0.05, center.x() - 12, center.y() + 12)
+            pet.drag_motion.record(stamp, center.x(), center.y())
+        QApplication.sendEvent(pet, QMouseEvent(QEvent.Type.MouseButtonRelease, local, QPointF(center), button,
+                                               Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+
+    try:
+        drag_and_release(momentum=False)
         if pet.dragging or pet.level >= platform_top or pet.clip == "interact":
             raise RuntimeError("Dragging the companion did not release it above the ledge")
         y = pet.level
@@ -1394,18 +1409,7 @@ def verify_companion_movement(app, window):
             raise RuntimeError("The companion did not fall when its supporting window disappeared")
         pet.request("relax")
         pet.platform_rectangles = lambda: [(*first, *last)]
-        origin = QPointF(pet.mapToGlobal(local.toPoint()))
-        for kind, point, changed, held in (
-            (QEvent.Type.MouseButtonPress, origin, button, button),
-            (QEvent.Type.MouseMove, QPointF(center), Qt.MouseButton.NoButton, button),
-        ):
-            QApplication.sendEvent(pet, QMouseEvent(kind, local, point, changed, held, Qt.KeyboardModifier.NoModifier))
-        stamp = monotonic()
-        pet.drag_motion.reset()
-        pet.drag_motion.record(stamp - 0.05, center.x() - 12, center.y() + 12)
-        pet.drag_motion.record(stamp, center.x(), center.y())
-        QApplication.sendEvent(pet, QMouseEvent(QEvent.Type.MouseButtonRelease, local, QPointF(center), button,
-                                               Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+        drag_and_release(momentum=True)
         x, y = pet.position, pet.level
         pet.move_pet(0, elapsed=0.04)
         if pet.throw_velocity is None or pet.position <= x or pet.level >= y:
@@ -1414,6 +1418,16 @@ def verify_companion_movement(app, window):
             pet.move_pet(0, elapsed=0.05)
         if pet.throw_velocity is not None or abs(pet.level - platform_top) > 1:
             raise RuntimeError("The thrown companion did not settle on the ledge")
+        preferences.pet_throw.setChecked(False)
+        preferences.apply_button.click()
+        drag_and_release(momentum=True)
+        x, y = pet.position, pet.level
+        pet.move_pet(0, elapsed=0.05)
+        if (window.settings.value("pet/throw_on_release", True, type=bool) or pet.throw_velocity is not None
+                or pet.position != x or not y < pet.level < platform_top):
+            raise RuntimeError("Turning off throwing did not restore a straight drop after a fast drag")
+        preferences.pet_throw.setChecked(True)
+        preferences.apply_button.click()
     finally:
         pet.platform_rectangles = real_platforms
         pet.platform_deadline = 0

@@ -8,13 +8,14 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from PySide6.QtCore import QRect, QSettings
-from PySide6.QtGui import QImageReader
+from PySide6.QtGui import QColor, QImage, QImageReader
 
 from campuswidgets.pet_assets import PET_TEXTS, pet_skins, read_pet_lines, read_skin
 from campuswidgets.pet_motion import DragMotion, Platform, fall_step, projectile_step, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
+from campuswidgets.settings_dialog import crop_pet_thumbnail
 from campuswidgets.theme_engine import ENGINE
 
 
@@ -26,7 +27,7 @@ class DesktopPetTests(unittest.TestCase):
     def test_all_skins_have_their_own_transparent_animations_and_shared_canvas(self):
         skins = pet_skins(ENGINE, strict=True)
         expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
-                    self.SUMMER: (323, 50, True), self.MELLOW: (343, 50, False)}
+                    self.SUMMER: (323, 45, True), self.MELLOW: (343, 50, False)}
         self.assertEqual(set(skins), set(expected))
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")
@@ -236,6 +237,28 @@ class DesktopPetTests(unittest.TestCase):
             for bad, limit in ((25, 50), (500, 200)):
                 settings.setValue("pet/size_percent", bad)
                 self.assertEqual(PetOptions.load(settings).size_percent, limit)
+
+    def test_throw_is_enabled_by_default_and_can_be_disabled_across_restarts(self):
+        with TemporaryDirectory() as directory:
+            file = str(Path(directory) / "settings.ini")
+            settings = QSettings(file, QSettings.Format.IniFormat)
+            self.assertTrue(PetOptions.load(settings).throw_on_release)
+            replace(PetOptions(), throw_on_release=False).save(settings)
+            settings.sync()
+            self.assertFalse(PetOptions.load(QSettings(file, QSettings.Format.IniFormat)).throw_on_release)
+
+    def test_preview_crops_only_outer_transparency(self):
+        image = QImage(7, 11, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        self.assertEqual(crop_pet_thumbnail(image).size(), image.size())
+        image.setPixelColor(2, 3, QColor(10, 20, 30, 1))
+        image.setPixelColor(4, 8, QColor(10, 20, 30, 255))
+        cropped = crop_pet_thumbnail(image)
+        self.assertEqual((cropped.width(), cropped.height()), (3, 6))
+        self.assertEqual(cropped.pixelColor(0, 0).alpha(), 1)
+        self.assertEqual(cropped.pixelColor(1, 1).alpha(), 0)
+        self.assertEqual(cropped.pixelColor(2, 5).alpha(), 255)
+        self.assertEqual((image.width(), image.height()), (7, 11))
 
     def test_gravity_accelerates_stops_at_first_edge_and_resumes_without_support(self):
         visible = (Platform(20, 80, 160), Platform(20, 150, 240))
