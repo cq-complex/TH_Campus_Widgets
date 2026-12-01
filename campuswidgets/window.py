@@ -31,6 +31,7 @@ from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
 from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
+from .pet_window import DesktopPet
 from .interface_copy import choose_file, exec_window_dialog, message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
@@ -505,6 +506,10 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.todo)
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
+        self.desktop_pet = DesktopPet(
+            settings, lambda: self.widgets.options, self.screen,
+            lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
+        )
         self.widgets.pomodoro.study_requested.connect(self.open_todo)
         self.widgets.pomodoro.study_link_requested.connect(self.edit_pomodoro_study_link)
         self.countdown_overlay.pomodoro_link_requested.connect(
@@ -693,6 +698,7 @@ class CampusWindow(QWidget):
         self.geometry_timer.stop()
         self.stop_topmost_checks()
         self.widgets.stop()
+        self.desktop_pet.stop()
         self.tray.hide()
         self.countdown_overlay.hide()
         if self.reminder_popup is not None:

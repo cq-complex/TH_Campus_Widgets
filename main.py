@@ -562,10 +562,11 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.course_countdown_action.setChecked(False)
             preferences = SettingsDialog(window)
             preferences.show()
-            if preferences.tabs.count() != 6 or preferences.colors.count() != len(ACCENTS):
+            if preferences.tabs.count() != 7 or preferences.colors.count() != len(ACCENTS):
                 raise RuntimeError("Smoke test could not open categorized settings")
             if not preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test found Apply on the appearance tab")
+            verify_desktop_companion(app, window, preferences)
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
             window.todo.refresh()
@@ -1122,6 +1123,59 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
 def report_error(exc_type, error, traceback):
     logging.error("Unhandled application error", exc_info=(exc_type, error, traceback))
     QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+
+
+def verify_desktop_companion(app, window, preferences):
+    from PySide6.QtGui import QContextMenuEvent
+    from PySide6.QtTest import QTest
+
+    pet = window.desktop_pet
+    if pet.isVisible() or preferences.pet_skin.count() != 2:
+        raise RuntimeError("Desktop companion defaults or registered outfits were incorrect")
+    preferences.tabs.setCurrentIndex(6)
+    preferences.pet_skin.setCurrentIndex(0)
+    preferences.pet_enabled.setChecked(True)
+    preferences.pet_actions["sleep"].setChecked(False)
+    preferences.apply_button.click()
+    app.processEvents()
+    if (not pet.isVisible() or pet.clip != "relax" or not pet.frame.hasAlphaChannel()
+            or pet.frame.pixelColor(0, 0).alpha() != 0
+            or not pet.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            or pet.frameGeometry().bottom() >= pet.screen().availableGeometry().bottom() + 1):
+        raise RuntimeError("Desktop companion could not start a transparent idle animation over the work area")
+    base_size = pet.size()
+    center = pet.rect().center()
+    request = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, center, pet.mapToGlobal(center))
+    QApplication.sendEvent(pet, request)
+    menu = QApplication.activePopupWidget()
+    if menu is None or next(action for action in menu.actions() if action.text() == "特殊动作").isEnabled():
+        raise RuntimeError("Missing optional animations were not disabled in the companion's menu")
+    menu.close()
+    played = []
+    play = pet.sound
+    pet.sound = lambda: played.append(pet.skin.sound.name)
+    try:
+        QTest.mouseClick(pet, Qt.MouseButton.LeftButton, pos=center)
+    finally:
+        pet.sound = play
+    if pet.clip != "interact" or played != ["interact.wav"] or pet.size() != base_size:
+        raise RuntimeError("Clicking the companion did not start its own interaction and sound on a fixed canvas")
+    stamp = pet.next_frame
+    for _ in range(90):
+        pet.advance_animation(stamp)
+        stamp += 0.07
+    if pet.clip != "relax":
+        raise RuntimeError("Companion interaction did not return to the idle loop")
+    preferences.pet_skin.setCurrentIndex(1)
+    preferences.apply_button.click()
+    pet.request("special")
+    if pet.clip != "special" or pet.skin.outfit != "寻翼之歌":
+        raise RuntimeError("The registered alternate outfit could not play its own special action")
+    preferences.pet_enabled.setChecked(False)
+    preferences.apply_button.click()
+    if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
+        raise RuntimeError("Desktop companion could not be disabled from Settings")
+    preferences.tabs.setCurrentIndex(0)
 
 
 def verify_reminder_clicks(app, window):

@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from datetime import datetime
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTime
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTime
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
@@ -17,6 +17,7 @@ from .data import KINDS
 from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
+from .pet_state import PetOptions
 from .interface_copy import choose_file, message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
@@ -187,6 +188,9 @@ class SettingsDialog(QDialog):
         widgets_tab = self.tabs.count()
         widgets = self.page("小部件")
         self.widget_settings(widgets, window.widgets.options)
+        pet_tab = self.tabs.count()
+        pet = self.page("桌面助手")
+        self.pet_settings(pet, window.desktop_pet)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close | QDialogButtonBox.StandardButton.Apply)
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
@@ -194,7 +198,8 @@ class SettingsDialog(QDialog):
         self.apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
         self.apply_button.setText("应用")
         self.apply_button.setAutoDefault(False)
-        apply_actions = {data_tab: self.save_data_settings, widgets_tab: self.save_widgets}
+        apply_actions = {data_tab: self.save_data_settings, widgets_tab: self.save_widgets,
+                         pet_tab: self.save_pet}
 
         def apply_tab():
             action = apply_actions.get(self.tabs.currentIndex())
@@ -295,6 +300,61 @@ class SettingsDialog(QDialog):
         form.addRow(self.quota_result)
         self.window_owner.widgets.reader.changed.connect(self.sync_quota_result)
         self.sync_quota_result()
+
+    def pet_settings(self, form, pet):
+        options = pet.options
+        self.pet_enabled = QCheckBox("启用桌面角色助手", checked=options.enabled)
+        form.addRow(self.pet_enabled)
+        self.pet_skin = QComboBox()
+        self.pet_skin.setIconSize(QSize(44, 44))
+        for key, skin in pet.skins.items():
+            self.pet_skin.addItem(QIcon(str(skin.thumbnail)), skin.label, key)
+            self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
+        self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
+        form.addRow("角色与服装", self.pet_skin)
+        self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.pet_thumbnail.setFixedHeight(110)
+        form.addRow(self.pet_thumbnail)
+        self.pet_actions = {}
+        for key, label, enabled in (
+            ("move", "自动行走", options.auto_walk), ("special", "随机播放特殊动作", options.auto_special),
+            ("sit", "自动坐下", options.auto_sit), ("sleep", "睡眠时段自动睡觉", options.auto_sleep),
+        ):
+            field = QCheckBox(label, checked=enabled)
+            self.pet_actions[key] = field
+            form.addRow(field)
+        self.pet_sleep_idle = DurationInput(options.sleep_idle)
+        self.pet_sleep_idle.setToolTip("从上次点击或发出动作指令起计算。睡眠和起床时间沿用小部件页的作息设置。")
+        form.addRow("入睡前无交互时间", self.pet_sleep_idle)
+
+        def refresh_skin():
+            skin = pet.skins.get(self.pet_skin.currentData())
+            self.pet_enabled.setEnabled(skin is not None)
+            if skin:
+                self.pet_thumbnail.setPixmap(QPixmap(str(skin.thumbnail)).scaled(
+                    106, 106, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                self.pet_thumbnail.setAccessibleName(skin.label)
+            for action, field in self.pet_actions.items():
+                field.setEnabled(bool(skin and action in skin.clips and self.pet_enabled.isChecked()))
+            sleep = self.pet_actions["sleep"]
+            self.pet_sleep_idle.setEnabled(sleep.isEnabled() and sleep.isChecked())
+
+        self.pet_skin.currentIndexChanged.connect(refresh_skin)
+        self.pet_enabled.toggled.connect(refresh_skin)
+        self.pet_actions["sleep"].toggled.connect(refresh_skin)
+        pet.options_changed.connect(self.sync_pet_enabled)
+        refresh_skin()
+
+    def sync_pet_enabled(self, options):
+        self.pet_enabled.setChecked(options.enabled)
+
+    def save_pet(self):
+        self.window_owner.desktop_pet.configure(PetOptions(
+            enabled=self.pet_enabled.isChecked(), skin_id=self.pet_skin.currentData() or "",
+            auto_walk=self.pet_actions["move"].isChecked(), auto_sit=self.pet_actions["sit"].isChecked(),
+            auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
+            sleep_idle=self.pet_sleep_idle.seconds(),
+        ))
 
     def sync_quota_result(self):
         self.quota_result.setText(self.window_owner.widgets.quota_result())

@@ -1,0 +1,119 @@
+import unittest
+from dataclasses import replace
+from datetime import time
+from pathlib import Path
+from random import Random
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QImageReader
+
+from campuswidgets.pet_assets import pet_skins, read_skin
+from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
+from campuswidgets.pet_window import walking_area
+from campuswidgets.theme_engine import ENGINE
+
+
+class DesktopPetTests(unittest.TestCase):
+    def test_both_skins_have_their_own_transparent_animations_and_shared_canvas(self):
+        skins = pet_skins(ENGINE, strict=True)
+        self.assertEqual({skin.outfit for skin in skins.values()}, {"默认服装", "寻翼之歌"})
+        for skin in skins.values():
+            self.assertEqual(skin.thumbnail.name, "default.png")
+            self.assertEqual(skin.anchor[0] * 2, skin.size[0])
+            self.assertEqual(skin.sound.name, "interact.wav")
+            self.assertEqual("special" in skin.clips, skin.outfit == "寻翼之歌")
+            for action, path in skin.clips.items():
+                with self.subTest(skin=skin.outfit, action=action):
+                    self.assertEqual(path.parent.parent, skin.thumbnail.parent)
+                    reader = QImageReader(str(path))
+                    self.assertTrue(reader.supportsAnimation())
+                    self.assertGreater(reader.imageCount(), 1)
+                    first = reader.read()
+                    self.assertEqual((first.width(), first.height()), skin.size)
+                    self.assertTrue(first.hasAlphaChannel())
+                    self.assertEqual(first.pixelColor(0, 0).alpha(), 0)
+                    self.assertGreater(reader.nextImageDelay(), 0)
+                    self.assertFalse(reader.read().isNull())
+
+    def test_absent_optional_files_allow_thumbnail_fallback(self):
+        with TemporaryDirectory() as target:
+            folder = Path(target)
+            skin = folder / "pet" / "form" / "outfit"
+            skin.mkdir(parents=True)
+            (skin / "default.png").write_bytes(b"placeholder")
+            theme = SimpleNamespace(folder=folder, game="game", id="test")
+            with self.assertLogs(level="WARNING"):
+                record = read_skin(theme, "form", "Form", "outfit", "Outfit", strict=False)
+            self.assertEqual(record.clips, {})
+            self.assertIsNone(record.sound)
+
+    def test_sleep_transitions_follow_clock_idle_time_and_user_input(self):
+        bedtime, wake = time(23, 30), time(7, 15)
+        self.assertFalse(in_sleep_period(time(23, 29), bedtime, wake))
+        self.assertTrue(in_sleep_period(bedtime, bedtime, wake))
+        self.assertTrue(in_sleep_period(time(0, 10), bedtime, wake))
+        self.assertFalse(in_sleep_period(wake, bedtime, wake))
+        self.assertTrue(in_sleep_period(time(3), time(2), wake))
+        self.assertFalse(in_sleep_period(time(4), wake, wake))
+        available = {"relax", "sleep", "interact"}
+        options = PetOptions(sleep_idle=30)
+        pet = PetState(100, Random(0))
+        pet.tick(129, True, options, available)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(130, True, options, available)
+        self.assertEqual(pet.state, "sleep")
+        self.assertTrue(pet.request("interact", 131, available))
+        self.assertFalse(pet.request("interact", 132, available))
+        pet.tick(160, True, options, available)
+        self.assertEqual(pet.state, "interact")
+        pet.animation_ended(161)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(162, True, options, available)
+        self.assertEqual(pet.state, "sleep")
+        pet.tick(164, False, options, available)
+        self.assertEqual(pet.state, "relax")
+
+    def test_automatic_actions_and_optional_action_fallback(self):
+        pet = PetState(0, Random(1))
+        available = {"relax", "move", "sit", "special", "sleep"}
+        options = PetOptions()
+        pet.tick(17, False, replace(options, auto_walk=True), available)
+        self.assertEqual(pet.state, "move")
+        pet.tick(18, False, options, available)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(36, False, replace(options, auto_sit=True), available)
+        self.assertEqual(pet.state, "sit")
+        pet.tick(70, False, options, available)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(170, False, replace(options, auto_special=True), available)
+        self.assertEqual(pet.state, "special")
+        pet.animation_ended(184)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(202, False, replace(options, auto_special=True), available - {"special"})
+        self.assertEqual(pet.state, "relax")
+        self.assertFalse(pet.request("interact", 203, available))
+        self.assertTrue(pet.request("sleep", 204, available))
+        pet.tick(205, False, options, available)
+        self.assertEqual(pet.state, "sleep")
+        self.assertTrue(pet.request("relax", 206, available))
+
+    def test_roaming_respects_the_work_area_and_reflects_at_both_edges(self):
+        screen = QRect(-1920, 0, 1920, 1080)
+        bottom = QRect(-1920, 0, 1920, 1032)
+        left = QRect(-1880, 0, 1880, 1080)
+        top = QRect(-1920, 44, 1920, 1036)
+        self.assertEqual(walking_area(screen, bottom, 123)[2], 1032)
+        self.assertEqual(walking_area(screen, left, 123)[2], 1080)
+        self.assertEqual(walking_area(screen, top, 123)[2], 1080)
+        obstacle = QRect(-300, 600, 285, 430)
+        low, high, floor = walking_area(screen, bottom, 123, obstacle, 145)
+        self.assertLess(high + 145, obstacle.left())
+        self.assertEqual(floor, 1032)
+        wide_overlay = QRect(-1912, 750, 1904, 280)
+        self.assertLess(walking_area(screen, bottom, 123, wide_overlay, 145)[2], wide_overlay.top())
+        self.assertEqual(walk_step(95, 1, 10, 0, 100), (95, -1))
+        self.assertEqual(walk_step(5, -1, 10, 0, 100), (5, 1))
+        self.assertEqual(walk_step(20, 1, 80, 0, 100), (100, -1))
+        self.assertEqual(walk_step(0, 1, 100, 0, 0), (0, 1))

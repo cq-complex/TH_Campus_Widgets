@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "size": [
+    184,
+    172
+  ],
+  "anchor": [
+    92,
+    169
+  ],
+  "clips": {
+    "relax": {
+      "source_sha256": "89b30a24e8e11b668e776fc75b11efac94db764fd5a03cead47dd15781f10cf6",
+      "cache_sha256": "b26333d730067b7266d4240fd0e7008e0ef3e0fa00ed34fc4007e6d7ce9fb1c3"
+    },
+    "move": {
+      "source_sha256": "972c0ff069d19b97b496e64c2e2896d3aa6916e98dff2026ad9cdfe9a1baba60",
+      "cache_sha256": "c9f2c0adddd91098e98242e771bac26ced83e3427c8ac7e28e5ea92df380f959"
+    },
+    "sit": {
+      "source_sha256": "9eec7bcc96a15d54bef9df497bcf54759d532cdf5ac91fc78f741eee97ceb05c",
+      "cache_sha256": "d9db46bc5c42f316a1104d24f68312fcdb8ed7bcaa9f9386e4dc6fbc67dce267"
+    },
+    "sleep": {
+      "source_sha256": "ca5a9808bc0fb8af4619b3b1dec43e4cc3d9ea4032f849590e3c53ca6ffdedb8",
+      "cache_sha256": "e896239163d2421ec9fd70058ae51bc9ff8edc81b06a82c8a824519288ab95a8"
+    },
+    "interact": {
+      "source_sha256": "3ecd1fe59bc91572333d57df3eb669964cf0208cc6a7ffef28f009f5218d81f1",
+      "cache_sha256": "ac2ab1a942d183c8c58a4ba41e2b889a071326f40ac58c12405fcff78882e4b4"
+    }
+  }
+}

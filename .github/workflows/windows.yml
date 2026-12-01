@@ -32,7 +32,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $app = Start-Process -FilePath ".\dist\$env:CAMPUSWIDGETS_VERSION\CampusWidgets.exe" -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
-          if (-not $app.WaitForExit(30000)) {
+          if (-not $app.WaitForExit(90000)) {
             Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
             throw 'Packaged smoke test timed out'
           }

@@ -59,6 +59,7 @@ class Theme:
     dialect_info: dict
     avatar: Path | None
     pets: dict
+    pet_skins: dict
     counterpart: str | None
 
 
@@ -91,11 +92,19 @@ def read_theme(root, game, key):
     for section in (normal, dialect):
         if not isinstance(section, dict) or any(not isinstance(value, str) for value in section.values()):
             raise ValueError(f"Expected text maps in {folder}")
+    skins = manifest.get("pet_skins", {})
+    if not isinstance(skins, dict):
+        raise ValueError(f"Expected desktop companion forms in {folder}")
+    pets = {}
+    for variant, files in manifest.get("pets", {}).items():
+        pets[variant] = {
+            state: resource_path(folder, path) for state, path in files.items()
+            if variant not in skins or (folder / path).is_file()
+        }
     return Theme(key, game, manifest["name"], manifest["tone_name"], manifest["accent"],
                  folder, normal, dialect, manifest.get("dialect", {}),
                  resource_path(folder, avatar) if avatar is not None else None,
-                 {variant: {state: resource_path(folder, path) for state, path in files.items()}
-                  for variant, files in manifest.get("pets", {}).items()}, manifest.get("counterpart"))
+                 pets, skins, manifest.get("counterpart"))
 
 
 class ThemeEngine:

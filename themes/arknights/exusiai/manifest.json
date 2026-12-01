@@ -6,6 +6,15 @@
   "tone_name": "能天使/新约能天使",
   "accent": "red",
   "avatar": "avatar.png",
+  "pet_skins": {
+    "exusiai_the_new_covenant": {
+      "name": "能天使 · 新约能天使",
+      "skins": {
+        "base": "默认服装",
+        "the_legend_seeker": "寻翼之歌"
+      }
+    }
+  },
   "pets": {
     "exusiai": {},
     "exusiai_the_new_covenant": {

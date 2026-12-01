@@ -5,6 +5,7 @@ import re
 from string import Formatter
 
 from . import EVENT_KINDS, RESOURCE_ROOT, ThemeEngine
+from ..pet_assets import pet_skins
 
 NO_FIELDS = """
 empty_courses empty_events reminder_title course_reminder_title test_title test_message
@@ -69,6 +70,10 @@ def validate(root=RESOURCE_ROOT):
     engine = ThemeEngine(Path(root), strict=True)
     default = engine.themes.get("default")
     failures = []
+    try:
+        pet_skins(engine, strict=True)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        failures.append(str(error))
     coverage = {}
     if not default or (missing := REQUIRED - default.normal.keys()):
         failures.append(f"Default theme missing: {sorted(missing if default else REQUIRED)}")
