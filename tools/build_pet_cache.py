@@ -54,12 +54,15 @@ def scan(ffmpeg, path):
     return boxes
 
 
-def build(skin, ffmpeg):
+def build(skin, ffmpeg, *, anchor_source=None):
     sources = {key: skin / f"{key}.webm" for key in ACTIONS if (skin / f"{key}.webm").is_file()}
-    if "relax" not in sources:
-        raise ValueError(f"Missing relax animation: {skin}")
+    if not sources or ("relax" not in sources and anchor_source is None):
+        raise ValueError(f"Missing local animations or relax anchor reference: {skin}")
     boxes = {key: scan(ffmpeg, path) for key, path in sources.items()}
-    foot = round(median(box[3] for box in boxes["relax"]))
+    reference = boxes.get("relax")
+    if reference is None:
+        reference = scan(ffmpeg, anchor_source)
+    foot = round(median(box[3] for box in reference))
     offsets = {key: foot - round(median(box[3] for box in action_boxes)) if key in ("sit", "sleep") else 0
                for key, action_boxes in boxes.items()}
     padding = round(2 * SIZE / REFERENCE_SIZE)
@@ -95,9 +98,10 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("skins", nargs="+", type=Path)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--anchor-source", type=Path, help="Fallback relax.webm for folders with only some actions")
     args = parser.parse_args()
     for skin in args.skins:
-        build(skin, args.ffmpeg)
+        build(skin, args.ffmpeg, anchor_source=args.anchor_source)
 
 
 if __name__ == "__main__":

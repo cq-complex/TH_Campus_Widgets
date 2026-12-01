@@ -22,11 +22,12 @@ def stage_runtime_themes(source, target):
         return excluded.intersection(names)
 
     shutil.copytree(source, target, ignore=ignore)
-    for skin in pet_skins(ThemeEngine(source, strict=True)).values():
-        for item in skin.runtime_files():
-            destination = target / item.relative_to(source)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(item, destination)
+    skins = pet_skins(ThemeEngine(source, strict=True)).values()
+    files = dict.fromkeys(item for skin in skins for item in skin.runtime_files())
+    for item in files:
+        destination = target / item.relative_to(source)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, destination)
     pet_skins(ThemeEngine(target, strict=True), strict=True, verify_sources=False)
 
 

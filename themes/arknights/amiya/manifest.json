@@ -5,5 +5,16 @@
   "name": "阿米娅/阿米娅（近卫升变）/阿米娅（医疗升变）",
   "tone_name": "阿米娅/阿米娅（近卫升变）/阿米娅（医疗升变）",
   "accent": "sky_blue",
-  "avatar": "avatar.png"
+  "avatar": "avatar.png",
+  "pet_skins": {
+    "amiya": {
+      "name": "阿米娅",
+      "promotion_bases": {"guard": "base_guard", "medic": "base_medic"},
+      "skins": {
+        "base": {"name": "默认服装（术师）", "seat_y": 362},
+        "base_guard": {"name": "默认服装（近卫）"},
+        "medic__solo_around_the_world": {"name": "寰宇独奏", "seat_y": 610}
+      }
+    }
+  }
 }

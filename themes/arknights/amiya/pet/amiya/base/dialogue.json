@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "lines": {
+    "event_reminder": [
+      "博士，「{name}」安排在 {time}{place}。我先替您在日程上圈起来。"
+    ],
+    "event_urgent": [
+      "博士，「{name}」就要到了{place}。手上的事先留个记号吧。"
+    ],
+    "course_before": [
+      "博士，「{name}」{time} 开始{place}。要带的笔记都拿上了吗？"
+    ],
+    "course_start": [
+      "「{name}」开始了，博士。先听一听今天要讲什么吧。"
+    ],
+    "course_ending": [
+      "「{name}」快下课了。您可以先记下还想问的那一点。"
+    ],
+    "course_end": [
+      "博士，「{name}」下课了。合上笔记，歇一会儿吧。"
+    ],
+    "interact": [
+      "博士，要一起看看接下来有什么安排吗？",
+      "您来啦，博士。要是忙累了，我们可以先在这里坐一会儿。"
+    ],
+    "bedtime": [
+      "博士，快到 {time} 了。把还没做完的事记下来，明天我再陪您看。晚安。"
+    ],
+    "wake": [
+      "早上好，博士。{time} 了，今天也请您按自己的节奏来。"
+    ],
+    "shortfall": [
+      "博士，今天记录的总睡眠少了 {duration}。接下来的安排可以留一点空。"
+    ],
+    "quota_red": [
+      "博士，{window}额度只剩 {remaining}，先用来处理最要紧的一件事吧。"
+    ],
+    "quota_near_reset": [
+      "博士，{window}额度会在 {time} 重置。最近一次查询还剩 {remaining}（{status}）。"
+    ],
+    "quota_reset": [
+      "博士，{window}额度到了重置时间，新的结果正在查询。"
+    ],
+    "rating_a": [
+      "博士，今天记下了 {score} 分（A）。昨晚有哪些安排让您觉得舒服？"
+    ],
+    "rating_b": [
+      "博士，{score} 分（B）记好了。如果还记得醒来时的感觉，也可以写下来。"
+    ],
+    "rating_c": [
+      "今天记下 {score} 分（C）。博士，我们再一起看看接下来的几天。"
+    ],
+    "rating_d": [
+      "博士，今天记下 {score} 分（D）。如果累了，安排里可以先腾出一点休息时间。"
+    ]
+  }
+}

@@ -11,6 +11,8 @@ from string import Formatter
 ACTIONS = ("relax", "move", "sit", "sleep", "interact", "special")
 CACHE_SCHEMA = 1
 DEFAULT_WALK_SPEED = 50
+FORM_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
+SKIN_ID = re.compile(r"[a-z0-9]+(?:_{1,2}[a-z0-9]+)*")
 PET_TEXTS = {
     "event_reminder": "提醒一下，「{name}」安排在 {time}{place}。",
     "event_urgent": "「{name}」马上就要到了{place}。",
@@ -47,6 +49,9 @@ class PetSkin:
     pixel_ratio: float = 1.0
     lines: dict[str, tuple[str, ...]] = field(default_factory=dict)
     dialogue_files: tuple[Path, ...] = ()
+    cache_files: tuple[Path, ...] = ()
+    frames: dict[str, tuple[int, int, int, int]] = field(default_factory=dict)
+    native_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     @property
     def label(self):
@@ -57,8 +62,7 @@ class PetSkin:
         return choices[index % len(choices)].format(**values)
 
     def runtime_files(self):
-        folder = self.thumbnail.parent
-        files = [self.thumbnail, folder / "render" / "manifest.json", *self.clips.values()]
+        files = [self.thumbnail, *self.cache_files]
         if self.sound is not None:
             files.append(self.sound)
         files.extend(self.dialogue_files)
@@ -99,21 +103,29 @@ def asset_hash(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED,
-              locate_skin=None, verify_sources=True):
-    if not all(re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", value) for value in (form, skin)):
-        raise ValueError("Invalid companion form or skin ID")
-    key = "/".join((theme.game, theme.id, form, skin))
-    folder = locate_skin(key) if locate_skin else None
-    if folder is None:
-        folder = theme.folder / "pet" / form / skin
-    thumbnail = folder / "default.png"
-    if not thumbnail.is_file():
-        raise ValueError(f"Missing companion thumbnail: {key}")
+def promotion_fallbacks(skin, promotion_bases):
+    prefix, separator, _ = skin.partition("__")
+    promoted_base = promotion_bases.get(prefix) if separator else None
+    return tuple(dict.fromkeys(name for name in (promoted_base, "base") if name and name != skin))
+
+
+@dataclass(frozen=True)
+class AnimationCache:
+    manifest: Path
+    size: tuple[int, int]
+    anchor: tuple[int, int]
+    pixel_ratio: float
+    clips: dict[str, Path]
+
+
+def read_animation_cache(folder, *, strict, verify_sources):
     render = folder / "render"
-    size, anchor, clips, pixel_ratio = (160, 160), (80, 160), {}, 1.0
+    manifest = render / "manifest.json"
+    sources = {action: folder / f"{action}.webm" for action in ACTIONS}
+    if not manifest.is_file() and not any(path.is_file() for path in sources.values()):
+        return None
     try:
-        metadata = json.loads((render / "manifest.json").read_text(encoding="utf-8"))
+        metadata = json.loads(manifest.read_text(encoding="utf-8"))
         width, height = metadata["size"]
         x, y = metadata["anchor"]
         ratio = metadata.get("pixel_ratio", 1)
@@ -122,54 +134,128 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
                 or not (1 <= width <= 1000 and 1 <= height <= 1020 and 0 <= x <= width and 0 < y <= height)
                 or type(ratio) not in (float, int) or not 1 <= ratio <= 4
                 or not isinstance(metadata["clips"], dict)):
-            raise ValueError(f"Invalid companion render cache: {key}")
-        size, anchor, pixel_ratio = (width, height), (x, y), ratio
-    except (ValueError, OSError, KeyError, TypeError) as error:
-        if strict:
-            raise ValueError(f"Cannot read companion render cache for {key}: {error}") from error
-        logging.warning("Cannot read companion render cache for %s: %s", key, error)
-    else:
-        for name in ACTIONS:
-            cache = render / f"{name}.webp"
-            entry = metadata["clips"].get(name)
+            raise ValueError("Invalid animation dimensions or metadata")
+        clips = {}
+        for action, source in sources.items():
+            cache = render / f"{action}.webp"
+            entry = metadata["clips"].get(action)
             if entry is None:
-                if strict and (name == "relax" or (verify_sources and (folder / f"{name}.webm").is_file())):
-                    raise ValueError(f"Missing render cache entry: {key}/{name}")
+                if strict and verify_sources and source.is_file():
+                    raise ValueError(f"Missing render cache entry: {action}")
                 continue
             if strict and (not isinstance(entry, dict) or not cache.is_file()
                            or asset_hash(cache) != entry.get("cache_sha256")):
-                raise ValueError(f"Missing or stale render cache: {key}/{name}")
-            if strict and verify_sources:
-                source = folder / f"{name}.webm"
-                if not source.is_file() or asset_hash(source) != entry.get("source_sha256"):
-                    raise ValueError(f"Missing or changed source animation: {key}/{name}")
+                raise ValueError(f"Missing or stale render cache: {action}")
+            if strict and verify_sources and (not source.is_file() or asset_hash(source) != entry.get("source_sha256")):
+                raise ValueError(f"Missing or changed source animation: {action}")
             if isinstance(entry, dict) and cache.is_file():
-                clips[name] = cache
-    base_key = "/".join((theme.game, theme.id, form, "base"))
-    base_folder = folder if skin == "base" else (
-        (locate_skin(base_key) if locate_skin else None) or theme.folder / "pet" / form / "base")
-    sound = folder / "interact.wav"
-    own_voice = sound.is_file()
-    if not own_voice:
-        sound = base_folder / "interact.wav"
-    dialogue_files = [base_folder / "dialogue.json"]
-    if skin != "base" and own_voice:
-        dialogue_files.append(folder / "dialogue.json")
-    dialogue_files = tuple(path for path in dialogue_files if path.is_file())
+                clips[action] = cache
+        return AnimationCache(manifest, (width, height), (x, y), ratio, clips)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        if strict:
+            raise ValueError(f"Cannot read companion render cache {manifest}: {error}") from error
+        logging.warning("Cannot read companion render cache %s: %s", manifest, error)
+        return None
+
+
+def animation_layout(caches):
+    if not caches:
+        return (160, 160), (80, 160), 1.0, {}
+    ratio = max(cache.pixel_ratio for cache in caches.values())
+    extents = {}
+    for action, cache in caches.items():
+        scale = ratio / cache.pixel_ratio
+        x, y = (round(value * scale) for value in cache.anchor)
+        width, height = (round(value * scale) for value in cache.size)
+        extents[action] = (-x, -y, width, height)
+    half = max(max(-x, x + width) for x, _, width, _ in extents.values())
+    top = min(y for _, y, _, _ in extents.values())
+    bottom = max(y + height for _, y, _, height in extents.values())
+    frames = {action: (half + x, y - top, width, height) for action, (x, y, width, height) in extents.items()}
+    return (half * 2, bottom - top), (half, -top), ratio, frames
+
+
+def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED,
+              locate_skin=None, verify_sources=True, promotion_bases=None, skin_metadata=None):
+    if not FORM_ID.fullmatch(form) or not SKIN_ID.fullmatch(skin):
+        raise ValueError("Invalid companion form or skin ID")
+    prefix = "/".join((theme.game, theme.id, form))
+    key = f"{prefix}/{skin}"
+    base_path = theme.folder / "pet" / form
+
+    def resolve(name):
+        return (locate_skin(f"{prefix}/{name}") if locate_skin else None) or base_path / name
+
+    own_folder = resolve(skin)
+    if promotion_bases:
+        fallback = promotion_fallbacks(skin, promotion_bases)
+    else:
+        fallback = ("base",) if skin != "base" else ()
+    folder_by_skin = {skin: own_folder, **{name: resolve(name) for name in fallback}}
+    visual_folders = folder_by_skin if promotion_bases else {skin: own_folder}
+    thumbnails = (folder / "default.png" for folder in visual_folders.values())
+    thumbnail = next((path for path in thumbnails if path.is_file()), None)
+    if thumbnail is None:
+        raise ValueError(f"Missing companion thumbnail: {key}")
+    clips, owners, caches, cache_files = {}, {}, {}, []
+    for candidate, folder in visual_folders.items():
+        cache = read_animation_cache(folder, strict=strict, verify_sources=verify_sources)
+        if cache is None:
+            continue
+        if any(action not in clips for action in cache.clips):
+            cache_files.extend((cache.manifest, *cache.clips.values()))
+        for action, path in cache.clips.items():
+            if action not in clips:
+                clips[action] = path
+                owners[action] = candidate
+                caches[action] = cache
+    if "relax" not in clips:
+        if strict:
+            raise ValueError(f"Missing relax animation: {key}")
+        logging.warning("Missing relax animation: %s", key)
+    size, anchor, pixel_ratio, frames = animation_layout(caches)
+
+    voice_folders = tuple(folder_by_skin.values())
+    sound = None
+    dialogue_candidates = voice_folders
+    for index, folder in enumerate(voice_folders):
+        path = folder / "interact.wav"
+        if path.is_file():
+            sound = path
+            dialogue_candidates = voice_folders[index:]
+            break
+    else:
+        if fallback:
+            dialogue_candidates = voice_folders[1:]
+    dialogue_files = tuple(path for folder in reversed(dialogue_candidates)
+                           if (path := folder / "dialogue.json").is_file())
     lines = {}
     for dialogue in dialogue_files:
         lines.update(read_pet_lines(dialogue, strict=strict))
-    if seat_y is not None and (type(seat_y) is not int or not 0 < seat_y < size[1]):
-        if strict:
-            raise ValueError(f"Invalid companion seat anchor: {key}")
-        logging.warning("Ignoring invalid companion seat anchor: %s", key)
+
+    if "sit" in caches:
+        source = owners["sit"]
+        if source != skin:
+            definition = (skin_metadata or {}).get(source)
+            seat_y = definition.get("seat_y") if isinstance(definition, dict) else None
+        cache = caches["sit"]
+        if seat_y is not None:
+            if type(seat_y) is int and 0 < seat_y < cache.size[1]:
+                seat_y = frames["sit"][1] + round(seat_y * pixel_ratio / cache.pixel_ratio)
+            else:
+                if strict:
+                    raise ValueError(f"Invalid companion seat anchor: {key}")
+                logging.warning("Ignoring invalid companion seat anchor: %s", key)
+                seat_y = None
+    else:
         seat_y = None
     if type(walk_speed) is not int or not 10 <= walk_speed <= 200:
         if strict:
             raise ValueError(f"Invalid companion walking speed: {key}")
         walk_speed = DEFAULT_WALK_SPEED
-    return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips,
-                   sound if sound.is_file() else None, seat_y, walk_speed, pixel_ratio, lines, dialogue_files)
+    return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips, sound, seat_y, walk_speed,
+                   pixel_ratio, lines, dialogue_files, tuple(dict.fromkeys(cache_files)), frames,
+                   {action: cache.size for action, cache in caches.items()})
 
 
 def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):
@@ -183,6 +269,14 @@ def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):
                     raise ValueError(f"Invalid companion form: {theme.id}/{form}")
                 logging.warning("Skipping invalid companion form %s/%s", theme.id, form)
                 continue
+            promotions = definition.get("promotion_bases", {})
+            if (not isinstance(promotions, dict) or any(
+                    not isinstance(name, str) or not FORM_ID.fullmatch(name) or not isinstance(base, str)
+                    or not FORM_ID.fullmatch(base) or base != f"base_{name}" for name, base in promotions.items())):
+                if strict:
+                    raise ValueError(f"Invalid companion promotion bases: {theme.id}/{form}")
+                logging.warning("Ignoring invalid companion promotion bases: %s/%s", theme.id, form)
+                promotions = {}
             for skin, metadata in definition["skins"].items():
                 try:
                     outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
@@ -191,7 +285,8 @@ def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):
                     if not isinstance(outfit, str) or not outfit.strip():
                         raise ValueError("Missing companion outfit name")
                     record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
-                                       walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources)
+                                       walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources,
+                                       promotion_bases=promotions, skin_metadata=definition["skins"])
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     if strict:
                         raise

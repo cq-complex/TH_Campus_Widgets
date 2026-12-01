@@ -1,3 +1,4 @@
+import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, time, timedelta
@@ -10,7 +11,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QColor, QImage, QImageReader
 
-from campuswidgets.pet_assets import PET_TEXTS, pet_skins, read_pet_lines, read_skin
+from campuswidgets.pet_assets import PET_TEXTS, asset_hash, pet_skins, promotion_fallbacks, read_pet_lines, read_skin
 from campuswidgets.pet_motion import DragMotion, Platform, fall_step, projectile_step, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
@@ -23,11 +24,14 @@ class DesktopPetTests(unittest.TestCase):
     EXUSIAI = "arknights/exusiai/exusiai_the_new_covenant/"
     SUMMER = "arknights/angelina/angelina/summer_flower_fa017"
     MELLOW = "arknights/angelina/angelina_the_mellow_wish/base"
+    AMIYA = "arknights/amiya/amiya/"
 
     def test_all_skins_have_their_own_transparent_animations_and_shared_canvas(self):
         skins = pet_skins(ENGINE, strict=True)
         expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
-                    self.SUMMER: (323, 30, True), self.MELLOW: (343, 50, False)}
+                    self.SUMMER: (323, 30, True), self.MELLOW: (343, 50, False),
+                    self.AMIYA + "base": (362, 50, False), self.AMIYA + "base_guard": (362, 50, False),
+                    self.AMIYA + "medic__solo_around_the_world": (610, 50, True)}
         self.assertEqual(set(skins), set(expected))
         self.assertEqual(skins[self.EXUSIAI + "base"].label, "新约能天使 · 默认服装")
         self.assertEqual(skins[self.EXUSIAI + "the_legend_seeker"].label, "新约能天使 · 寻翼之歌")
@@ -149,6 +153,63 @@ class DesktopPetTests(unittest.TestCase):
         self.assertIn(summer.sound, summer.runtime_files())
         self.assertNotEqual(summer.sound, mellow.sound)
         self.assertNotIn("arknights/angelina/angelina/base", skins)
+
+    def test_amiya_audio_only_promotion_and_medic_skin_use_distinct_fallbacks(self):
+        skins = pet_skins(ENGINE, strict=True)
+        caster, guard, solo = (skins[self.AMIYA + key] for key in ("base", "base_guard", "medic__solo_around_the_world"))
+        self.assertNotIn(self.AMIYA + "base_medic", skins)
+        self.assertEqual(guard.label, "阿米娅 · 默认服装（近卫）")
+        self.assertEqual(solo.label, "阿米娅 · 寰宇独奏")
+        self.assertEqual((guard.thumbnail, guard.clips, guard.frames, guard.seat_y),
+                         (caster.thumbnail, caster.clips, caster.frames, caster.seat_y))
+        self.assertEqual(caster.sound.parent.name, "base")
+        self.assertEqual(guard.sound.parent.name, "base_guard")
+        self.assertEqual(solo.sound.parent.name, "base_medic")
+        self.assertEqual(solo.thumbnail.parent.name, "medic__solo_around_the_world")
+        self.assertTrue(all(path.parent.parent == solo.thumbnail.parent for path in solo.clips.values()))
+        self.assertEqual(solo.lines, read_pet_lines(solo.sound.with_name("dialogue.json"), strict=True))
+        self.assertNotEqual(caster.line("interact"), guard.line("interact"))
+        self.assertNotEqual(guard.line("interact"), solo.line("interact"))
+
+    def test_partial_promotion_assets_prefer_local_then_promotion_then_caster(self):
+        promotions = {"guard": "base_guard", "medic": "base_medic"}
+        self.assertEqual(promotion_fallbacks("base_medic", promotions), ("base",))
+        self.assertEqual(promotion_fallbacks("guard__outfit", promotions), ("base_guard", "base"))
+        self.assertEqual(promotion_fallbacks("newsgirl", promotions), ("base",))
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            root = folder / "pet" / "amiya"
+            for name, size, anchor, ratio, actions in (
+                ("base", (80, 80), (40, 72), 2, ("relax", "move", "sit")),
+                ("base_medic", (120, 100), (60, 90), 2, ("move", "sleep")),
+                ("medic__outfit", (80, 75), (40, 70), 1, ("sit",)),
+            ):
+                render = root / name / "render"
+                render.mkdir(parents=True)
+                clips = {}
+                for action in actions:
+                    cache = render / f"{action}.webp"
+                    cache.write_bytes(f"{name}:{action}".encode())
+                    clips[action] = {"cache_sha256": asset_hash(cache)}
+                metadata = dict(schema_version=1, size=size, anchor=anchor, pixel_ratio=ratio, clips=clips)
+                (render / "manifest.json").write_text(json.dumps(metadata), encoding="utf-8")
+            (root / "base" / "default.png").touch()
+            (root / "base" / "interact.wav").touch()
+            theme = SimpleNamespace(folder=folder, game="arknights", id="amiya")
+            skin = read_skin(theme, "amiya", "阿米娅", "medic__outfit", "测试", seat_y=55,
+                             strict=True, promotion_bases=promotions, verify_sources=False)
+            self.assertEqual({action: path.parent.parent.name for action, path in skin.clips.items()},
+                             {"sit": "medic__outfit", "sleep": "base_medic", "move": "base_medic", "relax": "base"})
+            self.assertEqual(skin.thumbnail.parent.name, "base")
+            self.assertEqual(skin.sound.parent.name, "base")
+            self.assertEqual(skin.size, (160, 150))
+            self.assertEqual(skin.anchor, (80, 140))
+            self.assertEqual(skin.frames["relax"], (40, 68, 80, 80))
+            self.assertEqual(skin.frames["sit"], (0, 0, 160, 150))
+            self.assertEqual(skin.native_sizes["sit"], (80, 75))
+            self.assertEqual(skin.seat_y, 110)
+            self.assertEqual({path.parent.parent.name for path in skin.runtime_files() if path.name == "manifest.json"},
+                             {"base", "base_medic", "medic__outfit"})
 
     def test_sleep_transitions_follow_clock_idle_time_and_user_input(self):
         bedtime, wake = time(23, 30), time(7, 15)

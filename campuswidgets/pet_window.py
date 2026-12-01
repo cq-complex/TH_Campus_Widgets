@@ -7,7 +7,7 @@ import logging
 import sys
 from time import monotonic
 
-from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -295,7 +295,8 @@ class DesktopPet(QWidget):
             return
         reader = QImageReader(str(self.skin.clips[action]))
         frame = reader.read()
-        if frame.isNull() or not frame.hasAlphaChannel() or (frame.width(), frame.height()) != self.skin.size:
+        # Cache frames retain their native dimensions even when mixed skins use a larger logical canvas.
+        if frame.isNull() or not frame.hasAlphaChannel() or (frame.width(), frame.height()) != self.skin.native_sizes[action]:
             self.available.discard(action)
             logging.warning("Unusable companion clip: %s/%s", self.skin.id, action)
             if action != "relax":
@@ -389,9 +390,11 @@ class DesktopPet(QWidget):
             bounds = QRect((self.width() - size.width()) // 2, self.height() - size.height(),
                            size.width(), size.height())
         else:
-            bounds = self.rect()
+            x, y, width, height = self.skin.frames[self.clip]
+            sx, sy = self.width() / self.skin.size[0], self.height() / self.skin.size[1]
+            bounds = QRectF(x * sx, y * sy, width * sx, height * sy)
             dpi = self.devicePixelRatioF()
-            pixels = QSize(round(self.width() * dpi), round(self.height() * dpi))
+            pixels = QSize(max(1, round(bounds.width() * dpi)), max(1, round(bounds.height() * dpi)))
             key = (image.cacheKey(), pixels)
             if key != self.screen_frame_key:
                 self.screen_frame = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied).scaled(

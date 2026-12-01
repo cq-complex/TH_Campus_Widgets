@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "size": [
+    994,
+    731
+  ],
+  "anchor": [
+    497,
+    712
+  ],
+  "pixel_ratio": 2.5,
+  "encoding": {
+    "codec": "webp",
+    "source_canvas": 1000,
+    "fps": 24,
+    "input": "bgra",
+    "color_quality": 97,
+    "compression_level": 5
+  },
+  "clips": {
+    "relax": {
+      "source_sha256": "009bb3b2165653e8cc8565deca0456e1bf5d84088d7bf36e7142d489b28d8dac",
+      "cache_sha256": "008adf60b2ba758a3e56d6053c32408cd604aa6dab1940fc82a223d80cbb1a6d"
+    },
+    "move": {
+      "source_sha256": "1dff5dcf21c3e17b01086d3531021f22271f54fc804dda15379ad61a2118fdec",
+      "cache_sha256": "f4b0f58b19010d8c9780da58a03e8d466cc21c4f5677d0509778799e5145163c"
+    },
+    "sit": {
+      "source_sha256": "965e9c6d17f164426f175eca3f3b864c1117a841afdefc228ea04653762de2be",
+      "cache_sha256": "b64e4deb99d64cd346b2dbb84f67aa5434ec387d759a7f54edafc1a7715e7279"
+    },
+    "sleep": {
+      "source_sha256": "34a3fd45a9428cfbdd6a4c496b240a53c75185b967aa78f78d9dbe6ea638d682",
+      "cache_sha256": "230df513140a014b30c04f5bcdfb7079cbb274e879e5bfb60e498e3fa58517d4"
+    },
+    "interact": {
+      "source_sha256": "373a6fbfec967a5106b85885809a9412968e36b2cdaf5676960a7bc790b2bcad",
+      "cache_sha256": "1576c489085ae7f614deaaadc800655460a4da64ede991494606b97df99e91e8"
+    },
+    "special": {
+      "source_sha256": "1d522688b0f5fe23d987dbc9944e2a3fbd109c6324073a15806f41b4900da131",
+      "cache_sha256": "0eefdbe239f376a5e0c699ddab7c4e953224c5d8b918b9966a6e6346d4702148"
+    }
+  }
+}

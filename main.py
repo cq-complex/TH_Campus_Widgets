@@ -1297,7 +1297,7 @@ def verify_desktop_companion(app, window, preferences):
     from campuswidgets.pet_dialog import crop_pet_thumbnail
 
     pet = window.desktop_pet
-    if pet.isVisible() or preferences.pet_skin.count() != 4:
+    if pet.isVisible() or preferences.pet_skin.count() != 7:
         raise RuntimeError("Desktop companion defaults or registered outfits were incorrect")
     verify_pet_gallery_and_changelog(window, preferences)
     preferences.tabs.setCurrentIndex(6)
@@ -1391,6 +1391,7 @@ def verify_desktop_companion(app, window, preferences):
     verify_companion_bubbles(app, window, preferences)
     verify_companion_sleep(pet)
     verify_angelina_companions(window, preferences)
+    verify_amiya_companions(app, window, preferences)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
@@ -1413,7 +1414,7 @@ def verify_pet_gallery_and_changelog(window, preferences):
         if isinstance(dialog, PetDialog):
             forms = {group.title() for group in dialog.findChildren(QGroupBox)}
             if (dialog.tabs.count() != 1 or dialog.tabs.tabText(0) != "明日方舟"
-                    or len(forms) != 3 or set(dialog.cards) != set(pet.skins)):
+                    or len(forms) != 4 or "阿米娅" not in forms or set(dialog.cards) != set(pet.skins)):
                 raise RuntimeError("Pet gallery did not group the registered outfits by IP and form")
             key, label = target
             button = next(item for item in dialog.cards[key].findChildren(QPushButton) if item.text() == label)
@@ -1444,6 +1445,43 @@ def verify_pet_gallery_and_changelog(window, preferences):
         pet.configure(original_options)
         preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(original_options.skin_id))
         window.set_appearance(*original_theme)
+
+
+def verify_amiya_companions(app, window, preferences):
+    pet = window.desktop_pet
+    prefix = "arknights/amiya/amiya/"
+    caster = pet.skins[prefix + "base"]
+    voices = []
+    play = pet.sound
+    pet.sound = lambda: voices.append(pet.skin.sound.parent.name)
+    try:
+        for outfit, voice_dir, visual_dir in (
+                ("base", "base", "base"), ("base_guard", "base_guard", "base"),
+                ("medic__solo_around_the_world", "base_medic", "medic__solo_around_the_world")):
+            preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(prefix + outfit))
+            preferences.apply_button.click()
+            app.processEvents()
+            if (pet.skin.id != prefix + outfit or pet.skin.thumbnail.parent.name != visual_dir
+                    or pet.frame.isNull()):
+                raise RuntimeError("Amiya's outfit did not load its resolved thumbnail and animation")
+            if outfit == "base_guard" and pet.skin.clips != caster.clips:
+                raise RuntimeError("Guard Amiya did not inherit caster animation")
+            pet.request("interact")
+            if pet.clip != "interact" or "博士" not in pet.bubble.label.text():
+                raise RuntimeError("Amiya's personal greeting or interaction animation failed")
+            pet.request("relax")
+            pet.request("sit")
+            if pet.clip != "sit" or pet.contact_height() != round(pet.height() * pet.skin.seat_y / pet.skin.size[1]):
+                raise RuntimeError("Amiya's sitting contact was not preserved")
+            pet.request("relax")
+            if outfit == "medic__solo_around_the_world":
+                pet.request("special")
+                if pet.clip != "special" or pet.frame.isNull():
+                    raise RuntimeError("Amiya's Solo Around the World special animation failed")
+        if voices != ["base", "base_guard", "base_medic"]:
+            raise RuntimeError("Amiya's outfit did not use the expected voice directories")
+    finally:
+        pet.sound = play
 
 
 def verify_angelina_companions(window, preferences):
