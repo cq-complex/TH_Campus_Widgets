@@ -2,6 +2,7 @@ import logging
 import sqlite3
 from datetime import date, datetime, time, timedelta
 from math import ceil
+from random import choice
 
 from PySide6.QtCore import QDate, QDateTime, QPoint, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QPalette
@@ -17,7 +18,7 @@ from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
-from .calendar_schedule import schedule_range
+from .calendar_schedule import quota_entries, schedule_range
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
@@ -513,7 +514,7 @@ class CampusWindow(QWidget):
         self.desktop_pet = DesktopPet(
             settings, lambda: self.widgets.options, self.screen,
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
-            self.desktop_pet_platform_rects,
+            self.desktop_pet_platform_rects, agenda=self.random_pet_agenda,
         )
         self.pet_notices = PetNoticeClock()
         self.last_pet_notice_check = None
@@ -707,18 +708,50 @@ class CampusWindow(QWidget):
     def check_quota_pet_sample(self):
         reader = self.widgets.reader
         if reader.updated is not None and not reader.status:
-            self.check_quota_pet_notices(datetime.now(), reader.windows)
+            self.check_quota_pet_notices(datetime.now(), fresh=True)
 
-    def check_quota_pet_notices(self, now, fresh_windows=()):
+    def quota_windows(self):
+        return self.widgets.reader.windows if self.widgets.options.quota_enabled else ()
+
+    def check_quota_pet_notices(self, now, *, fresh=False):
         if not self.widgets.options.quota_enabled:
             return
-        state, cues = quota_pet_notices(self.quota_pet_state, now, fresh_windows)
+        state, cues = quota_pet_notices(self.quota_pet_state, now, self.quota_windows(), fresh=fresh)
         if state != self.quota_pet_state:
             self.quota_pet_state = state
             self.settings.setValue("quota/pet_notices", state)
             self.settings.sync()
         for cue, values in cues:
             self.desktop_pet.speak(cue, **values)
+
+    def random_pet_agenda(self, now):
+        def entry(title, kind, target=None):
+            clean = " ".join(title.split())
+            if len(clean) > 42:
+                clean = clean[:41] + "…"
+            stamp = (target.strftime("%H:%M") if target.date() == now.date()
+                     else target.strftime("%m-%d %H:%M")) if target else ""
+            return " · ".join(filter(None, (kind, clean, stamp)))
+
+        try:
+            todos = [entry(row["title"], "待办", datetime.fromisoformat(row["due_at"]) if row["due_at"] else None)
+                     for row in self.store.todos.rows() if not row["completed_at"]]
+            events = []
+            for row in self.store.events():
+                start = datetime.fromisoformat(row["due"])
+                target = datetime.fromisoformat(row["end"]) if start < now and row.get("end") else start
+                if not row.get("completed") and now <= target <= now + timedelta(days=1):
+                    events.append(entry(row["name"], "事件结束" if target != start else "即将到期", target))
+            courses = [entry(row["name"], "下课" if row["phase"] == "end" else "上课",
+                             datetime.fromisoformat(row["due"]))
+                       for row in self.store.timetable.course_countdown(now, self.current_term(), self.store.courses)]
+        except sqlite3.Error:
+            logging.exception("Could not read the desktop companion's agenda")
+            todos, events, courses = [], [], []
+        resets = [entry(row.title, "Codex", row.start)
+                  for row in quota_entries(self.quota_windows(), now, now + timedelta(days=8))]
+        groups = [group for group in (todos, events, courses, resets) if group]
+        return choice(choice(groups)) if groups else ""
 
     def desktop_pet_platform_rects(self):
         order = getattr(self, "window_order", None)
@@ -1142,6 +1175,10 @@ class CampusWindow(QWidget):
             self.open_timeline_entry(dialog.picked)
         dialog.deleteLater()
 
+    def timeline_schedule(self, start, end):
+        return schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
+                              quota_windows=self.quota_windows())
+
     def sleep_plan(self):
         options = self.widgets.options
         if options.sleep_enabled:
@@ -1155,6 +1192,9 @@ class CampusWindow(QWidget):
             self.jump_to_schedule_day(entry.start.date(), entry.id)
         elif entry.kind == "todo":
             self.open_todo(entry.id)
+        elif entry.kind == "quota":
+            self.switch(WIDGETS_PAGE)
+            self.widgets_scroll.ensureWidgetVisible(self.widgets.quota_box)
         elif entry.kind in ("sleep_actual", "sleep_plan"):
             self.switch(SLEEP_PAGE)
             if entry.kind == "sleep_actual":
@@ -1861,7 +1901,7 @@ class CampusWindow(QWidget):
             if self.timeline_overlay_action.isChecked():
                 span = timedelta(minutes=self.timeline_minutes)
                 start, end = now - span, now + span
-                entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan())
+                entries, dense = self.timeline_schedule(start, end)
                 events.append(dict(id=TIMELINE_CARD_ID, name="时间轴", due="",
                                    sort_due=now.isoformat(), timeline_start=start, timeline_end=end,
                                    timeline_entries=entries, timeline_dense=dense))

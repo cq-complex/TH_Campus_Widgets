@@ -46,13 +46,25 @@ class SleepTests(unittest.TestCase):
             duration_seconds(("1", "60"), "阶段")
 
     def test_sleep_voice_uses_observed_context(self):
-        self.assertEqual(analysis_single_voice(self.night, {}), ["long", "awake", "device"])
+        self.assertEqual(analysis_single_voice(self.night, {}), ["long", "awake", "device", "hrv_unknown"])
         self.assertEqual(analysis_single_voice(dict(type="short", awakening_count=0), {}), ["nap"])
         empty = dict(recorded_days=0, daily={}, below_goal=0, bedtime_spread=None, wake_spread=None)
         self.assertEqual(analysis_trend_voice(empty), ["empty"])
         self.assertEqual(analysis_trend_voice(dict(empty, daily={"sample": {}})), ["sparse"])
         self.assertEqual(analysis_trend_voice(dict(empty, recorded_days=2, below_goal=1, bedtime_spread=3601)),
                          ["trend", "below", "irregular"])
+
+    def test_contextual_text_branches_use_score_baseline_and_daily_total(self):
+        for score, grade, value, position in ((90, "a", 70, "high"), (84, "b", 60, "within"),
+                                             (69, "c", 42, "low"), (25, "d", 50, "within")):
+            row = dict(self.night, average_hrv_ms=value, hrv_baseline_min_ms=50, hrv_baseline_max_ms=60)
+            cues = analysis_single_voice(row, {"sleep_score": score}, daily_total=27_000, target=28_800)
+            self.assertEqual(cues[-3:], ["shortfall", f"score_{grade}", f"hrv_{position}"])
+            self.assertNotIn("shortfall", analysis_single_voice(row, {}, daily_total=28_800, target=28_800))
+        prior = dict(self.night, sleep_score=72, average_hrv_ms=41)
+        summary = dict(recorded_days=2, daily={"2026-11-30": prior, "2026-12-01": {"sleep_score": 95}},
+                       below_goal=0, bedtime_spread=None, wake_spread=None)
+        self.assertEqual(analysis_trend_voice(summary), ["trend", "device", "score_a", "hrv_unknown"])
 
     def test_bad_import_keeps_all_local_data_and_rating_conflicts_are_retained(self):
         with self.store.sleep.transaction():

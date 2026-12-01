@@ -24,8 +24,11 @@ todo.show_overlay todo.hide_overlay todo.empty
 SLEEP_ANALYSIS_KEYS = {f"sleep.analysis.{name}" for name in (
     "long", "nap", "awake", "device", "empty", "sparse", "trend", "below", "irregular",
 )}
+SLEEP_CONTEXT_KEYS = {f"sleep.analysis.{name}" for name in (
+    "shortfall", "score_a", "score_b", "score_c", "score_d", "hrv_low", "hrv_within", "hrv_high", "hrv_unknown",
+)}
 FIELDS = {key: frozenset() for key in NO_FIELDS}
-FIELDS.update({key: frozenset() for key in SLEEP_ANALYSIS_KEYS})
+FIELDS.update({key: frozenset() for key in SLEEP_ANALYSIS_KEYS | SLEEP_CONTEXT_KEYS})
 FIELDS.update({
     key: frozenset(fields.split()) for key, fields in {
         "next_course": "name", "countdown_extra": "count", "clock_now": "clock", "clock_due": "clock",

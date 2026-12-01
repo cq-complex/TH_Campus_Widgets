@@ -18,7 +18,7 @@ from .interface_copy import choose_file, message
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
     analysis_single_voice, analysis_trend_voice, daily_sleep_totals, display_duration, duration_seconds, make_record, optional_number,
-    score_grade, sleep_breakdown, sleep_continuity,
+    hrv_position, score_grade, sleep_breakdown, sleep_continuity,
     sleep_guidance, sleep_interval, sleep_summary,
 )
 from .sleep_store import duration_fields, normalize_record
@@ -470,19 +470,27 @@ class SleepPage(QWidget):
         elif all(stage in row for stage, _ in STAGES) and stage_total < row["sleep_seconds"]:
             lines.append(f"阶段合计比实际睡眠少 {display_duration(row['sleep_seconds'] - stage_total)}。")
         lines.extend(f"{label}  {row[key]:g}" for key, label in FIELDS if key in row)
-        if "average_hrv_ms" in row and all(key in row for key in HRV_BASELINE):
-            value = row["average_hrv_ms"]
-            lower, upper = (row[key] for key in HRV_BASELINE)
-            lines.append("HRV " + ("低于基线" if value < lower else "高于基线" if value > upper else "位于基线内"))
+        if (position := hrv_position(row)) is not None:
+            labels = {"low": "低于个人基线", "high": "高于个人基线", "within": "位于个人基线内",
+                      "unknown": "缺少个人基线"}
+            lines.append(f"HRV {labels[position]}")
         if row.get("feeling"):
             lines.extend(("", row["feeling"]))
-        rating = self.store.ratings().get(row["end"][:10], {})
+        stamp = row["end"][:10]
+        day = date.fromisoformat(stamp)
+        total = daily_sleep_totals(self.store.records(first=day, last=day).values())[stamp]
+        target = self.target() * 60
+        lines.append(f"当日已记录睡眠 {display_duration(total)} · 个人目标 {display_duration(target)}")
+        if total < target:
+            lines.append(f"已记录总量比目标少 {display_duration(target - total)}")
+        rating = self.store.ratings().get(stamp, {})
         if "sleep_score" in rating:
             score = rating["sleep_score"]
             lines.append(f"睡眠评分 {score:g} · {score_grade(score)[1]}")
         if "user_percentile" in rating:
             lines.append(f"超过用户（%） {rating['user_percentile']:g}")
-        self._read_view("单次睡眠分析", "\n".join(lines), row, cues=analysis_single_voice(row, rating))
+        cues = analysis_single_voice(row, rating, daily_total=total, target=target)
+        self._read_view("单次睡眠分析", "\n".join(lines), row, cues=cues)
 
     def ratings(self):
         dialog = QDialog(self)
@@ -655,6 +663,12 @@ class SleepPage(QWidget):
             value = summary["averages"].get(item)
             if value is not None:
                 lines.append(f"平均{label}  {value / trend_scale(item):.2f}")
+        for field, label in (("sleep_score", "最近评分"), ("average_hrv_ms", "最近平均 HRV")):
+            latest = next(((day, row[field]) for day, row in reversed(mapping.items()) if field in row), None)
+            if latest:
+                day, value = latest
+                detail = f"{value:g} 分 · {score_grade(value)[1]}" if field == "sleep_score" else f"{value:g} 毫秒"
+                lines.append(f"{label} · {day} · {detail}")
         lines.extend(("", *sleep_guidance(summary), "",
                       "参考资料：CDC 睡眠概览 · NHLBI 健康睡眠习惯 · AASM 消费级睡眠技术立场声明"))
         if summary["recorded_days"]:

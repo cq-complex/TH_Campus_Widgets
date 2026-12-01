@@ -51,11 +51,19 @@ def day_schedule(store, day, *, terms=None, events=None, include_study=False, sl
     return schedule_range(store, start, end, terms=terms, events=events, include_study=include_study, sleep_plan=sleep_plan)
 
 
-def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None):
+def quota_entries(windows, start, end):
+    for window in windows:
+        if window.reset is not None and not window.not_started and start <= window.reset < end:
+            yield ScheduleEntry(f"quota:{window.label}", f"额度重置 · {window.label}", "quota", window.reset, None,
+                                f"Codex · 最近查询剩余 {window.remaining:g}%（{window.status_label}）")
+
+
+def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None,
+                   quota_windows=()):
     """Read the exact visible interval, including courses on either side of midnight."""
     terms = store.timetable.terms() if terms is None else terms
     events = store.events() if events is None else events
-    entries = []
+    entries = list(quota_entries(quota_windows, start, end))
     day = start.date()
     while datetime.combine(day, time.min) < end:
         entries.extend(entry for entry in course_entries(store, day, terms)

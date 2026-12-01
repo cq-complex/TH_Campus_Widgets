@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QDateEdit, QDialog, QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton, QStyle, QVBoxLayout,
 )
 
-from .calendar_schedule import day_bounds, day_schedule, timeline_lanes
+from .calendar_schedule import day_bounds, timeline_lanes
 from .theme_engine import blend
 
 
@@ -98,7 +98,7 @@ class TimelineView(QGraphicsView):
             height = max(metrics.height() + 3, self.y(lane.finish) - y - 2)
             available = max(1, column_width - 5)
             color = QColor({"course": colors["accent"], "todo": "#459f82",
-                            "sleep_plan": "#7561b0", "sleep_actual": "#367eb5"}.get(
+                            "sleep_plan": "#7561b0", "sleep_actual": "#367eb5", "quota": "#41a677"}.get(
                 entry.kind, "#b46ed3" if entry.end else "#df974b"))
             interval = entry.end is not None
             fill = QColor(blend(colors["bg"], color.name(), 0.17)) if interval else QColor(colors["bg"])
@@ -171,6 +171,7 @@ class TimelineDialog(QDialog):
         self.clock = QTimer(self, interval=15000)
         self.clock.timeout.connect(self.update_now)
         self.clock.start()
+        owner.widgets.reader.changed.connect(self.refresh_schedule)
         self.load()
 
     def step(self, delta):
@@ -178,20 +179,22 @@ class TimelineDialog(QDialog):
 
     def load(self):
         self.start, self.end = day_bounds(self.day.date().toPython())
+        self.refresh_schedule()
+        now = datetime.now()
+        position = now if self.start <= now < self.end else self.entries[0].start if self.entries else self.start
+        self.canvas.verticalScrollBar().setValue(max(0, int(self.canvas.y(position) - 110)))
+
+    def refresh_schedule(self):
         try:
-            self.entries, dense = day_schedule(self.owner.store, self.start.date(), include_study=True,
-                                               sleep_plan=self.owner.sleep_plan())
+            self.entries, dense = self.owner.timeline_schedule(self.start, self.end)
         except sqlite3.Error:
             self.hint.setText("无法读取日程，详情见日志。")
             logging.exception("Could not load timeline")
             self.entries = []
         else:
             self.hint.setText("部分高频事件只显示当天前 250 次。双击条目可在主窗口定位。" if dense else
-                              "双击课程或事件可在主窗口定位。" if self.entries else "这一天没有课程或事件。")
+                              "双击条目可在主窗口定位。" if self.entries else "这一天没有日程。")
         self.draw()
-        now = datetime.now()
-        position = now if self.start <= now < self.end else self.entries[0].start if self.entries else self.start
-        self.canvas.verticalScrollBar().setValue(max(0, int(self.canvas.y(position) - 110)))
 
     def draw(self):
         if hasattr(self, "start"):

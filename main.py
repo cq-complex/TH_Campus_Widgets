@@ -1336,14 +1336,19 @@ def verify_desktop_companion(app, window, preferences):
     played = []
     play = pet.sound
     pet.sound = lambda: played.append(pet.skin.sound.name)
+    from unittest.mock import patch
     try:
-        QTest.mouseClick(pet, Qt.MouseButton.LeftButton, pos=center)
+        with patch.object(window.store.todos, "rows", return_value=[
+                dict(title="气泡待办验证", completed_at=None, due_at=None)]), patch(
+                "campuswidgets.window.choice", side_effect=lambda items: items[0]):
+            QTest.mouseClick(pet, Qt.MouseButton.LeftButton, pos=center)
     finally:
         pet.sound = play
     if pet.clip != "interact" or played != ["interact.wav"] or pet.size() != base_size:
         raise RuntimeError("Clicking the companion did not start its own interaction and sound on a fixed canvas")
-    if not pet.bubble.isVisible() or "老板" not in pet.bubble.label.text():
-        raise RuntimeError("The default outfit did not show its greeting")
+    if (not pet.bubble.isVisible() or "老板" not in pet.bubble.label.text()
+            or "待办 · 气泡待办验证" not in pet.bubble.label.text()):
+        raise RuntimeError("The default outfit did not show its greeting and a pending agenda item")
     stamp = pet.next_frame
     for _ in range(90):
         pet.advance_animation(stamp)
@@ -1843,20 +1848,28 @@ def verify_planning_tools(app, window, store):
         raise RuntimeError("Manual focus completed its todo despite the disabled option")
     pomodoro.reset()
 
-    simulated_midnight = datetime.combine(day, QTime(0, 5).toPython())
-    window.timeline_overlay_action.setChecked(True)
-    window.update_countdowns(simulated_midnight, force=True)
-    window.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
-    mini = window.countdown_overlay.cards[TIMELINE_CARD_ID].timeline
-    if (mini.start.date() == mini.end.date() or
-            abs(mini.y(simulated_midnight) - (mini.y(mini.start) + mini.y(mini.end)) / 2) > 1):
-        raise RuntimeError("Desktop timeline was not centered across midnight")
-    window.timeline_overlay_action.setChecked(False)
+    from unittest.mock import patch
+    from campuswidgets.quota import QuotaWindow
 
-    timeline = TimelineDialog(window)
-    timeline.day.setDate(date_control)
-    timeline.show()
-    app.processEvents()
+    simulated_midnight = datetime.combine(day, QTime(0, 5).toPython())
+    with patch.object(window, "quota_windows", return_value=[QuotaWindow("5 小时", 45, simulated_midnight)]):
+        window.timeline_overlay_action.setChecked(True)
+        window.update_countdowns(simulated_midnight, force=True)
+        window.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
+        mini = window.countdown_overlay.cards[TIMELINE_CARD_ID].timeline
+        if (mini.start.date() == mini.end.date() or
+                abs(mini.y(simulated_midnight) - (mini.y(mini.start) + mini.y(mini.end)) / 2) > 1):
+            raise RuntimeError("Desktop timeline was not centered across midnight")
+        if not any(item.data(0) and item.data(0).kind == "quota" for item in mini.scene.items()):
+            raise RuntimeError("Desktop timeline did not include the quota reset")
+        window.timeline_overlay_action.setChecked(False)
+        timeline = TimelineDialog(window)
+        timeline.day.setDate(date_control)
+        timeline.show()
+        app.processEvents()
+    reset_entry = next((item for item in timeline.entries if item.kind == "quota"), None)
+    if reset_entry is None or reset_entry.start != simulated_midnight:
+        raise RuntimeError("The main timeline did not include the quota reset")
     exam_entry = next(item for item in timeline.scene.items()
                       if item.data(0) is not None and item.data(0).id == exam["id"])
     center = exam_entry.sceneBoundingRect().center()

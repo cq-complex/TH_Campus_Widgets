@@ -46,7 +46,7 @@ class DesktopPet(QWidget):
     options_changed = Signal(object)
     surface_shown = Signal()
 
-    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: ()):
+    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, agenda=lambda _: ""):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -56,6 +56,7 @@ class DesktopPet(QWidget):
         self.setWindowTitle("CampusWidgets 桌面角色助手")
         self.settings = settings
         self.routine = routine
+        self.agenda = agenda
         self.target_screen = screen
         self.obstacle = obstacle
         self.platform_rectangles = platform_rectangles
@@ -257,7 +258,9 @@ class DesktopPet(QWidget):
         if not self.options.bubbles or not self.timer.isActive():
             return
         if cue == "interact":
-            self.show_bubble(self.skin.line(cue, self.greeting_index))
+            greeting = self.skin.line(cue, self.greeting_index)
+            agenda = self.agenda(datetime.now())
+            self.show_bubble(f"{greeting}\n{agenda}" if agenda else greeting)
             self.greeting_index += 1
         elif len(self.bubble_queue) < 8:
             self.bubble_queue.append(self.skin.line(cue, **values))

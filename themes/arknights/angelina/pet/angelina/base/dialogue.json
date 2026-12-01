@@ -12,6 +12,7 @@
     "wake": ["博士，早上好！{time} 啦。我把今天第一张便签放在这里了，先喝口水再看吧。"],
     "shortfall": ["博士，总睡眠比目标少 {duration}。这张便签给你留个空档，有空就休息一会儿。"],
     "quota_red": ["我看了一眼，{window}额度只剩 {remaining} 了！要不先把急着送出去的那一份搞定？"],
+    "quota_near_reset": ["{window}额度快刷新啦！刚才记下来的是 {remaining}（{status}），{time} 重置。有差一点就能寄出的东西吗？"],
     "quota_reset": ["叮，{window}额度到重置时间了！我陪你等一下新的数字。"],
     "rating_a": ["博士，这张便签记下了 {score} 分（A）。也记下今天醒来时的感受吧。"],
     "rating_b": ["博士，{score} 分（B）收到，给今天的记录夹一张小书签。"],

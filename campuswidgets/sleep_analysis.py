@@ -352,13 +352,34 @@ def sleep_guidance(summary):
     return lines
 
 
-def analysis_single_voice(record, rating):
+def hrv_position(record):
+    value = record.get("average_hrv_ms")
+    if value is None:
+        return None
+    lower, upper = (record.get(key) for key in HRV_BASELINE)
+    if lower is None or upper is None:
+        return "unknown"
+    return "low" if value < lower else "high" if value > upper else "within"
+
+
+def analysis_metric_voice(record, rating):
+    cues = []
+    if (score := rating.get("sleep_score")) is not None:
+        cues.append(f"score_{score_grade(score)[0]}")
+    if (position := hrv_position(record)) is not None:
+        cues.append(f"hrv_{position}")
+    return cues
+
+
+def analysis_single_voice(record, rating, *, daily_total=None, target=None):
     cues = ["nap" if record["type"] == "short" else "long"]
     if record["awakening_count"]:
         cues.append("awake")
     if any(key in record for key, _ in (*STAGES, *METRICS)) or "sleep_score" in rating:
         cues.append("device")
-    return cues
+    if daily_total is not None and target is not None and daily_total < target:
+        cues.append("shortfall")
+    return [*cues, *analysis_metric_voice(record, rating)]
 
 
 def analysis_trend_voice(summary):
@@ -367,4 +388,16 @@ def analysis_trend_voice(summary):
         cues.append("below")
     if any(summary[key] is not None and summary[key] > 3600 for key in ("bedtime_spread", "wake_spread")):
         cues.append("irregular")
+    rows = reversed(tuple(summary["daily"].values()))
+    latest_score, latest_hrv = {}, {}
+    for row in rows:
+        if not latest_score and "sleep_score" in row:
+            latest_score = row
+        if not latest_hrv and "average_hrv_ms" in row:
+            latest_hrv = row
+        if latest_score and latest_hrv:
+            break
+    metrics = analysis_metric_voice(latest_hrv, latest_score)
+    if metrics:
+        cues.extend(("device", *metrics))
     return cues

@@ -16,6 +16,7 @@
     "wake": ["老板，{time} 啦！早班派送还没发车，先吃点东西，咱们再出发。"],
     "shortfall": ["老板，今天总睡眠比目标少 {duration}。派送别排太满，先留个补给站！"],
     "quota_red": ["老板，{window}额度只剩 {remaining} 啦！把最后这几单留给最赶的活。"],
+    "quota_near_reset": ["老板，{window}额度 {time} 就换班！上回查到还剩 {remaining}（{status}），有急单就趁这会儿发。"],
     "quota_reset": ["老板，{window}额度到重置时间了！我看看新一轮还能接多少单。"],
     "rating_a": ["老板，{score} 分（A），签收！给昨晚做得顺手的习惯贴张便签吧。"],
     "rating_b": ["老板，{score} 分（B）已入单！顺便记一下醒来时感觉怎么样。"],

@@ -16,6 +16,7 @@
     "wake": ["小蓝，早上好！{time} 啦。听，窗外已经有鸟抢在我前面试音了。"],
     "shortfall": ["小蓝，今天总睡眠比目标少 {duration}。乐谱留一小节空白，我们走累了就歇歇。"],
     "quota_red": ["{window}额度还剩 {remaining}。留一点余力，等最想飞过去的那一程。"],
+    "quota_near_reset": ["小蓝，{window}的这一段快唱完啦。上回查到还剩 {remaining}（{status}），{time} 翻到下一页。"],
     "quota_reset": ["{window}额度的旧一轮走完啦。等新数字回来，再挑下一段航线。"],
     "rating_a": ["小蓝，今天的谱边记下了 {score} 分（A）。醒来是什么感觉？也写在旁边吧。"],
     "rating_b": ["小蓝，{score} 分（B），这一小节记好了。多听几天，旋律才会慢慢清楚。"],

@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
+from campuswidgets.quota import QuotaWindow
 from campuswidgets.calendar_schedule import day_bounds, day_schedule, schedule_range, timeline_lanes
 from campuswidgets.data import Store
 from campuswidgets.retention import Retention
@@ -131,6 +132,19 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual({lanes[key].total for key in (overnight["id"], course, point["id"])}, {3})
         self.assertEqual(len({lanes[key].column for key in (overnight["id"], course, point["id"])}), 3)
         self.assertIsNone(lanes[point["id"]].entry.end)
+
+    def test_timeline_draws_known_quota_resets_in_the_correct_date_range(self):
+        from campuswidgets.calendar_schedule import schedule_range
+
+        midnight = datetime.combine(self.day + timedelta(days=1), time.min)
+        before = midnight - timedelta(minutes=10)
+        after = midnight + timedelta(minutes=10)
+        windows = [QuotaWindow("5 小时", 39, midnight), QuotaWindow("每周", 100, None, True),
+                   QuotaWindow("每日", 75, after)]
+        entries, _ = schedule_range(self.store, before, after, quota_windows=windows)
+        [reset] = [entry for entry in entries if entry.kind == "quota"]
+        self.assertEqual((reset.start, reset.end, reset.title), (midnight, None, "额度重置 · 5 小时"))
+        self.assertIn("39%（告急）", reset.detail)
 
     def test_review_preview_avoids_busy_times_and_revalidates_before_commit(self):
         self.course("Algorithms")

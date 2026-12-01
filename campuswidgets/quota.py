@@ -37,11 +37,14 @@ class QuotaWindow:
     reset: datetime | None
     not_started: bool = False
 
+    @property
+    def status_label(self):
+        return QUOTA_LEVELS[quota_level(self.remaining)]
+
     def text(self):
         suffix = f" · {self.reset:%m-%d %H:%M:%S} 重置" if self.reset else (
             f" · {QUOTA_NOT_STARTED}" if self.not_started else "")
-        level = QUOTA_LEVELS[quota_level(self.remaining)]
-        return f"{self.label} · 状态：{level}{suffix}"
+        return f"{self.label} · 状态：{self.status_label}{suffix}"
 
     @property
     def reset_lead(self):
@@ -60,7 +63,7 @@ def due_quota_resets(windows, now, attempted):
     return due
 
 
-def quota_pet_notices(state, now, fresh_windows=()):
+def quota_pet_notices(state, now, windows=(), *, fresh=True):
     """Track only confirmed active windows, keyed by their reported reset timestamp."""
     state = {label: dict(entry) for label, entry in state.items()}
     cues = []
@@ -72,24 +75,32 @@ def quota_pet_notices(state, now, fresh_windows=()):
             if deadline > entry.get("reset_notified", 0):
                 cues.append(("quota_reset", {"window": label}))
                 entry["reset_notified"] = deadline
-    for window in fresh_windows:
+    for window in windows:
         if window.label not in QUOTA_RESET_LABELS:
             continue
         if window.not_started:
-            state.get(window.label, {}).pop("active", None)
+            if fresh:
+                state.get(window.label, {}).pop("active", None)
             continue
         if not window.reset:
             continue
         deadline = window.reset.timestamp()
         if deadline <= timestamp:
             continue
-        entry = state.setdefault(window.label, {})
+        entry = state.get(window.label, {})
         if deadline <= entry.get("reset_notified", 0):
             continue
-        entry["active"] = deadline
-        if quota_level(window.remaining) >= 3 and deadline > entry.get("red_notified", 0):
-            cues.append(("quota_red", {"window": window.label, "remaining": f"{window.remaining:g}%"}))
-            entry["red_notified"] = deadline
+        values = {"window": window.label, "remaining": f"{window.remaining:g}%"}
+        if fresh:
+            state[window.label] = entry
+            entry["active"] = deadline
+            if quota_level(window.remaining) >= 3 and deadline > entry.get("red_notified", 0):
+                cues.append(("quota_red", values))
+                entry["red_notified"] = deadline
+        if (entry.get("active") == deadline and window.nearing_reset(now)
+                and deadline > entry.get("near_notified", 0)):
+            cues.append(("quota_near_reset", dict(values, status=window.status_label, time=f"{window.reset:%H:%M:%S}")))
+            entry["near_notified"] = deadline
     return state, cues
 
 

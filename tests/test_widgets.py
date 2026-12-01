@@ -77,6 +77,22 @@ class WidgetTests(unittest.TestCase):
         self.assertEqual(quota_pet_notices(state, weekly)[1], [])
         self.assertEqual(quota_pet_notices(state, now, [exhausted, weekly_red])[1], [])
 
+    def test_pet_nearing_reset_uses_latest_status_once_at_each_existing_threshold(self):
+        now = datetime(2026, 12, 1, 9)
+        five = QuotaWindow("5 小时", 61, now + timedelta(minutes=3))
+        week = QuotaWindow("每周", 34.5, now + timedelta(hours=3))
+        state, cues = quota_pet_notices({}, now - timedelta(seconds=1), [five, week])
+        self.assertEqual(cues, [])
+        state, cues = quota_pet_notices(state, now, [five, week], fresh=False)
+        self.assertEqual(cues, [
+            ("quota_near_reset", {"window": "5 小时", "remaining": "61%", "status": "足够", "time": "09:03:00"}),
+            ("quota_near_reset", {"window": "每周", "remaining": "34.5%", "status": "告急", "time": "12:00:00"}),
+        ])
+        self.assertEqual(quota_pet_notices(state, now + timedelta(seconds=1), [five, week])[1], [])
+        self.assertEqual(quota_pet_notices({}, now, [five, week], fresh=False)[1], [])
+        self.assertEqual(quota_pet_notices(state, five.reset, [five, week], fresh=False)[1],
+                         [("quota_reset", {"window": "5 小时"})])
+
     def test_only_unqueried_quota_resets_are_due(self):
         reset = datetime(2030, 1, 8, 9, 30)
         weekly = reset + timedelta(hours=2)

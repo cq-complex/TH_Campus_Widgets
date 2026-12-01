@@ -29,6 +29,8 @@ class DesktopPetTests(unittest.TestCase):
         expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
                     self.SUMMER: (323, 30, True), self.MELLOW: (343, 50, False)}
         self.assertEqual(set(skins), set(expected))
+        self.assertEqual(skins[self.EXUSIAI + "base"].label, "新约能天使 · 默认服装")
+        self.assertEqual(skins[self.EXUSIAI + "the_legend_seeker"].label, "新约能天使 · 寻翼之歌")
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")
             self.assertEqual(skin.anchor[0] * 2, skin.size[0])
@@ -60,7 +62,7 @@ class DesktopPetTests(unittest.TestCase):
             self.assertEqual(len({skin.line(cue, time="07:00") for skin in skins.values()}), len(skins))
         for cue in PET_TEXTS:
             values = dict(name="课程", time="08:00", place="教室", duration="30 分钟", score="75",
-                          window="5 小时", remaining="10%")
+                          window="5 小时", remaining="10%", status="即将用尽")
             self.assertNotEqual(base.line(cue, **values), seeker.line(cue, **values))
         self.assertNotEqual(seeker.line("interact", 0), seeker.line("interact", 1))
         with TemporaryDirectory() as directory:

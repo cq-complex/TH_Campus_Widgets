@@ -23,6 +23,7 @@ PET_TEXTS = {
     "wake": "早上好！{time} 到了，慢慢起床吧。",
     "shortfall": "今天记录的总睡眠比个人目标少 {duration}。可以留一点时间休息。",
     "quota_red": "{window}额度只剩 {remaining}。先处理最急的任务吧。",
+    "quota_near_reset": "{window}额度快到重置时间了。最近查询剩余 {remaining}（{status}），{time} 重置。",
     "quota_reset": "{window}额度已到重置时间，正在查询最新余量。",
     "rating_a": "今天记下了 {score} 分（A）。可以回想一下昨晚哪些习惯值得保留。",
     "rating_b": "今天记下了 {score} 分（B）。也记一记醒来后的实际感受吧。",
