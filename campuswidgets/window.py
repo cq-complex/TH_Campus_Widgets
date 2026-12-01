@@ -32,6 +32,7 @@ from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
 from .pet_window import DesktopPet
+from .pet_notices import PetNoticeClock
 from .interface_copy import choose_file, exec_window_dialog, message, rephrase_widgets
 from .recycle_dialog import RecycleDialog
 from .retention import RETENTION_FIELDS, Retention
@@ -511,6 +512,8 @@ class CampusWindow(QWidget):
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
             self.desktop_pet_platform_rects,
         )
+        self.pet_notices = PetNoticeClock()
+        self.last_pet_notice_check = None
         self.widgets.pomodoro.study_requested.connect(self.open_todo)
         self.widgets.pomodoro.study_link_requested.connect(self.edit_pomodoro_study_link)
         self.countdown_overlay.pomodoro_link_requested.connect(
@@ -620,6 +623,7 @@ class CampusWindow(QWidget):
         self.topmost_timer.timeout.connect(self.ensure_topmost)
         self.overlay_topmost_timer = QTimer(self, interval=150, timerType=Qt.TimerType.PreciseTimer)
         self.overlay_topmost_timer.timeout.connect(self.ensure_overlay_topmost)
+        self.overlay_topmost_timer.timeout.connect(self.ensure_desktop_pet_topmost)
         self.auto_topmost_action = self.toggle_action(
             "自动恢复置顶", settings.value("auto_topmost", True, type=bool), self.set_auto_topmost
         )
@@ -628,6 +632,7 @@ class CampusWindow(QWidget):
         self.countdown_overlay.geometry_changed.connect(self.place_reminder_popup, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.notice_requested.connect(self.show_reminder_popup)
         self.countdown_overlay.selector.popup_opened.connect(self.apply_overlay_order_on_show)
+        self.desktop_pet.surface_shown.connect(self.ensure_desktop_pet_topmost, Qt.ConnectionType.QueuedConnection)
         QApplication.instance().aboutToQuit.connect(self.prepare_shutdown)
         if self.window_order and self.auto_topmost_action.isChecked():
             self.start_topmost_checks()
@@ -694,7 +699,8 @@ class CampusWindow(QWidget):
         order = getattr(self, "window_order", None)
         if order is None:
             return ()
-        excluded = (self.desktop_pet, self.countdown_overlay, getattr(self, "reminder_popup", None))
+        excluded = (self.desktop_pet, self.desktop_pet.bubble, self.countdown_overlay,
+                    getattr(self, "reminder_popup", None))
         return order.platform_rectangles(int(widget.winId()) for widget in excluded
                                          if widget is not None and widget.isVisible())
 
@@ -749,6 +755,24 @@ class CampusWindow(QWidget):
 
     def on_foreground_window_changed(self):
         QTimer.singleShot(0, self.ensure_overlay_topmost)
+        QTimer.singleShot(0, self.ensure_desktop_pet_topmost)
+
+    def ensure_desktop_pet_topmost(self, force=False):
+        pet = self.desktop_pet
+        if (self.exiting or not pet.isVisible() or QApplication.activePopupWidget()
+                or not (force or self.auto_topmost_action.isChecked())):
+            return
+        visible = [pet, pet.bubble] if pet.bubble.isVisible() else [pet]
+        if self.window_order is None:
+            if force:
+                for widget in visible:
+                    widget.raise_()
+            return
+        handles = [int(widget.winId()) for widget in visible]
+        own = set(handles)
+        for handle in handles:
+            if force or self.window_order.needs_raise(handle, own):
+                self.window_order.raise_without_focus(handle)
 
     def ensure_overlay_topmost(self, force=False):
         overlay = self.countdown_overlay
@@ -783,6 +807,7 @@ class CampusWindow(QWidget):
         self.ensure_overlay_topmost(force=True)
 
     def ensure_topmost(self, force=False):
+        self.ensure_desktop_pet_topmost(force)
         modal = QApplication.activeModalWidget()
         if self.exiting or (modal and modal.isActiveWindow()) or QApplication.activePopupWidget():
             self.ensure_overlay_topmost(force)
@@ -1697,6 +1722,7 @@ class CampusWindow(QWidget):
                 reminders = self.store.claim_reminders(now)
         except sqlite3.Error:
             logging.exception("Could not check event reminders")
+        self.check_pet_notices(now, second, reminders)
         self.update_countdowns(now, force=bool(reminders) or recycled_todos)
         try:
             notices = self.check_course_notices(now)
@@ -1720,6 +1746,29 @@ class CampusWindow(QWidget):
                 title = self.copy_text("course_reminder_title" if notices and not reminders else "reminder_title")
             self.notify(title, "\n".join(message),
                         page=WIDGETS_PAGE if sleep_reminder and not reminders and not notices else 1)
+
+    def check_pet_notices(self, now, second, reminders):
+        pet = self.desktop_pet
+        if not pet.options.enabled or not pet.options.bubbles:
+            return
+        if not reminders and self.last_pet_notice_check == second:
+            return
+        self.last_pet_notice_check = second
+
+        def red_threshold(row):
+            key = "start_color_seconds"
+            return row.get(key, event_color_defaults(self.settings, row["kind"], key))
+
+        try:
+            countdowns = self.store.active_countdowns(now)
+            cues = self.pet_notices.event_cues(now, reminders, countdowns, red_threshold)
+            for cue, values in cues:
+                pet.speak(cue, **values)
+            for cue, values in self.pet_notices.course_cues(
+                    now, self.store.timetable, self.current_term(), self.store.courses, self.course_color_seconds):
+                pet.speak(cue, **values)
+        except sqlite3.Error:
+            logging.exception("Could not check companion reminders")
     def update_countdowns(self, now, force=False):
         if self.exiting:
             return

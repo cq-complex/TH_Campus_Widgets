@@ -1167,6 +1167,8 @@ def verify_desktop_companion(app, window, preferences):
         pet.sound = play
     if pet.clip != "interact" or played != ["interact.wav"] or pet.size() != base_size:
         raise RuntimeError("Clicking the companion did not start its own interaction and sound on a fixed canvas")
+    if not pet.bubble.isVisible() or "老板" not in pet.bubble.label.text():
+        raise RuntimeError("The default outfit did not show its greeting")
     stamp = pet.next_frame
     for _ in range(90):
         pet.advance_animation(stamp)
@@ -1199,11 +1201,56 @@ def verify_desktop_companion(app, window, preferences):
     if pet.clip != "special" or pet.skin.outfit != "寻翼之歌":
         raise RuntimeError("The registered alternate outfit could not play its own special action")
     verify_companion_movement(app, window)
+    verify_companion_bubbles(app, window, preferences)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
         raise RuntimeError("Desktop companion could not be disabled from Settings")
     preferences.tabs.setCurrentIndex(0)
+
+
+def verify_companion_bubbles(app, window, preferences):
+    pet = window.desktop_pet
+    pet.request("interact")
+    if not pet.bubble.isVisible() or "小蓝" not in pet.bubble.label.text():
+        raise RuntimeError("The alternate outfit did not show its own greeting")
+    if not pet.bubble.windowFlags() & Qt.WindowType.WindowTransparentForInput:
+        raise RuntimeError("The companion speech bubble intercepts input")
+    pet.speak("event_urgent", name="浮窗验证", time="00:00", place=" · 教室")
+    pet.bubble_deadline = 1
+    pet.tick()
+    if "浮窗验证" not in pet.bubble.label.text() or "教室" not in pet.bubble.label.text():
+        raise RuntimeError("The queued urgent event did not replace the greeting")
+    order = window.window_order
+    if order is not None:
+        flags = Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+        blocker = QWidget(None, flags)
+        blocker.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        blocker.setGeometry(pet.frameGeometry().united(pet.bubble.frameGeometry()))
+        blocker.show()
+        try:
+            app.processEvents()
+            blocker_handle = int(blocker.winId())
+            pet_handles = [int(widget.winId()) for widget in (pet, pet.bubble)]
+            order.raise_without_focus(blocker_handle)
+            if not all(blocker_handle in order.windows_above(handle) for handle in pet_handles):
+                raise RuntimeError("The topmost test window could not cover the desktop companion")
+            active = app.activeWindow()
+            window.ensure_desktop_pet_topmost()
+            if (any(blocker_handle in order.windows_above(handle) for handle in pet_handles)
+                    or app.activeWindow() != active):
+                raise RuntimeError("The desktop companion did not recover its native order without focus")
+        finally:
+            blocker.close()
+    pet.bubble_deadline = 1
+    pet.tick()
+    if pet.bubble.isVisible():
+        raise RuntimeError("The companion speech bubble did not expire")
+    preferences.pet_bubbles.setChecked(False)
+    preferences.apply_button.click()
+    pet.request("interact")
+    if pet.bubble.isVisible() or pet.options.bubbles:
+        raise RuntimeError("Disabling companion speech did not suppress the greeting")
 
 
 def verify_companion_movement(app, window):

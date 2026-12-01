@@ -18,7 +18,7 @@ TH Campus Widgets 致力于将校园日程、学习管理、健康生活、兴�
 
 CampusWidgets 使用 Python 3 和 PySide6，支持 Windows 10（1809 或更新版本）及 Windows 11。课表、事件、待办和设置保存在本机。桌面助手和日常日程可离线使用。
 
-已构建的 Windows x64 程序位于 `dist/0.20.2/CampusWidgets.exe`。历次更新见 [CHANGELOG.md](CHANGELOG.md)。
+已构建的 Windows x64 程序位于 `dist/0.20.3/CampusWidgets.exe`。历次更新见 [CHANGELOG.md](CHANGELOG.md)。
 
 从源码运行时，建议使用 64 位 Python 3.13 或 3.14。在项目根目录运行以下命令。
 
@@ -36,6 +36,7 @@ python -m venv .venv
 - 拖动桌宠并松开后，它会下落到可见窗口的顶边或任务栏。左键选中后可按住左右方向键移动，走出支撑边缘也会自然下落。
 - 在「设置 → 桌面助手」可将大小设为 50%–200%，右键「桌宠大小」可选常用比例。坐下时，角色以坐点贴齐任务栏上缘，腿部可垂到任务栏区域。
 - 左键点击会播放一次交互动画及该服装的音效。右键可选择站立、行走、坐下、交互、睡觉、特殊动作或关闭助手。特殊动作目前由「寻翼之歌」提供。
+- 点击、事件提醒、事件倒计时变红和课程的课前、开始、快结束及结束时刻会显示约 5 秒的桌宠气泡。课前和快下课沿用课程倒计时的变色设置，可在「设置 → 桌面助手」关闭气泡。
 - 自动行走、坐下和随机特殊动作可分别开启。行走时到达可行走区域的边界会转身。
 - 自动睡觉沿用「设置 → 小部件」中的睡眠和起床时间。达到设置的无交互时长后，助手在睡眠时段内进入睡觉状态；点击可唤醒，到起床时间也会自动恢复。手动选择睡觉时，可通过交互或选择其他动作唤醒。关闭作息提醒仍可使用助手的自动睡觉开关。
 
@@ -68,7 +69,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m tools.build_pet_cache themes/arknights/exusiai/pet/exusiai_the_new_covenant/base
 ```
 
-缓存按整套服装计算固定裁剪范围，各动作共用画布。角色清单中可用 `seat_y` 指定坐点的纵坐标，用 `walk_speed` 指定每秒自动行走的逻辑像素数。Qt 播放预处理的 Alpha WebP，运行和普通打包均无需安装 FFmpeg。
+缓存按整套服装计算固定裁剪范围，各动作共用画布。随附动画以源分辨率生成无损 Alpha WebP。角色清单中可用 `seat_y` 指定坐点在缓存中的纵坐标，用 `walk_speed` 指定每秒自动行走的逻辑像素数。每套服装用同目录的 `dialogue.json` 保存自己的气泡文案。运行和普通打包均无需安装 FFmpeg。
 
 ```powershell
 .\.venv\Scripts\python.exe -m campuswidgets.theme_engine.validate

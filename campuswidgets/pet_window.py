@@ -1,16 +1,18 @@
-"""Transparent, non-activating desktop companion for CampusWidgets."""
+"""Transparent desktop companion for CampusWidgets."""
 
+from collections import deque
 from dataclasses import replace
 from datetime import datetime, time
 import logging
 import sys
 from time import monotonic
 
-from PySide6.QtCore import QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
+from .pet_bubble import PetBubble
 from .pet_motion import fall_step, window_platforms
 from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
@@ -42,6 +44,7 @@ def walking_area(screen, work, height, obstacle=None, width=0, *, contact_height
 
 class DesktopPet(QWidget):
     options_changed = Signal(object)
+    surface_shown = Signal()
 
     def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: ()):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -78,6 +81,13 @@ class DesktopPet(QWidget):
         self.frame = QImage()
         self.placeholder = QImage()
         self.played_sound = False
+        self.bubble = PetBubble(self)
+        self.bubble_deadline = 0
+        self.bubble_queue = deque()
+        self.greeting_index = 0
+        self.screen_frame_key = None
+        self.screen_frame = QImage()
+        self.bubble.installEventFilter(self)
         self.timer = QTimer(self, interval=20, timerType=Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
         self.configure(PetOptions.load(settings), persist=False)
@@ -88,6 +98,8 @@ class DesktopPet(QWidget):
                           size_percent=pet_size_percent(options.size_percent))
         previous = self.options
         self.options = options
+        if not options.bubbles:
+            self.clear_bubble()
         if persist:
             self.options.save(self.settings)
             self.settings.sync()
@@ -104,6 +116,7 @@ class DesktopPet(QWidget):
             self.screen_name = None
             self.platform_key = None
             self.direction = 1
+            self.greeting_index = 0
             self.placeholder = QImage(str(skin.thumbnail))
             self.resize_pet()
             self.last_tick = monotonic()
@@ -118,6 +131,7 @@ class DesktopPet(QWidget):
 
     def stop(self):
         self.timer.stop()
+        self.clear_bubble()
         self.keys.clear()
         self.pointer_start = self.pointer_offset = None
         self.dragging = False
@@ -126,6 +140,8 @@ class DesktopPet(QWidget):
         self.reader = None
         self.clip = None
         self.frame = QImage()
+        self.screen_frame = QImage()
+        self.screen_frame_key = None
         if winsound is not None and self.played_sound:
             try:
                 winsound.PlaySound(None, 0)
@@ -144,7 +160,7 @@ class DesktopPet(QWidget):
             self.played_sound = True
 
     def resize_pet(self):
-        scale = DRAW_SCALE * self.options.size_percent / 100
+        scale = DRAW_SCALE * self.options.size_percent / (100 * self.skin.pixel_ratio)
         width, height = (max(1, round(value * scale)) for value in self.skin.size)
         if self.position is not None:
             self.position += (self.width() - width) / 2
@@ -215,6 +231,42 @@ class DesktopPet(QWidget):
             self.hide()
         elif not self.isVisible():
             self.show()
+        self.follow_bubble()
+
+    def clear_bubble(self):
+        self.bubble_queue.clear()
+        self.bubble_deadline = 0
+        self.bubble.hide()
+
+    def speak(self, cue, **values):
+        if not self.options.bubbles or not self.timer.isActive():
+            return
+        if cue == "interact":
+            self.show_bubble(self.skin.line(cue, self.greeting_index))
+            self.greeting_index += 1
+        elif len(self.bubble_queue) < 8:
+            self.bubble_queue.append(self.skin.line(cue, **values))
+
+    def show_bubble(self, text):
+        self.bubble.label.setText(text)
+        self.bubble_deadline = monotonic() + 5
+        self.follow_bubble()
+
+    def follow_bubble(self):
+        screen = self.current_screen()
+        if self.bubble_deadline and self.isVisible() and screen is not None:
+            self.bubble.follow(screen.availableGeometry(), self.frameGeometry(), self.obstacle())
+        elif self.bubble.isVisible():
+            self.bubble.hide()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.surface_shown.emit()
+
+    def eventFilter(self, obj, event):
+        if obj is self.bubble and event.type() == QEvent.Type.Show:
+            self.surface_shown.emit()
+        return super().eventFilter(obj, event)
 
     def set_animation(self, action, now):
         self.clip = action
@@ -261,6 +313,12 @@ class DesktopPet(QWidget):
 
     def tick(self):
         now = monotonic()
+        if now >= self.bubble_deadline:
+            if self.bubble_queue and self.isVisible():
+                self.show_bubble(self.bubble_queue.popleft())
+            elif self.bubble_deadline:
+                self.bubble_deadline = 0
+                self.bubble.hide()
         elapsed = min(0.1, now - self.last_tick)
         self.last_tick = now
         if self.pointer_start is not None and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
@@ -286,6 +344,8 @@ class DesktopPet(QWidget):
     def request(self, action):
         if not self.timer.isActive():
             return
+        if action == "interact":
+            self.speak(action)
         now = monotonic()
         if self.state.request(action, now, self.available):
             if action == "interact":
@@ -312,6 +372,14 @@ class DesktopPet(QWidget):
                            size.width(), size.height())
         else:
             bounds = self.rect()
+            dpi = self.devicePixelRatioF()
+            pixels = QSize(round(self.width() * dpi), round(self.height() * dpi))
+            key = (image.cacheKey(), pixels)
+            if key != self.screen_frame_key:
+                self.screen_frame = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied).scaled(
+                    pixels, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                self.screen_frame_key = key
+            image = self.screen_frame
         painter.drawImage(bounds, image)
 
     def mousePressEvent(self, event):
@@ -345,6 +413,7 @@ class DesktopPet(QWidget):
             self.level = max(work.top() + contact, min(corner.y() + contact, work.bottom() + 1))
             self.fall_speed = 0.0
             self.move(round(self.position), round(self.level) - contact)
+            self.follow_bubble()
         event.accept()
 
     def mouseReleaseEvent(self, event):

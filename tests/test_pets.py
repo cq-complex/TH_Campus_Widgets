@@ -1,6 +1,6 @@
 import unittest
 from dataclasses import replace
-from datetime import time
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
@@ -9,8 +9,9 @@ from types import SimpleNamespace
 from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QImageReader
 
-from campuswidgets.pet_assets import pet_skins, read_skin
+from campuswidgets.pet_assets import PET_TEXTS, pet_skins, read_pet_lines, read_skin
 from campuswidgets.pet_motion import Platform, fall_step, window_platforms
+from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
 from campuswidgets.theme_engine import ENGINE
@@ -23,7 +24,8 @@ class DesktopPetTests(unittest.TestCase):
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")
             self.assertEqual(skin.anchor[0] * 2, skin.size[0])
-            self.assertEqual(skin.seat_y, {"默认服装": 124, "寻翼之歌": 194}[skin.outfit])
+            self.assertEqual(skin.seat_y, {"默认服装": 310, "寻翼之歌": 485}[skin.outfit])
+            self.assertEqual(skin.pixel_ratio, 2.5)
             self.assertEqual(skin.walk_speed, {"默认服装": 50, "寻翼之歌": 30}[skin.outfit])
             self.assertEqual(skin.sound.name, "interact.wav")
             self.assertEqual("special" in skin.clips, skin.outfit == "寻翼之歌")
@@ -39,6 +41,52 @@ class DesktopPetTests(unittest.TestCase):
                     self.assertEqual(first.pixelColor(0, 0).alpha(), 0)
                     self.assertGreater(reader.nextImageDelay(), 0)
                     self.assertFalse(reader.read().isNull())
+
+    def test_dialogue_is_complete_distinct_and_validated_per_skin(self):
+        base, seeker = pet_skins(ENGINE, strict=True).values()
+        self.assertEqual(set(base.lines), set(PET_TEXTS))
+        self.assertEqual(set(seeker.lines), set(PET_TEXTS))
+        for cue in PET_TEXTS:
+            values = dict(name="课程", time="08:00", place="教室")
+            self.assertNotEqual(base.line(cue, **values), seeker.line(cue, **values))
+        self.assertNotEqual(seeker.line("interact", 0), seeker.line("interact", 1))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "dialogue.json"
+            path.write_text('{"schema_version":1,"lines":{"event_urgent":["{wrong}"]}}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                read_pet_lines(path, strict=True)
+            with self.assertLogs(level="WARNING"):
+                self.assertEqual(read_pet_lines(path, strict=False), {})
+
+    def test_countdown_turns_red_once_and_supersedes_a_simultaneous_reminder(self):
+        clock = PetNoticeClock()
+        due = datetime(2026, 12, 2, 12)
+        row = dict(id="one", name="作业", due=due.isoformat(), location="教室")
+        threshold = lambda _: 60
+        before = list(clock.event_cues(due - timedelta(minutes=5), [row], [], threshold))
+        urgent = list(clock.event_cues(due - timedelta(seconds=60), [row], [row], threshold))
+        self.assertEqual([cue for cue, _ in before + urgent], ["event_reminder", "event_urgent"])
+        self.assertEqual(urgent[0][1]["place"], " · 教室")
+        self.assertFalse(list(clock.event_cues(due - timedelta(seconds=59), [], [row], threshold)))
+        self.assertFalse(list(clock.event_cues(due, [], [row], threshold)))
+        next_day = due + timedelta(days=1)
+        next_row = dict(row, due=next_day.isoformat())
+        self.assertEqual([cue for cue, _ in clock.event_cues(
+            next_day - timedelta(seconds=60), [], [next_row], threshold)], ["event_urgent"])
+
+    def test_course_boundaries_cross_midnight_and_keep_simultaneous_courses(self):
+        clock = PetNoticeClock()
+        start = datetime(2026, 12, 2)
+        rows = [dict(id=str(i), name=str(i), start="00:00", end="00:30", room="R") for i in range(2)]
+        legacy = lambda weekday: rows if weekday == start.weekday() else []
+        leads = dict(start=60, end=60)
+        for time_offset, expected in ((-60, "course_before"), (0, "course_start"),
+                                      (29 * 60, "course_ending"), (30 * 60, "course_end")):
+            now = start + timedelta(seconds=time_offset)
+            self.assertEqual([cue for cue, _ in clock.course_cues(now, None, None, legacy, leads)], [expected] * 2)
+            self.assertFalse(list(clock.course_cues(now + timedelta(seconds=1), None, None, legacy, leads)))
+        future = start + timedelta(hours=3)
+        self.assertFalse(list(clock.course_cues(future, None, None, legacy, leads)))
 
     def test_absent_optional_files_allow_thumbnail_fallback(self):
         with TemporaryDirectory() as target:

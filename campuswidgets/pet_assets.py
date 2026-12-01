@@ -1,15 +1,25 @@
 """Registered desktop companion skins and their immutable render caches."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import file_digest
 import json
 import logging
 from pathlib import Path
 import re
+from string import Formatter
 
 ACTIONS = ("relax", "move", "sit", "sleep", "interact", "special")
 CACHE_SCHEMA = 1
 DEFAULT_WALK_SPEED = 50
+PET_TEXTS = {
+    "event_reminder": "提醒一下，「{name}」安排在 {time}{place}。",
+    "event_urgent": "「{name}」马上就要到了{place}。",
+    "course_before": "「{name}」{time} 上课{place}，准备一下吧。",
+    "course_start": "「{name}」上课了，开始听讲吧。",
+    "course_ending": "「{name}」快下课了，记下还没弄懂的问题吧。",
+    "course_end": "「{name}」下课了，休息一下吧。",
+    "interact": "你好！我在这里陪你。",
+}
 
 
 @dataclass(frozen=True)
@@ -24,10 +34,45 @@ class PetSkin:
     sound: Path | None
     seat_y: int | None = None
     walk_speed: int = DEFAULT_WALK_SPEED
+    pixel_ratio: float = 1.0
+    lines: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def label(self):
         return f"{self.name} · {self.outfit}"
+
+    def line(self, cue, index=0, **values):
+        choices = self.lines.get(cue, (PET_TEXTS[cue],))
+        return choices[index % len(choices)].format(**values)
+
+
+def read_pet_lines(path, *, strict):
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload["schema_version"] != 1 or not isinstance(payload["lines"], dict):
+            raise ValueError("Invalid companion dialogue format")
+        result = {}
+        for cue, variants in payload["lines"].items():
+            if cue not in PET_TEXTS or not isinstance(variants, list) or not variants:
+                raise ValueError(f"Invalid companion dialogue cue: {cue}")
+            expected = {name for _, name, _, _ in Formatter().parse(PET_TEXTS[cue]) if name is not None}
+            for line in variants:
+                if not isinstance(line, str) or not line.strip():
+                    raise ValueError(f"Invalid companion dialogue line: {cue}")
+                fields = [(name, spec, conversion) for _, name, spec, conversion in Formatter().parse(line)
+                          if name is not None]
+                if {name for name, _, _ in fields} != expected or any(spec or conversion for _, spec, conversion in fields):
+                    raise ValueError(f"Invalid companion dialogue fields: {cue}")
+                line.format(**dict.fromkeys(expected, "示例"))
+            result[cue] = tuple(variants)
+        return result
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        if strict:
+            raise ValueError(f"Cannot read {path}: {error}") from error
+        logging.warning("Ignoring invalid companion dialogue %s: %s", path, error)
+        return {}
 
 
 def asset_hash(path):
@@ -44,17 +89,19 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
     if not thumbnail.is_file():
         raise ValueError(f"Missing companion thumbnail: {key}")
     render = folder / "render"
-    size, anchor, clips = (160, 160), (80, 160), {}
+    size, anchor, clips, pixel_ratio = (160, 160), (80, 160), {}, 1.0
     try:
         metadata = json.loads((render / "manifest.json").read_text(encoding="utf-8"))
         width, height = metadata["size"]
         x, y = metadata["anchor"]
+        ratio = metadata.get("pixel_ratio", 1)
         if (metadata["schema_version"] != CACHE_SCHEMA
                 or any(type(n) is not int for n in (width, height, x, y))
-                or not (1 <= width <= 800 and 1 <= height <= 800 and 0 <= x <= width and 0 < y <= height)
+                or not (1 <= width <= 1000 and 1 <= height <= 1020 and 0 <= x <= width and 0 < y <= height)
+                or type(ratio) not in (float, int) or not 1 <= ratio <= 4
                 or not isinstance(metadata["clips"], dict)):
             raise ValueError(f"Invalid companion render cache: {key}")
-        size, anchor = (width, height), (x, y)
+        size, anchor, pixel_ratio = (width, height), (x, y), ratio
     except (ValueError, OSError, KeyError, TypeError) as error:
         if strict:
             raise ValueError(f"Cannot read companion render cache for {key}: {error}") from error
@@ -83,7 +130,8 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
             raise ValueError(f"Invalid companion walking speed: {key}")
         walk_speed = DEFAULT_WALK_SPEED
     return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips,
-                   sound if sound.is_file() else None, seat_y, walk_speed)
+                   sound if sound.is_file() else None, seat_y, walk_speed, pixel_ratio,
+                   read_pet_lines(folder / "dialogue.json", strict=strict))
 
 
 def pet_skins(engine, *, strict=False):

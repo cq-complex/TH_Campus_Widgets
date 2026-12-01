@@ -314,6 +314,8 @@ class SettingsDialog(QDialog):
         form.addRow("角色与服装", self.pet_skin)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
         form.addRow("桌宠大小", self.pet_size)
+        self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
+        form.addRow(self.pet_bubbles)
         form.addRow(QLabel("拖动后松手可落到窗口顶边。左键选中后可按住 ← 或 → 移动。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
@@ -333,6 +335,7 @@ class SettingsDialog(QDialog):
         def refresh_skin():
             skin = pet.skins.get(self.pet_skin.currentData())
             self.pet_enabled.setEnabled(skin is not None)
+            self.pet_bubbles.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             if skin:
                 self.pet_thumbnail.setPixmap(QPixmap(str(skin.thumbnail)).scaled(
                     106, 106, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
@@ -358,6 +361,7 @@ class SettingsDialog(QDialog):
             auto_walk=self.pet_actions["move"].isChecked(), auto_sit=self.pet_actions["sit"].isChecked(),
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
+            bubbles=self.pet_bubbles.isChecked(),
         ))
 
     def sync_quota_result(self):

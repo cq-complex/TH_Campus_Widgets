@@ -8,7 +8,8 @@ import subprocess
 
 from campuswidgets.pet_assets import ACTIONS, CACHE_SCHEMA, asset_hash
 
-SIZE = 400
+SIZE = 1000
+REFERENCE_SIZE = 400
 FPS = 24
 AFFECTS_BOUNDS = bytes(value if value > 8 else 0 for value in range(256))
 
@@ -35,12 +36,17 @@ def scan(ffmpeg, path):
         "-vf", f"scale={SIZE}:{SIZE},format=rgba,alphaextract", "-fps_mode", "passthrough",
         "-f", "rawvideo", "-pix_fmt", "gray", "-",
     ]
-    data = subprocess.check_output(command)
     length = SIZE * SIZE
-    if len(data) % length:
-        raise ValueError(f"Truncated alpha frames: {path}")
-    boxes = [box for offset in range(0, len(data), length)
-             if (box := bounds(data[offset:offset + length].translate(AFFECTS_BOUNDS)))]
+    boxes = []
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+        while frame := process.stdout.read(length):
+            if len(frame) != length:
+                raise ValueError(f"Truncated alpha frames: {path}")
+            box = bounds(frame.translate(AFFECTS_BOUNDS))
+            if box:
+                boxes.append(box)
+        if process.wait():
+            raise subprocess.CalledProcessError(process.returncode, command)
     if not boxes or all(box == (0, 0, SIZE, SIZE) for box in boxes):
         raise ValueError(f"No transparent character canvas: {path}")
     return boxes
@@ -54,24 +60,26 @@ def build(skin, ffmpeg):
     foot = round(median(box[3] for box in boxes["relax"]))
     offsets = {key: foot - round(median(box[3] for box in action_boxes)) if key in ("sit", "sleep") else 0
                for key, action_boxes in boxes.items()}
-    half = min(SIZE // 2, 2 + max(max(SIZE // 2 - left, right - SIZE // 2)
+    padding = round(2 * SIZE / REFERENCE_SIZE)
+    half = min(SIZE // 2, padding + max(max(SIZE // 2 - left, right - SIZE // 2)
                                   for group in boxes.values() for left, _, right, _ in group))
-    top = min(y1 + offsets[key] for key, group in boxes.items() for _, y1, _, _ in group) - 2
-    bottom = max(y2 + offsets[key] for key, group in boxes.items() for _, _, _, y2 in group) + 2
+    top = min(y1 + offsets[key] for key, group in boxes.items() for _, y1, _, _ in group) - padding
+    bottom = max(y2 + offsets[key] for key, group in boxes.items() for _, _, _, y2 in group) + padding
     width, height = half * 2, bottom - top
     render = skin / "render"
     render.mkdir(exist_ok=True)
-    index = {"schema_version": CACHE_SCHEMA, "size": [width, height], "anchor": [half, foot - top], "clips": {}}
+    index = {"schema_version": CACHE_SCHEMA, "size": [width, height], "anchor": [half, foot - top],
+             "pixel_ratio": SIZE / REFERENCE_SIZE, "clips": {}}
     for key, path in sources.items():
         target = render / f"{key}.webp"
         filters = (
-            f"fps={FPS},scale={SIZE}:{SIZE},format=rgba,"
+            f"fps={FPS},scale={SIZE}:{SIZE}:flags=lanczos,format=rgba,"
             f"pad=iw:ih*3:0:{SIZE + offsets[key]}:color=black@0,"
             f"crop={width}:{height}:{SIZE // 2 - half}:{SIZE + top}:exact=1,setsar=1"
         )
         subprocess.run(decode(ffmpeg, path) + [
-            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-quality", "87",
-            "-compression_level", "4", "-pix_fmt", "yuva420p", "-loop", "1", str(target),
+            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "1",
+            "-compression_level", "3", "-pix_fmt", "bgra", "-loop", "1", str(target),
         ], check=True)
         index["clips"][key] = {"source_sha256": asset_hash(path), "cache_sha256": asset_hash(target)}
     (render / "manifest.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")

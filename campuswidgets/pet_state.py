@@ -23,6 +23,7 @@ class PetOptions:
     auto_sleep: bool = True
     sleep_idle: int = 600
     size_percent: int = 100
+    bubbles: bool = True
 
     @classmethod
     def load(cls, settings):
