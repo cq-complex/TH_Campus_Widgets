@@ -49,6 +49,7 @@
     "interface.语气预览": "日程提醒预览",
     "pomodoro.focus_note": "先把一项任务做得顺手，别在几个窗口之间来回切。",
     "pomodoro.break_note": "放下手机走走。休息的体验，也值得做舒服一点。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。放下手机走走。休息的体验，也值得做舒服一点。",
     "pomodoro.focus_done": "这一段收工，给自己留一段真正能感到放松的时间。",
     "pomodoro.break_done": "休息完，按你舒服的节奏重启下一段。",
     "sleep.schedule_has_classes": "早起要做什么最好简单点。照课表把第一节的东西放好，剩下留给睡眠。",

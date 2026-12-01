@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "把手头能做的一块先拼好，其他件摊在旁边。",
     "pomodoro.break_note": "拿手指敲敲桌子就好，别继续拧零件啦。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。拿手指敲敲桌子就好，别继续拧零件啦。",
     "pomodoro.focus_done": "这部分拼起来了！先把松动的地方标好，再离桌。",
     "pomodoro.break_done": "桌面还留着前一轮的图纸，现在选下一处继续。",
     "sleep.schedule_has_classes": "把第一节要用的东西装进盒子，省得早起先翻一遍零件。",

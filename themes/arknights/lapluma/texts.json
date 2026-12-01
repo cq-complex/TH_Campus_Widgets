@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "手先放轻。这一段，练熟眼前这一遍就好。",
     "pomodoro.break_note": "刀放稳了就歇歇手吧，钟会继续走。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。刀放稳了就歇歇手吧，钟会继续走。",
     "pomodoro.focus_done": "这遍做完了。留个记号，下一遍等会儿再做。",
     "pomodoro.break_done": "好了。想的话，我们从刚才最生疏的地方再来一遍。",
     "sleep.schedule_has_classes": "只看第一节就好。书放稳了，我们把灯轻轻关掉吧。",

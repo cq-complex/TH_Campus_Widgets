@@ -30,7 +30,8 @@ FIELDS.update({
         "remove_event_question": "name", "remove_term_question": "name", "term_list_detail": "start weeks",
         "widget.0": "time", "pomodoro.totals": "focus break", "pomodoro.end_time": "phase clock",
         "timetable.current_period": "name", "sleep.schedule_today": "day", "sleep.schedule_tomorrow": "day",
-        "routine.wake_greeting": "time", "todo.confirm_delete": "name", "todo.confirm_item": "name",
+        "routine.wake_greeting": "time", "routine.sleep_shortfall": "duration",
+        "todo.confirm_delete": "name", "todo.confirm_item": "name",
     }.items()
 })
 FIELDS.update({f"event_countdown.{i}": frozenset(("action",)) for i in range(4)})
@@ -45,6 +46,7 @@ PERSONAL.update(("test_message", "empty_courses", "countdown_day", "quota_reset"
 PERSONAL.update(("pomodoro.focus_note", "pomodoro.break_note", "pomodoro.focus_done", "pomodoro.break_done"))
 PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
+PERSONAL.add("routine.sleep_shortfall")
 
 
 def placeholders(key, template):

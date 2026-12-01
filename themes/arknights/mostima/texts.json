@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "把这段时间借给一件事，先收好其他邀请。",
     "pomodoro.break_note": "让我替你看一会儿钟，你去看看外面。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。让我替你看一会儿钟，你去看看外面。",
     "pomodoro.focus_done": "借来的这段已经走完。记下走到哪，再去歇。",
     "pomodoro.break_done": "时针继续往前，你决定下一小段借给什么。",
     "sleep.schedule_has_classes": "给第一节留好路上的时间。其余指针，可以暂时由我替你看着。",

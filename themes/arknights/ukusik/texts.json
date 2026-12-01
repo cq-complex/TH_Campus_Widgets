@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "别把纸堆围成窝呀，先叼出最上面那一页。",
     "pomodoro.break_note": "挪挪地方，眼睛也能飞出去一会儿。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。挪挪地方，眼睛也能飞出去一会儿。",
     "pomodoro.focus_done": "你找到的那点线索记好啦？钟响了，先歇！",
     "pomodoro.break_done": "歇完可以回来，刚才那张纸还在原处呢。",
     "sleep.schedule_has_classes": "最靠前那张纸上写着第一节呢！把要带的叼……不，装进书包吧。",

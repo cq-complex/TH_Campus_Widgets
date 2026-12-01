@@ -97,7 +97,8 @@ class TimelineView(QGraphicsView):
             y = self.y(lane.start)
             height = max(metrics.height() + 3, self.y(lane.finish) - y - 2)
             available = max(1, column_width - 5)
-            color = QColor({"course": colors["accent"], "todo": "#459f82"}.get(
+            color = QColor({"course": colors["accent"], "todo": "#459f82",
+                            "sleep_plan": "#7561b0", "sleep_actual": "#367eb5"}.get(
                 entry.kind, "#b46ed3" if entry.end else "#df974b"))
             interval = entry.end is not None
             fill = QColor(blend(colors["bg"], color.name(), 0.17)) if interval else QColor(colors["bg"])
@@ -178,7 +179,8 @@ class TimelineDialog(QDialog):
     def load(self):
         self.start, self.end = day_bounds(self.day.date().toPython())
         try:
-            self.entries, dense = day_schedule(self.owner.store, self.start.date(), include_study=True)
+            self.entries, dense = day_schedule(self.owner.store, self.start.date(), include_study=True,
+                                               sleep_plan=self.owner.sleep_plan())
         except sqlite3.Error:
             self.hint.setText("无法读取日程，详情见日志。")
             logging.exception("Could not load timeline")

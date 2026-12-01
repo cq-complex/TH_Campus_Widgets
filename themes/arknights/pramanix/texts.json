@@ -46,6 +46,7 @@
     "interface.语气预览": "便笺预览",
     "pomodoro.focus_note": "钟声还远，先静下心读眼前这段。",
     "pomodoro.break_note": "听一会儿风吧，把惦记的事先搁在案上。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。听一会儿风吧，把惦记的事先搁在案上。",
     "pomodoro.focus_done": "这一段到这里。合上书，让心绪慢慢安静下来。",
     "pomodoro.break_done": "钟声又近了；下一段从最清楚的那句话开始。",
     "sleep.schedule_has_classes": "看清第一节开始之时，再让书页与钟声一同安静下来。",

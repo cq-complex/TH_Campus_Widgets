@@ -42,6 +42,7 @@
     "reset_note.2": "如果已经想好了，就在这里确认吧。",
     "pomodoro.focus_note": "这一小段是你自己的时间，我们专心走完它。",
     "pomodoro.break_note": "现在去看看天空吧，哪怕只看一会儿。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。现在去看看天空吧，哪怕只看一会儿。",
     "pomodoro.focus_done": "走到这里已经很好了，留下一个记号，我们等会儿再出发。",
     "pomodoro.break_done": "休息过了，下一段去哪里，就听你的。",
     "sleep.schedule_has_classes": "我们先确认最早那一站的教室，再把够用的东西放在手边吧。",

@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "只听这一条旋律，暂时别给杂音找意义。",
     "pomodoro.break_note": "给旋律留个休止，再听听自己的呼吸。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。给旋律留个休止，再听听自己的呼吸。",
     "pomodoro.focus_done": "这一乐句收住了。先闭上谱，别急着解释它。",
     "pomodoro.break_done": "休止结束。等你选好下一段，再落第一个音。",
     "sleep.schedule_has_classes": "先记住第一节的起拍，余下的音节留到清晨。",

@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "一趟只追一个方向，把力气留给真要走的那段。",
     "pomodoro.break_note": "坐稳些，别让潮声催你起身。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。坐稳些，别让潮声催你起身。",
     "pomodoro.focus_done": "走过这段了，把岸标记下来，停一会儿。",
     "pomodoro.break_done": "潮声小了。下一趟走哪条路，你想好了就起身。",
     "sleep.schedule_has_classes": "先认好最早要走的那段路，把东西收拢，夜里别再来回走。",

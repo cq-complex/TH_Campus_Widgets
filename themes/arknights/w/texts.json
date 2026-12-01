@@ -49,6 +49,7 @@
     "interface.语气预览": "便条预览",
     "pomodoro.focus_note": "挑一个最碍事的目标，先处理那个。",
     "pomodoro.break_note": "呼，别盯着进度条，暂时把耳朵和眼睛借给自己。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。呼，别盯着进度条，暂时把耳朵和眼睛借给自己。",
     "pomodoro.focus_done": "这一段收工。残余麻烦写在纸上，待会儿再拆。",
     "pomodoro.break_done": "时间到。下一轮先看你留的那张纸。",
     "sleep.schedule_has_classes": "第一节的地点别看错。把东西丢进包里，夜班就此收工。",

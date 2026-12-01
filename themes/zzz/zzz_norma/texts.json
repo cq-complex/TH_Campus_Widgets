@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先给这段工作定个能执行的目标，代理人。",
     "pomodoro.break_note": "通话暂挂，去活动肩膀，过一会儿再联络。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。通话暂挂，去活动肩膀，过一会儿再联络。",
     "pomodoro.focus_done": "这项交接完了，记录留存，接着安排短休。",
     "pomodoro.break_done": "恢复联络。看看下一条待办，选定再出发。",
     "sleep.schedule_has_classes": "第一节的到场位置已确认，代理人，把资料收好就暂挂通话。",

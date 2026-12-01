@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "只拆这一处接头，先查清是哪里有响动。",
     "pomodoro.break_note": "机器熄火，人也出去吹吹风。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。机器熄火，人也出去吹吹风。",
     "pomodoro.focus_done": "这一轮运转正常。把调过的参数记下再收工具。",
     "pomodoro.break_done": "先听一下空转声，确认之后再挑下一处调试。",
     "sleep.schedule_has_classes": "第一节需要的东西先集中好，别等脚踩到门口才找工具。",

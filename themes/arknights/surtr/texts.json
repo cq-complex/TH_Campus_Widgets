@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "这一轮只做手里的事，其他都留在门外。",
     "pomodoro.break_note": "冰淇淋要化了。现在可以放下笔。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。冰淇淋要化了。现在可以放下笔。",
     "pomodoro.focus_done": "这段到此为止。把该存的存好，再去休息。",
     "pomodoro.break_done": "歇过了就挑下一件，先说清你打算做到哪里。",
     "sleep.schedule_has_classes": "记住第一节在哪儿。冰淇淋可以留到下课再吃。",

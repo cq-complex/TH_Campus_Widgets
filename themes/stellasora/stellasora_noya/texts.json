@@ -42,6 +42,7 @@
     "reset_note.2": "准备好从新地图出发了吗？",
     "pomodoro.focus_note": "背包先别开满啦，展示一件这轮想做的事就够。",
     "pomodoro.break_note": "在路标边歇脚吧，顺便看看周围有什么新鲜的。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。在路标边歇脚吧，顺便看看周围有什么新鲜的。",
     "pomodoro.focus_done": "找到路标啦！把它画在纸上，再倒回去坐一会儿。",
     "pomodoro.break_done": "好像可以出发了，这次给地图添哪一小段？",
     "sleep.schedule_has_classes": "先在课堂地图上画好第一站，别让明早的行囊落下一本书！",

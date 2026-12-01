@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "别急着翻底牌，先把最不起眼的细节看明白。",
     "pomodoro.break_note": "棋子都在桌上，先去让头脑凉下来。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。棋子都在桌上，先去让头脑凉下来。",
     "pomodoro.focus_done": "本段留档。把还拿不准的那张牌扣好再歇。",
     "pomodoro.break_done": "下一轮可以开始了，你想先翻哪一张？",
     "sleep.schedule_has_classes": "先把最早那一格核对清楚。其余日程不妨晚几个小时再揭开。",

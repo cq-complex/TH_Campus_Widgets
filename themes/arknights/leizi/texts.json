@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先把事实认定清楚，旁证暂且列在一边。",
     "pomodoro.break_note": "暂缓审阅，目光离开案卷。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂缓审阅，目光离开案卷。",
     "pomodoro.focus_done": "这一节核对已毕，笔录收好，再去休息。",
     "pomodoro.break_done": "返回案前时，从尚未核实的一条起。",
     "sleep.schedule_has_classes": "先核准第一节的时间、地点。既已核清，今日可先收案。",

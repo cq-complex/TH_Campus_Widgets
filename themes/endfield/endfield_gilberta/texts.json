@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员，这趟只送手里这份资料，别多装一箱。",
     "pomodoro.break_note": "轻装停靠，沿路看看远处，让眼睛也出个门。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。轻装停靠，沿路看看远处，让眼睛也出个门。",
     "pomodoro.focus_done": "送达了！保存签收信息，下一程等你歇好再定。",
     "pomodoro.break_done": "好啦，下一批有什么，先挑一件装进包里。",
     "sleep.schedule_has_classes": "管理员，第一份到场清单放在行囊上面了。补给就位，这趟可以停靠。",

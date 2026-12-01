@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "把这段要完成的目标说清楚，然后执行。",
     "pomodoro.break_note": "到休整时间。检查肩背，补点水。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。到休整时间。检查肩背，补点水。",
     "pomodoro.focus_done": "这一段行动结束。交代未完事项，再解散。",
     "pomodoro.break_done": "整队前确认状态。可以承受的任务才排进下一段。",
     "sleep.schedule_has_classes": "确认第一节的到场要求，物品就位后便进入休整。",

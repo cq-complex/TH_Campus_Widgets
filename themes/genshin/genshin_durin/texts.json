@@ -52,6 +52,7 @@
     "interface.语气预览": "童话书签预览",
     "pomodoro.focus_note": "旅行者，这一页我们慢慢读，别一下翻到大结局。",
     "pomodoro.break_note": "书页夹好啦，一起去看看窗外有什么吧。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。书页夹好啦，一起去看看窗外有什么吧。",
     "pomodoro.focus_done": "这段故事读完了，我会记住停下来的地方。",
     "pomodoro.break_done": "你回来了吗？下一页我留着，等你选什么时候读。",
     "sleep.schedule_has_classes": "旅行者，第一节课像故事的第一行！看清地点，再夹上书签睡吧。",

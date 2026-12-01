@@ -1,0 +1,86 @@
+import json
+from datetime import date, datetime, time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from campuswidgets.calendar_schedule import schedule_range
+from campuswidgets.data import Store
+from campuswidgets.retention import Retention
+from campuswidgets.sleep_analysis import LONG, make_record, sleep_summary
+
+
+class SleepTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(Path(":memory:"))
+        self.addCleanup(self.store.db.close)
+        self.day = date(2026, 12, 1)
+        self.night = make_record(self.day, LONG, "23:30", "07:30", "02:00–02:20",
+                                 {"average_hrv_ms": "42"}, {"time_in_bed_seconds": ("8", "15")})
+        self.nap = dict(type="short", start="2026-12-01T13:20:00", end="2026-12-01T13:35:00")
+
+    def test_legacy_formats_are_previewed_preserved_and_deduplicated(self):
+        raw = {**self.night, "device_extension": {"algorithm": 2}}
+        payload = {"records": {"legacy-key": raw, "nap": self.nap},
+                   "daily_ratings": {self.day.isoformat(): {"sleep_score": 87}}}
+        result = self.store.sleep.import_data(payload, preview=True)
+        self.assertEqual((result["added"], result["ratings"], result["invalid"]), (2, 1, []))
+        self.assertFalse(self.store.sleep.records())
+        with self.store.sleep.transaction():
+            self.store.sleep.import_data(payload)
+        previous = self.store.sleep.records()
+        self.assertEqual(previous["legacy-key"], raw)
+        with self.store.sleep.transaction():
+            result = self.store.sleep.import_data({"records": [raw, self.nap]})
+        self.assertEqual(result["duplicate"], 2)
+        self.assertEqual(previous, self.store.sleep.records())
+
+    def test_bad_import_keeps_all_local_data_and_rating_conflicts_are_retained(self):
+        with self.store.sleep.transaction():
+            with self.assertRaises(ValueError):
+                self.store.sleep.import_data({"records": [self.nap, dict(self.nap, end=self.nap["start"])]})
+        self.assertFalse(self.store.sleep.records())
+        day = self.day.isoformat()
+        self.store.sleep.save_rating(day, {"sleep_score": 79})
+        with self.store.sleep.transaction():
+            self.store.sleep.import_data({"records": [], "daily_ratings": {day: {"sleep_score": 91}}})
+        self.assertEqual(self.store.sleep.ratings()[day], {"sleep_score": 79, "legacy_alternatives": [{"sleep_score": 91}]})
+
+    def test_backup_recycles_and_restores_records_and_ratings(self):
+        key = self.store.sleep.save(self.night)
+        self.store.sleep.save_rating(self.day.isoformat(), {"sleep_score": 80})
+        with TemporaryDirectory() as folder:
+            backup = Path(folder) / "backup.json"
+            self.store.export_json(backup)
+            other = Store(Path(":memory:"))
+            self.addCleanup(other.db.close)
+            other.import_json(backup)
+            self.assertEqual(other.sleep.export(), self.store.sleep.export())
+            data = json.loads(backup.read_text(encoding="utf-8"))
+            data["sleep"]["records"]["bad"] = {"type": "long"}
+            backup.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                other.import_json(backup)
+        now = datetime(2026, 12, 1, 16)
+        self.store.sleep.delete(key, now)
+        self.store.sleep.delete(self.day.isoformat(), now, daily=True)
+        self.assertFalse(self.store.sleep.records())
+        self.assertFalse(self.store.sleep.ratings())
+        for item in self.store.recycle_items(Retention(), now):
+            self.store.restore_recycled(item["id"], Retention(), now)
+        self.assertEqual(self.store.sleep.records()[key], self.night)
+        self.assertEqual(self.store.sleep.ratings()[self.day.isoformat()]["sleep_score"], 80)
+
+    def test_cross_midnight_trends_and_timeline_include_distinct_planned_and_actual_entries(self):
+        self.store.sleep.save(self.night)
+        self.store.sleep.save(self.nap)
+        records = self.store.sleep.records()
+        summary = sleep_summary(records, {}, self.day, self.day, 28800, bedtime=time(23), wake_time=time(8))
+        self.assertEqual((summary["nights"], summary["naps"], summary["goal_gap"]), (1, 1, 1200))
+        self.assertEqual(summary["averages"]["start_offset"], 1800)
+        self.assertEqual(summary["averages"]["end_offset"], -1800)
+        entries, _ = schedule_range(self.store, datetime(2026, 11, 30, 23), datetime(2026, 12, 1, 14),
+                                    sleep_plan=(time(23), time(8)))
+        self.assertEqual([row.kind for row in entries], ["sleep_plan", "sleep_actual", "sleep_actual", "sleep_actual"])
+        self.assertEqual(entries[1].end.time(), time(2))
+        self.assertEqual(entries[2].start.time(), time(2, 20))

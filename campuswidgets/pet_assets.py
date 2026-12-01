@@ -21,6 +21,7 @@ PET_TEXTS = {
     "interact": "你好！我在这里陪你。",
     "bedtime": "快到 {time} 了，收拾一下准备休息吧。晚安！",
     "wake": "早上好！{time} 到了，慢慢起床吧。",
+    "shortfall": "今天的主睡眠比个人目标少 {duration}。可以留一点时间休息。",
 }
 
 

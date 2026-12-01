@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先冲准一个路标，别被旁支的好东西勾走。",
     "pomodoro.break_note": "停在背风处，给自己留口喘气的工夫。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。停在背风处，给自己留口喘气的工夫。",
     "pomodoro.focus_done": "到地方了。捡起成果，下一段等歇够再跑。",
     "pomodoro.break_done": "快慢由你定，下一段先看清地形。",
     "sleep.schedule_has_classes": "看准第一个路标，收好要带的东西。今晚别省那一觉。",

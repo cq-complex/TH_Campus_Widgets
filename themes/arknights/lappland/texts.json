@@ -45,6 +45,7 @@
     "interface.语气预览": "节目预告",
     "pomodoro.focus_note": "幕布已经拉开，主角只能有一个。挑好再演。",
     "pomodoro.break_note": "幕间！把没演完的那段留在舞台上。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。幕间！把没演完的那段留在舞台上。",
     "pomodoro.focus_done": "这幕可以落了，别把返场也算进来。",
     "pomodoro.break_done": "观众席安静了。下一幕由你决定从哪里开。",
     "sleep.schedule_has_classes": "下一场的开幕时间就在这里，别顺手在睡前给自己加戏。",

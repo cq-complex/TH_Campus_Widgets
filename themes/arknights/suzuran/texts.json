@@ -45,6 +45,7 @@
     "event_reminder.school": "博士，学校活动「{name}」在 {due}{place}。可以先看看通知，确认要带什么。",
     "pomodoro.focus_note": "博士，我给最重要的那一页夹了片小叶子。",
     "pomodoro.break_note": "休息一下吧，小花也要有晒太阳的时间。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。休息一下吧，小花也要有晒太阳的时间。",
     "pomodoro.focus_done": "这件事记好了！可以先把笔轻轻放下。",
     "pomodoro.break_done": "小叶子还夹在原处。想继续时，从那里开始就好。",
     "sleep.schedule_has_classes": "我把第一节课圈在小花旁边了，您确认一下教室就可以睡啦。",

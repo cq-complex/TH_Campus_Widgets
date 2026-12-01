@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "这一轮先做最碍事的那件，别跟清单比谁嗓门大。",
     "pomodoro.break_note": "计时还在走，去歇着，没人要你站岗。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。计时还在走，去歇着，没人要你站岗。",
     "pomodoro.focus_done": "这一段够了。东西存好，休息去。",
     "pomodoro.break_done": "铃响了。下一段做什么，由你自己拍板。",
     "sleep.schedule_has_classes": "把最早那节看准了就关灯，别在睡前把整天的事都扛上。",

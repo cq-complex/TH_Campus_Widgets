@@ -44,6 +44,7 @@
     "event_reminder.school": "学校活动「{name}」定于 {due}{place}。请核对签到安排，再决定何时出门。",
     "pomodoro.focus_note": "先把这页要核对的段落圈起来，我等你看完。",
     "pomodoro.break_note": "窗边正好有个空位。到那儿坐坐，不必带着清单。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。窗边正好有个空位。到那儿坐坐，不必带着清单。",
     "pomodoro.focus_done": "本页核对完了。所需材料收好，稍后再翻。",
     "pomodoro.break_done": "休息时间到了，下一页从你夹好的地方开始。",
     "sleep.schedule_has_classes": "我替你把第一页夹好了，睡前只要核准这间教室。",

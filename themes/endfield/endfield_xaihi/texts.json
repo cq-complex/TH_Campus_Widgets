@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员，把这次校验限制在一条可读的信号上。",
     "pomodoro.break_note": "暂停测量。环境噪声留给仪表，人可以安静一会儿。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停测量。环境噪声留给仪表，人可以安静一会儿。",
     "pomodoro.focus_done": "信号已记下，是否复测可以等休息结束再决定。",
     "pomodoro.break_done": "校验窗口再次开放，请选择下一条输入。",
     "sleep.schedule_has_classes": "请核验最早的课堂信号以及地点，之后可以关闭监听。",

@@ -44,6 +44,7 @@
     "interface.语气预览": "联络用语",
     "pomodoro.focus_note": "先听这一小节的节拍，余音不必逐一追。",
     "pomodoro.break_note": "给乐句留一道停顿，呼吸自然一点。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。给乐句留一道停顿，呼吸自然一点。",
     "pomodoro.focus_done": "这小节奏完了，在谱上点个记号就歇。",
     "pomodoro.break_done": "尾音散尽。下一句从你听得最清楚的音起。",
     "sleep.schedule_has_classes": "记住第一节的拍点就够了，其余谱子等天亮再翻。",

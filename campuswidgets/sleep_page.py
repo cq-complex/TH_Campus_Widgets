@@ -1,0 +1,576 @@
+"""PySide6 sleep journal, migration preview, and trends."""
+
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta
+import json
+from pathlib import Path
+import sqlite3
+
+from PySide6.QtCore import QDate, QTime, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHeaderView,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+    QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget,
+)
+
+from .interface_copy import choose_file, message
+from .sleep_analysis import (
+    BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
+    display_duration, optional_number, sleep_breakdown, sleep_continuity, sleep_guidance, sleep_interval, sleep_summary,
+)
+from .sleep_store import normalize_record
+
+FIELDS = (*METRICS, (HRV_BASELINE[0], "个人 HRV 基线下限（ms）"), (HRV_BASELINE[1], "个人 HRV 基线上限（ms）"),
+          ("fatigue", "醒后疲劳（0–10）"), ("sleepiness", "醒后困倦（0–10）"))
+LENGTHS = ((BED_TIME, "卧床"), *STAGES)
+TREND = (("sleep_seconds", "实际睡眠（小时）"), (BED_TIME, "卧床（小时）"),
+         ("sleep_efficiency_percent", "效率（%）"), ("start_offset", "入睡偏差（分钟）"),
+         ("end_offset", "起床偏差（分钟）"), ("awakening_count", "夜醒次数"),
+         ("awake_seconds", "清醒（分钟）"), ("nap_seconds", "短睡眠（分钟）"),
+         *tuple((key, label + "（分钟）") for key, label in STAGES), *FIELDS, *RATINGS)
+
+
+def date_field(day):
+    field = QDateEdit(QDate(day.year, day.month, day.day), calendarPopup=True)
+    field.setDisplayFormat("yyyy-MM-dd")
+    field.setMinimumDate(QDate(1900, 1, 2))
+    field.setMaximumDate(QDate(9998, 12, 31))
+    return field
+
+
+def buttons(dialog, layout, *, read_only=False):
+    types = QDialogButtonBox.StandardButton
+    box = QDialogButtonBox(types.Close if read_only else types.Save | types.Cancel)
+    for kind, label in ((types.Close, "关闭"), (types.Save, "保存"), (types.Cancel, "取消")):
+        if box.button(kind):
+            box.button(kind).setText(label)
+    box.accepted.connect(dialog.accept)
+    box.rejected.connect(dialog.reject)
+    layout.addWidget(box)
+    return box
+
+
+class SleepEditor(QDialog):
+    def __init__(self, parent, previous):
+        super().__init__(parent)
+        self.setWindowTitle("编辑睡眠" if previous else "记录睡眠")
+        self.resize(475, 585)
+        self.previous = previous or {}
+        previous = self.previous
+        start = datetime.fromisoformat(previous.get("start", "2000-01-01T23:00:00"))
+        end = datetime.fromisoformat(previous["end"]) if previous else datetime.combine(date.today(), time(7))
+        outer = QVBoxLayout(self)
+        area = QScrollArea(widgetResizable=True)
+        page = QWidget()
+        form = QFormLayout(page)
+        self.kind = QComboBox()
+        self.kind.addItems([LONG, SHORT])
+        self.kind.setCurrentIndex(previous.get("type") == "short")
+        self.day = date_field(end.date())
+        self.start, self.end = (QTimeEdit(QTime(t.hour, t.minute, t.second)) for t in (start, end))
+        for clock in (self.start, self.end):
+            clock.setDisplayFormat("HH:mm:ss")
+        form.addRow("类型", self.kind)
+        form.addRow("醒来日期", self.day)
+        form.addRow("开始时间", self.start)
+        form.addRow("结束时间", self.end)
+        hint = QLabel("开始晚于结束时，开始时间属于前一天。", wordWrap=True)
+        form.addRow(hint)
+        self.awake = QPlainTextEdit("\n".join(f"{item['start'][11:]}–{item['end'][11:]}"
+                                               for item in previous.get("awakenings", [])))
+        self.awake.setPlaceholderText("每行一个区间，例如 02:10–02:20")
+        self.awake.setFixedHeight(70)
+        form.addRow("清醒区间", self.awake)
+        self.values = {}
+        for key, label in (*tuple((key, label + "（分钟）") for key, label in LENGTHS), *FIELDS):
+            value = previous.get(key)
+            if key == BED_TIME and previous.get("time_in_bed_source") != "manual":
+                value = None
+            if value is not None and key in dict(LENGTHS):
+                value = value / 60
+            self.values[key] = QLineEdit("" if value is None else str(value))
+            form.addRow(label, self.values[key])
+        self.feeling = QPlainTextEdit(previous.get("feeling", ""))
+        self.feeling.setFixedHeight(72)
+        form.addRow("睡眠感受", self.feeling)
+        area.setWidget(page)
+        outer.addWidget(area)
+        self.error = QLabel(wordWrap=True)
+        outer.addWidget(self.error)
+        buttons(self, outer)
+
+    def accept(self):
+        try:
+            start, end = sleep_interval(self.day.date().toPython(), self.start.time().toString("HH:mm:ss"),
+                                        self.end.time().toString("HH:mm:ss"))
+            raw = dict(self.previous)
+            raw.update(type="short" if self.kind.currentIndex() else "long", start=start.isoformat(), end=end.isoformat(),
+                       awakenings=[dict(start=a.isoformat(), end=b.isoformat())
+                                   for a, b in awakening_intervals(self.awake.toPlainText(), start, end)],
+                       feeling=self.feeling.toPlainText())
+            raw.pop("time_in_bed_source", None)
+            for key, label in (*LENGTHS, *FIELDS):
+                raw.pop(key, None)
+                value = optional_number(self.values[key].text(), label, 2880 if key in dict(LENGTHS) else None)
+                if value is not None:
+                    raw[key] = round(value * 60) if key in dict(LENGTHS) else value
+                    if key == BED_TIME:
+                        raw["time_in_bed_source"] = "manual"
+            self.record = normalize_record(raw)
+        except (ValueError, OverflowError) as error:
+            self.error.setText(str(error))
+            return
+        super().accept()
+
+
+class TrendPlot(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.values = []
+        self.setMinimumHeight(135)
+        self.setAccessibleName("睡眠趋势图")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = self.rect().adjusted(52, 15, -15, -28)
+        values = self.values
+        points = [value for _, value in values if value is not None]
+        ink = self.palette().text().color()
+        painter.setPen(ink)
+        if not points:
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "该时段没有此指标的记录")
+            return
+        low, high = min(0, min(points)), max(points)
+        if high == low:
+            high = low + 1
+        for i in range(3):
+            y = box.bottom() - round(box.height() * i / 2)
+            painter.setPen(self.palette().mid().color())
+            painter.drawLine(box.left(), y, box.right(), y)
+            painter.setPen(ink)
+            painter.drawText(3, y + 4, f"{low + (high - low) * i / 2:.3g}")
+        previous = None
+        span = max(1, (values[-1][0] - values[0][0]).days)
+        for day, value in values:
+            x = box.left() + round(box.width() * (day - values[0][0]).days / span)
+            if value is None:
+                previous = None
+                continue
+            y = box.bottom() - round(box.height() * (value - low) / (high - low))
+            painter.setPen(QPen(QColor("#2d91cd"), 2))
+            if previous and (day - previous[0]).days == 1:
+                painter.drawLine(previous[1], previous[2], x, y)
+            painter.drawEllipse(x - 2, y - 2, 4, 4)
+            previous = day, x, y
+        painter.setPen(ink)
+        painter.drawText(box.left(), self.height() - 7, values[0][0].strftime("%m-%d"))
+        if span > 1:
+            painter.drawText(box.right() - 41, self.height() - 7, values[-1][0].strftime("%m-%d"))
+
+
+class SleepStrip(QWidget):
+    def __init__(self, record):
+        super().__init__()
+        self.record = record
+        self.setFixedHeight(22)
+        self.setAccessibleName("蓝色为实际睡眠，橙色为清醒区间")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        start, end = (datetime.fromisoformat(self.record[key]) for key in ("start", "end"))
+        span = (end - start).total_seconds()
+        band = self.rect().adjusted(0, 3, 0, -3)
+        painter.fillRect(band, QColor("#367eb5"))
+        for row in self.record.get("awakenings", []):
+            left, right = (round(band.width() * (datetime.fromisoformat(row[key]) - start).total_seconds() / span)
+                           for key in ("start", "end"))
+            painter.fillRect(left, band.y(), max(1, right - left), band.height(), QColor("#ce8137"))
+
+
+class SleepPage(QWidget):
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self.store = owner.store.sleep
+        self.last_pet_check = None
+        layout = QVBoxLayout(self)
+        self.tab = QTabWidget()
+        layout.addWidget(self.tab)
+        records = QWidget()
+        self.tab.addTab(records, "记录")
+        box = QVBoxLayout(records)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(("醒来日期", "类型", "时段", "实际睡眠"))
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.cellDoubleClicked.connect(lambda *_: self.edit())
+        box.addWidget(self.table)
+        for actions in (
+            (("记录", lambda: self.edit(new=True)), ("编辑", self.edit), ("移入回收站", self.discard), ("单次分析", self.single)),
+            (("每日评分", self.ratings), ("导入 JSON…", self.import_file), ("预览 / 导出 JSON…", self.export_range)),
+        ):
+            line = QHBoxLayout()
+            for label, callback in actions:
+                button = QPushButton(label)
+                button.clicked.connect(callback)
+                line.addWidget(button)
+            line.addStretch()
+            box.addLayout(line)
+        trends = QWidget()
+        self.tab.addTab(trends, "趋势与作息")
+        body = QVBoxLayout(trends)
+        filters = QHBoxLayout()
+        self.period = QComboBox()
+        for days in (3, 7, 14, 30):
+            self.period.addItem(f"最近 {days} 天", days)
+        self.period.addItem("自定义", None)
+        self.period.setCurrentIndex(1)
+        self.first, self.last = date_field(date.today() - timedelta(days=6)), date_field(date.today())
+        for widget in (self.period, self.first, self.last):
+            filters.addWidget(widget)
+        body.addLayout(filters)
+        choices = QHBoxLayout()
+        self.trend_metric = QComboBox()
+        for key, label in TREND:
+            self.trend_metric.addItem(label, key)
+        choices.addWidget(self.trend_metric, 1)
+        plan = QPushButton("作息计划与目标…")
+        plan.clicked.connect(self.plan)
+        choices.addWidget(plan)
+        body.addLayout(choices)
+        self.plot = TrendPlot()
+        body.addWidget(self.plot)
+        self.report = QPlainTextEdit(readOnly=True)
+        body.addWidget(self.report, 1)
+        for signal in (self.period.currentIndexChanged, self.first.dateChanged, self.last.dateChanged,
+                       self.trend_metric.currentIndexChanged):
+            signal.connect(self.trends)
+        self.refresh()
+
+    def selected(self):
+        row = self.table.currentRow()
+        return self.keys[row] if 0 <= row < len(self.keys) else None
+
+    def refresh(self, key=None):
+        self.rows = self.store.records()
+        self.keys = list(reversed(self.rows))
+        self.table.setRowCount(len(self.keys))
+        for i, id_ in enumerate(self.keys):
+            row = self.rows[id_]
+            period = f"{row['start'][11:16]}–{row['end'][11:16]}"
+            if row["start"][:10] != row["end"][:10]:
+                period = "前日 " + period
+            for col, value in enumerate((row["end"][:10], LONG if row["type"] == "long" else SHORT,
+                                         period, display_duration(row["sleep_seconds"]))):
+                self.table.setItem(i, col, QTableWidgetItem(value))
+        if key in self.keys:
+            self.table.selectRow(self.keys.index(key))
+        self.trends()
+
+    def edit(self, checked=False, *, new=False):
+        key = None if new else self.selected()
+        if not new and key is None:
+            return
+        editor = SleepEditor(self, self.rows.get(key))
+        if self.owner.exec_dialog(editor):
+            try:
+                new_key = self.store.save(editor.record, key)
+            except (ValueError, sqlite3.Error):
+                message(self, "warning", "睡眠管理", "未能保存睡眠记录。")
+            else:
+                self.refresh(new_key)
+                self.owner.update_countdowns(datetime.now(), force=True)
+        editor.deleteLater()
+
+    def discard(self):
+        key = self.selected()
+        if key and QMessageBox.question(self, "睡眠管理", "将选中的睡眠记录移入回收站？") == QMessageBox.StandardButton.Yes:
+            self.owner.perform(lambda: self.store.delete(key, datetime.now()), parent=self)
+            self.refresh()
+            self.owner.update_countdowns(datetime.now(), force=True)
+
+    def _read_view(self, title, content, record=None):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.resize(540, 470)
+        layout = QVBoxLayout(dialog)
+        if record is not None:
+            layout.addWidget(QLabel("实际睡眠（蓝色） · 清醒区间（橙色）"))
+            layout.addWidget(SleepStrip(record))
+        field = QPlainTextEdit(content, readOnly=True)
+        layout.addWidget(field)
+        buttons(dialog, layout, read_only=True)
+        self.owner.exec_dialog(dialog)
+        dialog.deleteLater()
+
+    def single(self):
+        key = self.selected()
+        if not key:
+            return
+        row = self.rows[key]
+        longest, awake = sleep_continuity(row)
+        lines = [f"{row['start']} 至 {row['end']}", f"卧床 {display_duration(row[BED_TIME])}",
+                 f"实际睡眠 {display_duration(row['sleep_seconds'])} · 效率 {row['sleep_efficiency_percent']:g}%",
+                 f"夜醒 {row['awakening_count']} 次 · 最长清醒 {display_duration(awake)}",
+                 f"最长连续睡眠 {display_duration(longest)}", "", "阶段      时长      占实际睡眠 / 占起止区间"]
+        lines.extend("    ".join(parts) for parts in sleep_breakdown(row))
+        stage_total = sum(row.get(stage, 0) for stage, _ in STAGES)
+        if stage_total > row["sleep_seconds"]:
+            lines.append(f"已记录阶段合计超过实际睡眠 {display_duration(stage_total - row['sleep_seconds'])}，"
+                         "可核对设备记录。")
+        elif all(stage in row for stage, _ in STAGES) and stage_total < row["sleep_seconds"]:
+            lines.append(f"阶段合计比实际睡眠少 {display_duration(row['sleep_seconds'] - stage_total)}。")
+        lines.extend(f"{label}  {row[key]:g}" for key, label in FIELDS if key in row)
+        if "average_hrv_ms" in row and all(key in row for key in HRV_BASELINE):
+            value = row["average_hrv_ms"]
+            lower, upper = (row[key] for key in HRV_BASELINE)
+            lines.append("HRV " + ("低于基线" if value < lower else "高于基线" if value > upper else "位于基线内"))
+        if row.get("feeling"):
+            lines.extend(("", row["feeling"]))
+        rating = self.store.ratings().get(row["end"][:10], {})
+        lines.extend(f"{label}  {rating[k]:g}" for k, label in RATINGS if k in rating)
+        self._read_view("单次睡眠分析", "\n".join(lines), row)
+
+    def ratings(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("每日睡眠评分")
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        key = self.selected()
+        day = date_field(date.fromisoformat(self.rows[key]["end"][:10]) if key else date.today())
+        form.addRow("日期", day)
+        fields = {key: QLineEdit() for key, label in RATINGS}
+        for key, label in RATINGS:
+            form.addRow(label, fields[key])
+        layout.addLayout(form)
+        remove = QPushButton("将这一天的评分移入回收站")
+        layout.addWidget(remove)
+        controls = buttons(dialog, layout)
+        controls.accepted.disconnect()
+        notice = QLabel(wordWrap=True)
+        layout.addWidget(notice)
+
+        def load():
+            existing = self.store.ratings().get(day.date().toString("yyyy-MM-dd"), {})
+            for key, widget in fields.items():
+                widget.setText(str(existing.get(key, "")))
+            remove.setEnabled(bool(existing))
+
+        def save():
+            date_key = day.date().toString("yyyy-MM-dd")
+            existing = self.store.ratings().get(date_key, {})
+            try:
+                for key, label in RATINGS:
+                    value = optional_number(fields[key].text(), label, 100)
+                    if value is not None:
+                        existing[key] = value
+                    else:
+                        existing.pop(key, None)
+                self.store.save_rating(date_key, existing)
+            except (ValueError, sqlite3.Error) as error:
+                notice.setText(str(error))
+                return
+            dialog.accept()
+
+        def discard():
+            if QMessageBox.question(dialog, "每日评分", "将这一天的评分移入回收站？") == QMessageBox.StandardButton.Yes:
+                self.owner.perform(lambda: self.store.delete(day.date().toString("yyyy-MM-dd"), datetime.now(), daily=True),
+                                   parent=dialog)
+                load()
+
+        controls.accepted.connect(save)
+        remove.clicked.connect(discard)
+        day.dateChanged.connect(load)
+        load()
+        self.owner.exec_dialog(dialog)
+        dialog.deleteLater()
+        self.trends()
+
+    def target(self):
+        return min(1440, max(1, self.owner.settings.value("sleep/goal_minutes", 480, type=int)))
+
+    def tell_pet(self, now):
+        pet = self.owner.desktop_pet
+        if not (self.owner.widgets.options.sleep_enabled and pet.options.enabled and pet.options.bubbles
+                and self.owner.settings.value("sleep/pet_tips", True, type=bool)):
+            return
+        second = now.replace(microsecond=0)
+        if self.last_pet_check == second:
+            return
+        self.last_pet_check = second
+        day = now.date()
+        stamp = day.isoformat()
+        if self.owner.settings.value("sleep/pet_reminded", "", type=str) >= stamp:
+            return
+        if pet.bubble_queue:
+            return
+        try:
+            records = self.store.records(first=day, last=day)
+        except sqlite3.Error:
+            return
+        main = [row["sleep_seconds"] for row in records.values()
+                if row["type"] == "long" and datetime.fromisoformat(row["end"]) <= now]
+        if main and (gap := self.target() * 60 - max(main)) > 0:
+            duration = display_duration(gap)
+            pet.speak("shortfall", duration=duration)
+            self.owner.settings.setValue("sleep/pet_reminded", stamp)
+            self.owner.settings.sync()
+            self.owner.notify("睡眠目标提示", self.owner.copy_text("routine.sleep_shortfall", duration=duration),
+                              page=self.owner.pages.indexOf(self))
+
+    def plan(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("作息计划与目标")
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        options = self.owner.widgets.options
+        bed, wake = (QTimeEdit(QTime.fromString(value, "HH:mm:ss")) for value in (options.bedtime, options.wake_time))
+        for field in (bed, wake):
+            field.setDisplayFormat("HH:mm:ss")
+        target = QSpinBox(minimum=1, maximum=1440, value=self.target(), suffix=" 分钟")
+        form.addRow("计划就寝", bed)
+        form.addRow("计划起床", wake)
+        form.addRow("每日睡眠目标", target)
+        pet_tips = QCheckBox("桌宠提示实际睡眠低于个人目标",
+                             checked=self.owner.settings.value("sleep/pet_tips", True, type=bool))
+        form.addRow(pet_tips)
+        layout.addLayout(form)
+        buttons(dialog, layout)
+        if self.owner.exec_dialog(dialog):
+            self.owner.settings.setValue("sleep/goal_minutes", target.value())
+            self.owner.settings.setValue("sleep/pet_tips", pet_tips.isChecked())
+            self.owner.widgets.configure(replace(options, bedtime=bed.time().toString("HH:mm:ss"),
+                                                 wake_time=wake.time().toString("HH:mm:ss")))
+            self.trends()
+            self.owner.update_countdowns(datetime.now(), force=True)
+        dialog.deleteLater()
+
+    def trends(self):
+        days = self.period.currentData()
+        self.first.setEnabled(days is None)
+        self.last.setEnabled(days is None)
+        first, last = (self.first.date().toPython(), self.last.date().toPython()) if days is None else (
+            date.today() - timedelta(days=days - 1), date.today())
+        if first > last:
+            self.report.setPlainText("结束日期不能早于开始日期。")
+            self.plot.values = []
+            self.plot.update()
+            return
+        options = self.owner.widgets.options
+        summary = sleep_summary(self.store.records(first=first, last=last), self.store.ratings(), first, last,
+                                60 * self.target(), bedtime=time.fromisoformat(options.bedtime),
+                                wake_time=time.fromisoformat(options.wake_time))
+        key = self.trend_metric.currentData()
+        divisor = 3600 if key in ("sleep_seconds", BED_TIME) else 60 if key.endswith(("_seconds", "_offset")) else 1
+        mapping = summary["daily"]
+        chart_days = sorted({first, last, *(date.fromisoformat(day) for day in mapping)})
+        self.plot.values = [(day, value / divisor if (value := mapping.get(day.isoformat(), {}).get(key)) is not None else None)
+                            for day in chart_days]
+        self.plot.update()
+        lines = [f"{first} 至 {last} · 主睡眠 {summary['nights']} 天 · 短睡眠 {summary['naps']} 次",
+                 f"计划就寝 {options.bedtime} · 起床 {options.wake_time} · 目标 {self.target()} 分钟",
+                 "每日主睡眠取醒来日期相同且实际睡眠最长的一条。正偏差表示比计划晚。"]
+        for field, label in (("bedtime_spread", "入睡时间波动"), ("wake_spread", "起床时间波动")):
+            if summary[field] is not None:
+                lines.append(f"{label}  {display_duration(summary[field])}")
+        for item, label in TREND:
+            value = summary["averages"].get(item)
+            if value is not None:
+                scale = 3600 if item in ("sleep_seconds", BED_TIME) else 60 if item.endswith(("_seconds", "_offset")) else 1
+                lines.append(f"平均{label}  {value / scale:.2f}")
+        lines.extend(("", *sleep_guidance(summary), "",
+                      "参考资料：CDC 睡眠概览 · NHLBI 健康睡眠习惯 · AASM 消费级睡眠技术立场声明"))
+        self.report.setPlainText("\n".join(lines))
+
+    def import_file(self):
+        path = choose_file(self, "导入旧版或备份睡眠数据", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+            if isinstance(data, dict) and "version" in data:
+                data = data.get("sleep")
+            preview = self.store.import_data(data, preview=True)
+        except (ValueError, OSError, sqlite3.Error):
+            message(self, "warning", "睡眠导入", "文件无法读取或不符合睡眠 JSON 格式。")
+            return
+        text = f"新增记录 {preview['added']} 条，重复 {preview['duplicate']} 条，评分 {preview['ratings']} 天，冲突保留 {preview['conflicts']} 项。"
+        if preview["invalid"]:
+            self._read_view("睡眠导入校验", text + "\n\n" + "\n".join(preview["invalid"]))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("睡眠导入预览")
+        dialog.resize(505, 410)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(text, wordWrap=True))
+        layout.addWidget(QPlainTextEdit("\n".join(preview["sample"]) or "没有新增的睡眠记录。", readOnly=True))
+        controls = buttons(dialog, layout)
+        controls.button(QDialogButtonBox.StandardButton.Save).setText("合并到本机")
+        approved = self.owner.exec_dialog(dialog)
+        dialog.deleteLater()
+        if not approved:
+            return
+        try:
+            with self.store.transaction():
+                result = self.store.import_data(data)
+        except (ValueError, sqlite3.Error):
+            message(self, "warning", "睡眠导入", "未能导入睡眠记录。")
+            return
+        self.refresh()
+        self.owner.update_countdowns(datetime.now(), force=True)
+        message(self, "information", "睡眠导入", f"已合并 {result['added']} 条睡眠记录和 {result['ratings']} 天评分。")
+
+    def export_range(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("按醒来日期预览和导出")
+        dialog.resize(560, 440)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        all_data = self.store.export()
+        days = sorted(set(all_data["daily_ratings"]) | {row["end"][:10] for row in all_data["records"].values()})
+        first = date_field(date.fromisoformat(days[0]) if days else date.today())
+        last = date_field(date.fromisoformat(days[-1]) if days else date.today())
+        form.addRow("开始日期", first)
+        form.addRow("结束日期", last)
+        layout.addLayout(form)
+        status = QLabel(wordWrap=True)
+        layout.addWidget(status)
+        viewer = QPlainTextEdit(readOnly=True)
+        layout.addWidget(viewer, 1)
+        box = buttons(dialog, layout, read_only=True)
+        save = box.addButton("另存为 JSON…", QDialogButtonBox.ButtonRole.ActionRole)
+
+        def update():
+            begin, end = (field.date().toString("yyyy-MM-dd") for field in (first, last))
+            records = {key: row for key, row in all_data["records"].items() if begin <= row["end"][:10] <= end}
+            ratings = {day: row for day, row in all_data["daily_ratings"].items() if begin <= day <= end}
+            if begin > end:
+                status.setText("结束日期不能早于开始日期。")
+                viewer.clear()
+            else:
+                status.setText(f"睡眠记录 {len(records)} 条 · 每日评分 {len(ratings)} 天")
+                viewer.setPlainText(json.dumps(dict(start_date=begin, end_date=end, records=records,
+                                                     daily_ratings=ratings), ensure_ascii=False, indent=2))
+            save.setEnabled(bool(records or ratings))
+
+        first.dateChanged.connect(update)
+        last.dateChanged.connect(update)
+        save.clicked.connect(lambda: self.export_file(viewer.toPlainText(), parent=dialog))
+        update()
+        self.owner.exec_dialog(dialog)
+        dialog.deleteLater()
+
+    def export_file(self, payload, *, parent):
+        path = choose_file(parent, "导出睡眠数据", "JSON (*.json)", filename="CampusWidgets-sleep.json")
+        if path:
+            if Path(path).exists():
+                message(parent, "warning", "睡眠导出", "请使用新文件名，保留现有睡眠记录文件。")
+                return
+            def write():
+                with Path(path).open("x", encoding="utf-8") as file:
+                    file.write(payload + "\n")
+            self.owner.perform(write, parent=parent)

@@ -42,6 +42,7 @@
     "reset_note.2": "这是最后一次确认。",
     "pomodoro.focus_note": "只追踪一个任务，别给自己叠一屏幕挂机进程。",
     "pomodoro.break_note": "暂停匹配！眨眨眼，离开屏幕等队列清空。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停匹配！眨眨眼，离开屏幕等队列清空。",
     "pomodoro.focus_done": "这关结算了。存档，然后选暂停关多久。",
     "pomodoro.break_done": "血条回来了。下一关想刷什么，挑一个就行。",
     "sleep.schedule_has_classes": "首个课堂任务的坐标已标记。把包配装好，就该离线了。",

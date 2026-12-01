@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "来，先把眼前的小事放在手心，像拢一捧暖雪。",
     "pomodoro.break_note": "泡口热茶吧，隔着窗看一眼雪也好。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。泡口热茶吧，隔着窗看一眼雪也好。",
     "pomodoro.focus_done": "忙碌这会儿已过去啦，把记好的那页压在茶杯旁。",
     "pomodoro.break_done": "茶喝完了？还有一份暖和劲儿，可以留给下一轮。",
     "sleep.schedule_has_classes": "课表的第一行已写好啦，确认读书的地方，便把暖茶喝完睡下吧。",

@@ -52,6 +52,7 @@
     "interface.语气预览": "报信预览",
     "pomodoro.focus_note": "巡逻开始！伙伴，先把眼前这一处查清楚。",
     "pomodoro.break_note": "这段路归我看着，你先喝口水，看看远处。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这段路归我看着，你先喝口水，看看远处。",
     "pomodoro.focus_done": "巡到站点啦！记好进展，余下的休息后再巡。",
     "pomodoro.break_done": "集合时间到！下一段走哪条街，你来定。",
     "sleep.schedule_has_classes": "伙伴，第一站巡到哪间教室？书包准备好，晚上就先收队！",

@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "把条件查明白，优先做这一条。",
     "pomodoro.break_note": "眼睛离开目标。该休整时就休整。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。眼睛离开目标。该休整时就休整。",
     "pomodoro.focus_done": "这一轮到点。结果留档，把余下的放回清单。",
     "pomodoro.break_done": "检查准备。下一轮开始前别漏掉该带的东西。",
     "sleep.schedule_has_classes": "最早一项课业写在前面。核对地点，把闹钟定好就休息。",

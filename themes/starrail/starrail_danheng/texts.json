@@ -42,6 +42,7 @@
     "reset_note.2": "核对无误后再执行。",
     "pomodoro.focus_note": "先核实资料中一条明确的记录，逐项归类。",
     "pomodoro.break_note": "智库已留存进度。离席片刻，回来再查。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。智库已留存进度。离席片刻，回来再查。",
     "pomodoro.focus_done": "这一段可以归档了。标明待核证处，稍后再续。",
     "pomodoro.break_done": "查阅可继续。上次停在标记页，从那里开始。",
     "sleep.schedule_has_classes": "第一节的时间及地点在表首。复核这两项之后，可以关闭智库。",

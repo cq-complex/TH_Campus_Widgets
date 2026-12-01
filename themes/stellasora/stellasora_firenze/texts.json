@@ -42,6 +42,7 @@
     "reset_note.2": "条目核对完了，再确认这笔操作。",
     "pomodoro.focus_note": "先核对这笔最可能交付的成果，余项列在末尾。",
     "pomodoro.break_note": "交接暂缓，离开桌面几分钟，精力也要结算。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。交接暂缓，离开桌面几分钟，精力也要结算。",
     "pomodoro.focus_done": "本段已登记。保存材料，下一笔交易等休息结束。",
     "pomodoro.break_done": "现在可以重开账页。先核对下一件事的条件。",
     "sleep.schedule_has_classes": "先核对第一项课堂委托的交付时间和地点，登记之后便停止营业。",

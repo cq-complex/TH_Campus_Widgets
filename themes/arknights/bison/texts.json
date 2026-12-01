@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先对单号，把这一件稳稳交到目的地。",
     "pomodoro.break_note": "脚架放下，喝口水。路线可以晚些再看。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。脚架放下，喝口水。路线可以晚些再看。",
     "pomodoro.focus_done": "签收成功。把回执夹好，再去歇一下。",
     "pomodoro.break_done": "准备发车的话，先对一下下一张单子的地址。",
     "sleep.schedule_has_classes": "先按出发单对第一节的地址和到达时间，收齐东西再关灯。",

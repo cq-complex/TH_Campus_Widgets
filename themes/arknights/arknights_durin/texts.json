@@ -52,6 +52,7 @@
     "interface.语气预览": "罗德岛便条预览",
     "pomodoro.focus_note": "博士……挑一件短一点的，好做完就歇。",
     "pomodoro.break_note": "这下能趴一会儿了吧？钟会照常走的。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这下能趴一会儿了吧？钟会照常走的。",
     "pomodoro.focus_done": "嗯，这段做完了，把书合上歇会儿。",
     "pomodoro.break_done": "醒了的话慢慢挑下一件，我还没站起来呢。",
     "sleep.schedule_has_classes": "第一节最早……你先把书放好，我就不提醒第二遍啦。",

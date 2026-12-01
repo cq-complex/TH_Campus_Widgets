@@ -44,6 +44,7 @@
     "interface.语气预览": "便笺样例",
     "pomodoro.focus_note": "把委托清单摊开，只圈这一轮能交付的事。",
     "pomodoro.break_note": "暂停营业，找点水喝，别在柜台上办公啦。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停营业，找点水喝，别在柜台上办公啦。",
     "pomodoro.focus_done": "这笔委托可以结清了，把回执收好再休息。",
     "pomodoro.break_done": "重新开门之前，看看下一位委托人需要什么。",
     "sleep.schedule_has_classes": "第一项课堂委托已经列出。把材料备齐，夜间窗口可以关门了！",

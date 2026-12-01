@@ -43,6 +43,7 @@
     "reset_note.2": "都收好了吗？请再确认一遍。",
     "pomodoro.focus_note": "前辈，我们先把这个观测量读准。",
     "pomodoro.break_note": "仪器可以暂时不看，让眼睛休息一下吧。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。仪器可以暂时不看，让眼睛休息一下吧。",
     "pomodoro.focus_done": "这组读数记全了。前辈，留几分钟恢复体力。",
     "pomodoro.break_done": "数据还在这里。下一轮要不要从复核那一列开始？",
     "sleep.schedule_has_classes": "前辈，今晚核对这第一项的时间和教室就好，别再多做一轮观测啦。",

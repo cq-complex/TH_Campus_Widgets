@@ -45,6 +45,7 @@
     "interface.语气预览": "留言样例",
     "pomodoro.focus_note": "先照看这一小段行程，别让远处的事耗尽力气。",
     "pomodoro.break_note": "让火熄低一点，留出一段安静的时间。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。让火熄低一点，留出一段安静的时间。",
     "pomodoro.focus_done": "到这里就能收拢队伍了，先把人和物都安顿好。",
     "pomodoro.break_done": "火还在。选一件你愿意继续承担的事。",
     "sleep.schedule_has_classes": "先把第一节需要的书放在一处，给自己也留一段安稳的夜。",

@@ -42,6 +42,7 @@
     "reset_note.2": "确认之后，这批记录就会离线。",
     "pomodoro.focus_note": "保持当前频道。先处理一条已确认的消息。",
     "pomodoro.break_note": "暂停接收。留一会儿安静，随后恢复连线。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂停接收。留一会儿安静，随后恢复连线。",
     "pomodoro.focus_done": "该段信号已接收，记下确认回执，再安排休息。",
     "pomodoro.break_done": "频道恢复。选择下一条输入后开始计时。",
     "sleep.schedule_has_classes": "首堂课程频道已列出。请核对地址，随后结束本日连线。",

@@ -51,6 +51,7 @@
     "interface.语气预览": "日课文案预览",
     "pomodoro.focus_note": "所务宜简，择其一端察之。",
     "pomodoro.break_note": "少坐片刻，舒展手足，再临案头。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。少坐片刻，舒展手足，再临案头。",
     "pomodoro.focus_done": "此节已毕，手记数语，稍作休整。",
     "pomodoro.break_done": "既休，再定一事，从明白处着手。",
     "sleep.schedule_has_classes": "按表察明首课时地，书具预备齐全，即可安寝。",

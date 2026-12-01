@@ -139,6 +139,7 @@
     "event_reminder.school": "学校活动「{name}」 · {due}{place}。核对集合要求。若行程太密，给自己留出休息时间。",
     "pomodoro.focus_note": "博士，先处理足以改变结果的那一步。",
     "pomodoro.break_note": "休息本身是计划的一部分，离开屏幕。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。休息本身是计划的一部分，离开屏幕。",
     "pomodoro.focus_done": "记录结论。体力恢复之后再考虑扩大范围。",
     "pomodoro.break_done": "检查状态，下一段只设一个目标。",
     "sleep.schedule_has_classes": "博士，核对第一节的时间和地点。其余准备可以留到醒来之后。",

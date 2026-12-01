@@ -95,6 +95,7 @@
     "pomodoro.stats_error": "读取番茄钟统计失败，详情见日志。",
     "pomodoro.focus_note": "专注于这一轮的任务。",
     "pomodoro.break_note": "离开屏幕，稍作休息。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。离开屏幕，稍作休息。",
     "pomodoro.end_time": "本段{phase}结束时间 {clock}",
     "pomodoro.paused": "已暂停",
     "pomodoro.today_totals": "今日累计",

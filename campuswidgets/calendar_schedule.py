@@ -46,12 +46,12 @@ def event_occurrences(event, start, end):
         occurrence = next_occurrence(anchor, occurrence, rule) if rule else None
 
 
-def day_schedule(store, day, *, terms=None, events=None, include_study=False):
+def day_schedule(store, day, *, terms=None, events=None, include_study=False, sleep_plan=None):
     start, end = day_bounds(day)
-    return schedule_range(store, start, end, terms=terms, events=events, include_study=include_study)
+    return schedule_range(store, start, end, terms=terms, events=events, include_study=include_study, sleep_plan=sleep_plan)
 
 
-def schedule_range(store, start, end, *, terms=None, events=None, include_study=False):
+def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None):
     """Read the exact visible interval, including courses on either side of midnight."""
     terms = store.timetable.terms() if terms is None else terms
     events = store.events() if events is None else events
@@ -75,7 +75,32 @@ def schedule_range(store, start, end, *, terms=None, events=None, include_study=
                 if task_start < end and task_end > start:
                     detail = "已完成" if task["completed_at"] else "备考复习"
                     entries.append(ScheduleEntry(task["id"], task["title"], "todo", task_start, task_end, detail))
+    if sleep_plan is not None:
+        entries.extend(sleep_entries(store, start, end, *sleep_plan))
     return sorted(entries, key=lambda entry: (entry.start, entry.end or entry.start, entry.id)), dense
+
+
+def sleep_entries(store, start, end, bedtime, wake_time):
+    for key, row in store.sleep.overlapping(start, end).items():
+        begin, finish = (datetime.fromisoformat(row[field]) for field in ("start", "end"))
+        cursor = begin
+        title = "实际短睡眠" if row["type"] == "short" else "实际长睡眠"
+        gaps = [(datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"]))
+                for item in row.get("awakenings", [])]
+        for before, after in (*gaps, (finish, finish)):
+            if cursor < before and cursor < end and before > start:
+                yield ScheduleEntry(key, title, "sleep_actual", cursor, before)
+            cursor = after
+    if bedtime is None or wake_time is None or bedtime == wake_time:
+        return
+    awake_day = start.date()
+    while awake_day <= end.date() + timedelta(days=1):
+        wake = datetime.combine(awake_day, wake_time)
+        bed_day = awake_day if bedtime < wake_time else awake_day - timedelta(days=1)
+        bed = datetime.combine(bed_day, bedtime)
+        if wake > start and bed < end:
+            yield ScheduleEntry(awake_day.isoformat(), "计划睡眠", "sleep_plan", bed, wake)
+        awake_day += timedelta(days=1)
 
 
 def course_entries(store, day, terms):

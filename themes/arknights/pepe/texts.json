@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "遗迹岔路再多，这次只往标了箭头的那条走！",
     "pomodoro.break_note": "地图卷起来，坐一下吧，宝箱又不会跑。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。地图卷起来，坐一下吧，宝箱又不会跑。",
     "pomodoro.focus_done": "走到记号这里了！把发现写下来，休息时间你挑。",
     "pomodoro.break_done": "补给好了就翻开地图，看看下一站离这里多远。",
     "sleep.schedule_has_classes": "先在地图上圈住第一站教室，再把书包当探险补给收好！",

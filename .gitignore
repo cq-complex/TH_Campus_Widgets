@@ -25,3 +25,5 @@ profile-version.json
 /*.html
 /*.ics
 /*.csv
+sleep_records.json
+CampusWidgets-sleep*.json

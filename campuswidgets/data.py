@@ -12,6 +12,7 @@ from .event_options import (
 )
 from .timetable import Timetable
 from .todo import TodoStore
+from .sleep_store import SleepStore
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
@@ -224,6 +225,7 @@ class Store:
         self._upgrade_reminder_units()
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
+        self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
 
     def claim_wake_greeting(self, day):
         with self.db:
@@ -510,6 +512,8 @@ class Store:
                 for task in (record, *payload["children"]):
                     task["course_id"] = self.timetable.catalog.resolve(task["course_id"], preserve_unknown=True)
                 self.todos.restore(record, payload["children"])
+            elif kind in ("sleep", "sleep_daily"):
+                self.sleep.restore(record, daily=kind == "sleep_daily")
             elif kind == "term":
                 existing_courses = {course["id"] for course in self.timetable.records()}
                 if any(term["id"] == record["id"] for term in self.timetable.terms()) or any(
@@ -557,7 +561,7 @@ class Store:
             records[group] = [clean_record(group, row, payload["version"]) for row in rows]
             if len({row["id"] for row in records[group]}) != len(rows):
                 raise ValueError(f"{group} 中有重复的记录 ID。")
-        with self.db:
+        with self._write_transaction():
             if payload["version"] >= 3:
                 self.timetable.import_data(payload.get("timetable"))
             for group, rows in records.items():
@@ -572,12 +576,21 @@ class Store:
                         raise ValueError("倒数日记录必须是对象。")
                     self._save_day(row.get("name"), row.get("target"), row.get("id"),
                                    show_on_desktop=row.get("show_on_desktop", False), repeat=row.get("repeat"))
+            if "sleep" in payload:
+                self.sleep.import_data(payload["sleep"])
         return len(records["courses"]), len(records["events"])
 
     def export_json(self, path):
+        destination = Path(path)
+        if destination.exists() and (destination.name.casefold() == "sleep_records.json"
+                                     or any(part.casefold() == "sleep_health" for part in destination.resolve().parts)):
+            raise ValueError("请选择新文件，保留旧睡眠程序的原始数据。")
         payload = dict(version=4, courses=self.courses(), events=self.events(), timetable=self.timetable.export_data(),
                        countdown_days=self.countdown_days())
-        Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        sleep = self.sleep.export()
+        if any(sleep.values()):
+            payload["sleep"] = sleep
+        destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def claim_reminders(self, now):
         reminders = []

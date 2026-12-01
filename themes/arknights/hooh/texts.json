@@ -46,6 +46,7 @@
     "interface.语气预览": "档案示例",
     "pomodoro.focus_note": "选一份值得细读的档案，别让页码牵着你跑。",
     "pomodoro.break_note": "把档案卷起，活动一下脖子。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。把档案卷起，活动一下脖子。",
     "pomodoro.focus_done": "这份证据已入档。暂时离席，不急着写结论。",
     "pomodoro.break_done": "可以展开下一卷了。先分清记载和推测。",
     "sleep.schedule_has_classes": "核查最早一份课业档案的时间与地点，再把册子归位。",

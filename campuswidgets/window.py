@@ -42,6 +42,7 @@ from .study_plan_dialog import StudyFocusDialog, StudyLinkDialog, StudyPlanDialo
 from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timeline_dialog import TimelineDialog
+from .sleep_page import SleepPage
 from .todo_panel import TodoPanel
 from .todo import DEFAULT_OVERLAY_HIDE_DELAY, DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
@@ -51,6 +52,7 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 
 TODO_PAGE, WIDGETS_PAGE = 3, 4
+SLEEP_PAGE = 5
 
 
 class ReminderEditor(QWidget):
@@ -409,7 +411,7 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件")):
+        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件", "睡眠管理")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
@@ -531,6 +533,8 @@ class CampusWindow(QWidget):
         self.widgets_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.widgets_scroll.setWidget(self.widgets)
         self.pages.addWidget(self.widgets_scroll)
+        self.sleep_page = SleepPage(self)
+        self.pages.addWidget(self.sleep_page)
         footer = QHBoxLayout()
         self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
@@ -642,7 +646,7 @@ class CampusWindow(QWidget):
 
     @property
     def group(self):
-        return ("courses", "events", "days", "todos", "widgets")[self.pages.currentIndex()]
+        return ("courses", "events", "days", "todos", "widgets", "sleep")[self.pages.currentIndex()]
 
     def switch(self, index):
         self.pages.setCurrentIndex(index)
@@ -651,6 +655,8 @@ class CampusWindow(QWidget):
             button.setVisible(index < 2)
         if index == 2:
             self.countdown_days.refresh(date.today())
+        if index == SLEEP_PAGE:
+            self.sleep_page.refresh()
         for position, button in enumerate(self.tabs):
             button.setChecked(position == index)
 
@@ -1117,6 +1123,12 @@ class CampusWindow(QWidget):
             self.open_timeline_entry(dialog.picked)
         dialog.deleteLater()
 
+    def sleep_plan(self):
+        options = self.widgets.options
+        if options.sleep_enabled:
+            return time.fromisoformat(options.bedtime), time.fromisoformat(options.wake_time)
+        return None, None
+
     def open_timeline_entry(self, entry):
         self.reveal()
         if entry.kind == "course":
@@ -1124,6 +1136,13 @@ class CampusWindow(QWidget):
             self.jump_to_schedule_day(entry.start.date(), entry.id)
         elif entry.kind == "todo":
             self.open_todo(entry.id)
+        elif entry.kind in ("sleep_actual", "sleep_plan"):
+            self.switch(SLEEP_PAGE)
+            if entry.kind == "sleep_actual":
+                self.sleep_page.tab.setCurrentIndex(0)
+                self.sleep_page.refresh(entry.id)
+            else:
+                self.sleep_page.tab.setCurrentIndex(1)
         else:
             self.switch(1)
             self.refresh()
@@ -1661,7 +1680,8 @@ class CampusWindow(QWidget):
     def import_json(self):
         path = choose_file(self, interface_text(self.tone, "导入 JSON"), "JSON (*.json)")
         if path:
-            self.perform(lambda: self.store.import_json(path))
+            if self.perform(lambda: self.store.import_json(path)):
+                self.sleep_page.refresh()
 
     def import_html(self, *, parent=None):
         parent = parent or self
@@ -1722,6 +1742,7 @@ class CampusWindow(QWidget):
             wake = time.fromisoformat(self.widgets.options.wake_time)
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
             self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
+        self.sleep_page.tell_pet(now)
         try:
             if self.reminder_action.isChecked():
                 reminders = self.store.claim_reminders(now)
@@ -1820,7 +1841,7 @@ class CampusWindow(QWidget):
             if self.timeline_overlay_action.isChecked():
                 span = timedelta(minutes=self.timeline_minutes)
                 start, end = now - span, now + span
-                entries, dense = schedule_range(self.store, start, end, include_study=True)
+                entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan())
                 events.append(dict(id=TIMELINE_CARD_ID, name="时间轴", due="",
                                    sort_due=now.isoformat(), timeline_start=start, timeline_end=end,
                                    timeline_entries=entries, timeline_dense=dense))

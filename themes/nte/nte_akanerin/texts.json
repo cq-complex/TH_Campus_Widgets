@@ -42,6 +42,7 @@
     "reset_note.2": "确定了的话，我们就在这一拍结束。",
     "pomodoro.focus_note": "跟住这一段的节奏就好，别让别的声音抢了拍。",
     "pomodoro.break_note": "乐句里的停顿也算节奏，先松口气。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。乐句里的停顿也算节奏，先松口气。",
     "pomodoro.focus_done": "这段唱完啦。留一拍给休息，再找下一段的起音。",
     "pomodoro.break_done": "安静够久了呢。准备好时，从你最熟的一拍接上。",
     "sleep.schedule_has_classes": "先对好上第一节的拍点，再把书放到伸手可及的地方。歇息也有自己的节奏呀。",

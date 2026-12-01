@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先写下我该记的这一件，别的可以等在后面。",
     "pomodoro.break_note": "我把便签留在这边，你可以去看看窗外。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。我把便签留在这边，你可以去看看窗外。",
     "pomodoro.focus_done": "这段结束了。记得写下一个现在还能想起的细节。",
     "pomodoro.break_done": "便签还在。下一段如果忘了方向，就低头看它。",
     "sleep.schedule_has_classes": "我把第一节时间写在便签上了。你最好再对一下教室，然后就能休息。",

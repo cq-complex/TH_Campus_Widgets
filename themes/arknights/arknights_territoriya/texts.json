@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "把材料摊平，先厘清其中一条时间线。",
     "pomodoro.break_note": "暂且离开文稿，给眼睛留一点不用辨字的时间。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。暂且离开文稿，给眼睛留一点不用辨字的时间。",
     "pomodoro.focus_done": "这一节撰毕。日期和归档位置都记好，再停笔。",
     "pomodoro.break_done": "纸页已经整理好，可以从下一条可核实的记录开始。",
     "sleep.schedule_has_classes": "把最早到场的日期和地点记在日历首行，便可封笔。",

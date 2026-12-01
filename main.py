@@ -567,6 +567,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if not preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test found Apply on the appearance tab")
             verify_desktop_companion(app, window, preferences)
+            verify_sleep_management(app, window)
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
             window.todo.refresh()
@@ -1123,6 +1124,57 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
 def report_error(exc_type, error, traceback):
     logging.error("Unhandled application error", exc_info=(exc_type, error, traceback))
     QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+
+
+def verify_sleep_management(app, window):
+    import json
+
+    from PySide6.QtWidgets import QPlainTextEdit
+    from campuswidgets.calendar_schedule import schedule_range
+    from campuswidgets.sleep_page import SleepEditor
+    from campuswidgets.window import SLEEP_PAGE
+
+    page = window.sleep_page
+    editor = SleepEditor(page, None)
+    editor.awake.setPlainText("02:00–02:20")
+    editor.values["average_hrv_ms"].setText("42")
+    editor.values["fatigue"].setText("4")
+    editor.accept()
+    if not editor.result() or editor.record["sleep_seconds"] != 27600:
+        raise RuntimeError("Sleep editor did not calculate a cross-midnight sleep")
+    record = editor.record
+    key = page.store.save(record)
+    editor.deleteLater()
+    window.switch(SLEEP_PAGE)
+    page.tab.setCurrentIndex(1)
+    app.processEvents()
+    if "主睡眠 1 天" not in page.report.toPlainText() or not page.plot.values:
+        raise RuntimeError("Sleep trends were not refreshed from local storage")
+    start = datetime.fromisoformat(record["start"])
+    finish = datetime.fromisoformat(record["end"])
+    entries, _ = schedule_range(window.store, start, finish, sleep_plan=(None, None))
+    actual = [entry for entry in entries if entry.kind == "sleep_actual"]
+    if len(actual) != 2:
+        raise RuntimeError("The timeline did not exclude awake segments")
+    window.open_timeline_entry(actual[0])
+    if window.group != "sleep" or page.selected() != key or page.tab.currentIndex() != 0:
+        raise RuntimeError("The timeline did not navigate to the sleep record")
+    original_exec = window.exec_dialog
+
+    def inspect_export(dialog):
+        preview = json.loads(dialog.findChild(QPlainTextEdit).toPlainText())
+        if preview["records"].get(key) != record:
+            raise RuntimeError("The sleep export preview lost data")
+        return False
+
+    window.exec_dialog = inspect_export
+    try:
+        page.export_range()
+    finally:
+        window.exec_dialog = original_exec
+    page.store.delete(key, datetime.now())
+    page.refresh()
+    window.switch(0)
 
 
 def verify_desktop_companion(app, window, preferences):

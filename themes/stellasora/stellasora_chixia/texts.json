@@ -52,6 +52,7 @@
     "interface.语气预览": "符纸试读",
     "pomodoro.focus_note": "架好符纸！这一道从起笔到收锋，先别分心。",
     "pomodoro.break_note": "毛笔搁在笔架上吧，人也从案前挪一挪。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。毛笔搁在笔架上吧，人也从案前挪一挪。",
     "pomodoro.focus_done": "这张符画好了！等墨干的工夫，该你活动活动。",
     "pomodoro.break_done": "纸面已干，下一道想画什么，你来选。",
     "sleep.schedule_has_classes": "在第一节那格落个记号吧。书包就是行囊，本道符画完也该睡了。",

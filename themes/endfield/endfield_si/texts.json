@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员，先料理这处伸手够得着的事情。",
     "pomodoro.break_note": "留一小段给自己调匀呼吸。环境让它静一会儿。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。留一小段给自己调匀呼吸。环境让它静一会儿。",
     "pomodoro.focus_done": "手头这一处料理完了，把记号留在原地再歇。",
     "pomodoro.break_done": "气息已定，从你最能下手的那一步继续。",
     "sleep.schedule_has_classes": "把第一节的到场时辰记好。其他作业收在一旁，先调匀呼吸。",

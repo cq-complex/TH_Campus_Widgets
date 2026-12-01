@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "先试面前这条好走的路，别被岔口分了心。",
     "pomodoro.break_note": "这会儿想去哪儿透口气？别把计时器也抱走呀。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这会儿想去哪儿透口气？别把计时器也抱走呀。",
     "pomodoro.focus_done": "打了个小小的通关标记啦！走开一会儿再回来。",
     "pomodoro.break_done": "回来看看地图吧，要不要先去那个没试过的角落？",
     "sleep.schedule_has_classes": "管理员，先在最早那节旁边画个小箭头，衣服和书都摆好就休息啦。",

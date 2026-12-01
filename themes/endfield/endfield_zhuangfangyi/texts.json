@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "请先确认此次作业的边界，集中精力完成关键量。",
     "pomodoro.break_note": "停工时间也请遵守，离开工作台，恢复一下。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。停工时间也请遵守，离开工作台，恢复一下。",
     "pomodoro.focus_done": "作业阶段结束。登记已完成部分，之后再安排后续。",
     "pomodoro.break_done": "恢复工作前核对条件，下一段按可执行的范围开工。",
     "sleep.schedule_has_classes": "先检查第一节的开课时间和教室，所需物资就绪后即刻休整。",

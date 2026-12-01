@@ -20,7 +20,8 @@ class RecycleDialog(QDialog):
         layout = QVBoxLayout(self)
         filters = QFormLayout()
         self.category = QComboBox()
-        for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",))):
+        for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",)),
+                             ("睡眠", ("sleep", "sleep_daily"))):
             self.category.addItem(label, kinds)
         filters.addRow("类别", self.category)
         layout.addLayout(filters)
@@ -84,7 +85,8 @@ class RecycleDialog(QDialog):
         self.table.clearSelection()
         self.items = items
         self.table.setRowCount(len(items))
-        labels = {"term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办"}
+        labels = {"term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办",
+                  "sleep": "睡眠记录", "sleep_daily": "每日睡眠评分"}
         for index, item in enumerate(items):
             for column, value in enumerate((item["name"], labels.get(item["kind"], item["kind"]), item["deleted_at"].replace("T", " "),
                                             item["expires_at"].replace("T", " "))):
@@ -102,6 +104,9 @@ class RecycleDialog(QDialog):
                 if item["kind"] == "todo":
                     owner.todo.refresh()
                     owner.todo.changed.emit()
+                elif item["kind"] in ("sleep", "sleep_daily"):
+                    owner.sleep_page.refresh()
+                    owner.update_countdowns(datetime.now(), force=True)
             self.refresh()
 
     def discard_selected(self):

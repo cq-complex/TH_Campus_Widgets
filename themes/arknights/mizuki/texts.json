@@ -45,6 +45,7 @@
     "interface.语气预览": "看看纸条",
     "pomodoro.focus_note": "把杂音留给潮水，跟住眼前这条线。",
     "pomodoro.break_note": "退潮时就让身体轻一点，离远些看看。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。退潮时就让身体轻一点，离远些看看。",
     "pomodoro.focus_done": "这一程漂到了岸边，把找到的东西先收好。",
     "pomodoro.break_done": "潮水回来了。下一程你想捞起哪一个念头？",
     "sleep.schedule_has_classes": "看清第一节课在哪里靠岸。东西放好后，让杂念跟着潮水退吧。",

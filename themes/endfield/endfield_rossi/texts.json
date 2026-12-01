@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员，选一个目标，先干净利落地把它完成。",
     "pomodoro.break_note": "这一会儿把脚步放轻，留一点体力给下一轮。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。这一会儿把脚步放轻，留一点体力给下一轮。",
     "pomodoro.focus_done": "收尾到点。别把新动作夹进同一轮，先去歇。",
     "pomodoro.break_done": "起来伸伸手。瞄准下一件，再按开始。",
     "sleep.schedule_has_classes": "管理员，把最早的到场任务核实清楚。出发前的剩余时间留给睡眠。",

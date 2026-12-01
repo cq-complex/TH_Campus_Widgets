@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员！这一轮只锁定一个动作，先练熟再说。",
     "pomodoro.break_note": "剑放回鞘里，手腕绕几下，别偷偷加练。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。剑放回鞘里，手腕绕几下，别偷偷加练。",
     "pomodoro.focus_done": "这一遍结束啦！记住最好的一次，留到下一轮再练。",
     "pomodoro.break_done": "准备起手？先松松肩，选一个要改的地方就够了。",
     "sleep.schedule_has_classes": "管理员，确认第一节在哪儿报到！书包整好之后，不许偷偷再加练。",

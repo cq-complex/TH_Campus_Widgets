@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "管理员，小刻只做这一道！剩下那堆先推过去。",
     "pomodoro.break_note": "补给时间？我想先看看有没有能吃的。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。补给时间？我想先看看有没有能吃的。",
     "pomodoro.focus_done": "这栏盖章啦！跑下一趟之前能歇一歇了。",
     "pomodoro.break_done": "小刻的补给吃完啦。管理员来选新的任务吧！",
     "sleep.schedule_has_classes": "管理员，小刻找到第一站教室啦！把要用的塞进包里就能睡了。",

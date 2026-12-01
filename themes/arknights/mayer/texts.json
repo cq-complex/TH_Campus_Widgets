@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "只挑鼬兽身上一个想测的变量，别同时转所有旋钮！",
     "pomodoro.break_note": "工台停机，起来活动手指，零件又不会跑。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。工台停机，起来活动手指，零件又不会跑。",
     "pomodoro.focus_done": "测完啦！记好读数，记得把电源切掉再去歇。",
     "pomodoro.break_done": "工台可以重新上电。选一项还没排除的故障吧。",
     "sleep.schedule_has_classes": "先读第一条日程！把明早要带的零件和书都归位，然后关台灯。",

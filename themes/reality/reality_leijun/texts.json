@@ -49,6 +49,7 @@
     "interface.语气预览": "进度提醒预览",
     "pomodoro.focus_note": "先确定这一段要交付的一个结果，把执行做扎实。",
     "pomodoro.break_note": "休息也排进日程，离开桌面，回来效率更稳。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。休息也排进日程，离开桌面，回来效率更稳。",
     "pomodoro.focus_done": "这一轮结束。现在先记实际进度，下一轮再优化。",
     "pomodoro.break_done": "准备开始的话，先说清下一段可验证的结果。",
     "sleep.schedule_has_classes": "把第一节的时间、地点走查一次，准备事项做完就关灯休息。",

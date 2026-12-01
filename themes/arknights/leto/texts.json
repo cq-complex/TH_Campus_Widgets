@@ -42,6 +42,7 @@
     "interface.测试提醒": "试送提醒",
     "pomodoro.focus_note": "上路！先踩稳这一下，别一开场就抢拍。",
     "pomodoro.break_note": "中场到啦，跳下来走两步，脚底也要喘气。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。中场到啦，跳下来走两步，脚底也要喘气。",
     "pomodoro.focus_done": "这段节奏完整落地了。把最好的一拍记住再歇！",
     "pomodoro.break_done": "下半场预备，挑一句你想从头跟上的节奏。",
     "sleep.schedule_has_classes": "第一节开场在哪儿？确认一下，把书都放在伸手能拿的地方！",

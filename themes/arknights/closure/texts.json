@@ -39,6 +39,7 @@
     "other_reminder": "{kind}「{name}」 · {due}{place}。把最急的那件挂到队列顶部，再按顺序处理。",
     "pomodoro.focus_note": "博士，先把一个工单放到前台，剩下的都别抢占计时。",
     "pomodoro.break_note": "工程终端待机啦！站起来走两步，别把休息也积进队列。",
+    "routine.sleep_shortfall": "这次主睡眠比个人目标少 {duration}。工程终端待机啦！站起来走两步，别把休息也积进队列。",
     "pomodoro.focus_done": "这一段交付完毕。先写下能接上进度的一行，再开休息。",
     "pomodoro.break_done": "待机结束！下一轮先看要解决哪个故障点。",
     "routine.wake_greeting": "{time} · 工程部晨间终端上线！博士，先给自己补一格电，工单等吃完早餐再派。"
