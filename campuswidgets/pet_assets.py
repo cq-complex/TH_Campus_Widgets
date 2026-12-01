@@ -19,6 +19,8 @@ PET_TEXTS = {
     "course_ending": "「{name}」快下课了，记下还没弄懂的问题吧。",
     "course_end": "「{name}」下课了，休息一下吧。",
     "interact": "你好！我在这里陪你。",
+    "bedtime": "快到 {time} 了，收拾一下准备休息吧。晚安！",
+    "wake": "早上好！{time} 到了，慢慢起床吧。",
 }
 
 
@@ -36,6 +38,7 @@ class PetSkin:
     walk_speed: int = DEFAULT_WALK_SPEED
     pixel_ratio: float = 1.0
     lines: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    dialogue_files: tuple[Path, ...] = ()
 
     @property
     def label(self):
@@ -50,9 +53,7 @@ class PetSkin:
         files = [self.thumbnail, folder / "render" / "manifest.json", *self.clips.values()]
         if self.sound is not None:
             files.append(self.sound)
-        dialogue = folder / "dialogue.json"
-        if dialogue.is_file():
-            files.append(dialogue)
+        files.extend(self.dialogue_files)
         return files
 
 
@@ -136,7 +137,20 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
                     raise ValueError(f"Missing or changed source animation: {key}/{name}")
             if isinstance(entry, dict) and cache.is_file():
                 clips[name] = cache
+    base_key = "/".join((theme.game, theme.id, form, "base"))
+    base_folder = folder if skin == "base" else (
+        (locate_skin(base_key) if locate_skin else None) or theme.folder / "pet" / form / "base")
     sound = folder / "interact.wav"
+    own_voice = sound.is_file()
+    if not own_voice:
+        sound = base_folder / "interact.wav"
+    dialogue_files = [base_folder / "dialogue.json"]
+    if skin != "base" and own_voice:
+        dialogue_files.append(folder / "dialogue.json")
+    dialogue_files = tuple(path for path in dialogue_files if path.is_file())
+    lines = {}
+    for dialogue in dialogue_files:
+        lines.update(read_pet_lines(dialogue, strict=strict))
     if seat_y is not None and (type(seat_y) is not int or not 0 < seat_y < size[1]):
         if strict:
             raise ValueError(f"Invalid companion seat anchor: {key}")
@@ -147,8 +161,7 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
             raise ValueError(f"Invalid companion walking speed: {key}")
         walk_speed = DEFAULT_WALK_SPEED
     return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips,
-                   sound if sound.is_file() else None, seat_y, walk_speed, pixel_ratio,
-                   read_pet_lines(folder / "dialogue.json", strict=strict))
+                   sound if sound.is_file() else None, seat_y, walk_speed, pixel_ratio, lines, dialogue_files)
 
 
 def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):

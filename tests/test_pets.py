@@ -11,7 +11,7 @@ from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QImageReader
 
 from campuswidgets.pet_assets import PET_TEXTS, pet_skins, read_pet_lines, read_skin
-from campuswidgets.pet_motion import Platform, fall_step, window_platforms
+from campuswidgets.pet_motion import DragMotion, Platform, fall_step, projectile_step, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
@@ -19,17 +19,24 @@ from campuswidgets.theme_engine import ENGINE
 
 
 class DesktopPetTests(unittest.TestCase):
-    def test_both_skins_have_their_own_transparent_animations_and_shared_canvas(self):
+    EXUSIAI = "arknights/exusiai/exusiai_the_new_covenant/"
+    SUMMER = "arknights/angelina/angelina/summer_flower_fa017"
+    MELLOW = "arknights/angelina/angelina_the_mellow_wish/base"
+
+    def test_all_skins_have_their_own_transparent_animations_and_shared_canvas(self):
         skins = pet_skins(ENGINE, strict=True)
-        self.assertEqual({skin.outfit for skin in skins.values()}, {"默认服装", "寻翼之歌"})
+        expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
+                    self.SUMMER: (323, 50, True), self.MELLOW: (343, 50, False)}
+        self.assertEqual(set(skins), set(expected))
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")
             self.assertEqual(skin.anchor[0] * 2, skin.size[0])
-            self.assertEqual(skin.seat_y, {"默认服装": 310, "寻翼之歌": 485}[skin.outfit])
+            seat, speed, special = expected[skin.id]
+            self.assertEqual(skin.seat_y, seat)
             self.assertEqual(skin.pixel_ratio, 2.5)
-            self.assertEqual(skin.walk_speed, {"默认服装": 50, "寻翼之歌": 30}[skin.outfit])
+            self.assertEqual(skin.walk_speed, speed)
             self.assertEqual(skin.sound.name, "interact.wav")
-            self.assertEqual("special" in skin.clips, skin.outfit == "寻翼之歌")
+            self.assertEqual("special" in skin.clips, special)
             for action, path in skin.clips.items():
                 with self.subTest(skin=skin.outfit, action=action):
                     self.assertEqual(path.parent.parent, skin.thumbnail.parent)
@@ -44,9 +51,12 @@ class DesktopPetTests(unittest.TestCase):
                     self.assertFalse(reader.read().isNull())
 
     def test_dialogue_is_complete_distinct_and_validated_per_skin(self):
-        base, seeker = pet_skins(ENGINE, strict=True).values()
-        self.assertEqual(set(base.lines), set(PET_TEXTS))
-        self.assertEqual(set(seeker.lines), set(PET_TEXTS))
+        skins = pet_skins(ENGINE, strict=True)
+        base, seeker = (skins[self.EXUSIAI + name] for name in ("base", "the_legend_seeker"))
+        for skin in skins.values():
+            self.assertEqual(set(skin.lines), set(PET_TEXTS))
+        for cue in ("bedtime", "wake"):
+            self.assertEqual(len({skin.line(cue, time="07:00") for skin in skins.values()}), len(skins))
         for cue in PET_TEXTS:
             values = dict(name="课程", time="08:00", place="教室")
             self.assertNotEqual(base.line(cue, **values), seeker.line(cue, **values))
@@ -102,7 +112,7 @@ class DesktopPetTests(unittest.TestCase):
             self.assertIsNone(record.sound)
 
     def test_resource_provider_can_load_a_complete_runtime_skin_without_sources(self):
-        packaged = next(skin for skin in pet_skins(ENGINE).values() if skin.outfit == "默认服装")
+        packaged = pet_skins(ENGINE)[self.EXUSIAI + "base"]
         theme = ENGINE.themes["exusiai"]
         with TemporaryDirectory() as directory:
             target = Path(directory)
@@ -124,6 +134,17 @@ class DesktopPetTests(unittest.TestCase):
             self.assertFalse(list(target.rglob("*.webm")))
             with self.assertRaisesRegex(ValueError, "source animation"):
                 read_skin(*args, strict=True, locate_skin=locate)
+
+    def test_skin_without_own_sound_loads_only_same_form_default_dialogue_and_voice(self):
+        skins = pet_skins(ENGINE, strict=True)
+        summer, mellow = skins[self.SUMMER], skins[self.MELLOW]
+        base = summer.thumbnail.parent.parent / "base"
+        self.assertEqual(summer.sound, base / "interact.wav")
+        self.assertEqual(summer.lines, read_pet_lines(base / "dialogue.json", strict=True))
+        self.assertIn(base / "dialogue.json", summer.runtime_files())
+        self.assertIn(summer.sound, summer.runtime_files())
+        self.assertNotEqual(summer.sound, mellow.sound)
+        self.assertNotIn("arknights/angelina/angelina/base", skins)
 
     def test_sleep_transitions_follow_clock_idle_time_and_user_input(self):
         bedtime, wake = time(23, 30), time(7, 15)
@@ -232,6 +253,39 @@ class DesktopPetTests(unittest.TestCase):
             y, speed = fall_step(y, speed, 100, 0.1, (), 340)
         self.assertEqual((y, speed), (340, 0))
         self.assertEqual(fall_step(360, 500, 100, 0.1, visible, 340), (340, 0))
+
+    def test_throw_uses_recent_drag_and_ignores_a_pause_before_releasing(self):
+        drag = DragMotion()
+        drag.record(0.0, 20, 40)
+        drag.record(0.025, 30, 35)
+        drag.record(0.05, 50, 20)
+        vx, vy = drag.release(0.06)
+        self.assertGreater(vx, 0)
+        self.assertLess(vy, 0)
+        self.assertIsNone(drag.release(0.18))
+        drag.reset()
+        drag.record(1, 0, 0)
+        drag.record(1.02, -100, 100)
+        self.assertEqual(drag.release(1.02), (-900, 700))
+
+    def test_projectile_sweeps_the_ledge_only_during_descent_and_stops_at_bounds(self):
+        bounds = dict(left=10, right=150, ceiling=40, floor=350)
+        ledges = (Platform(50, 150, 120),)
+        x, y, vx, vy, landed = projectile_step(30, 130, 180, -290, 0.1, ledges, **bounds)
+        self.assertGreater(x, 30)
+        self.assertLess(y, 120)
+        self.assertFalse(landed)
+        for _ in range(12):
+            x, y, vx, vy, landed = projectile_step(x, y, vx, vy, 0.05, ledges, **bounds)
+            if landed:
+                break
+        self.assertTrue(landed)
+        self.assertEqual((y, vx, vy), (120, 0, 0))
+        x, y, vx, _, landed = projectile_step(148, 43, 800, -450, 0.05, (), **bounds)
+        self.assertEqual((x, vx), (150, 0))
+        self.assertGreaterEqual(y, 40)
+        self.assertFalse(landed)
+        self.assertTrue(projectile_step(149, 345, 800, 450, 0.08, (), **bounds)[-1])
 
     def test_window_edges_use_display_origin_and_skip_covered_segments(self):
         screen = (-1920, 0, 1280, 720)

@@ -1,6 +1,6 @@
 import logging
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from math import ceil
 
 from PySide6.QtCore import QDate, QDateTime, QPoint, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
@@ -1715,7 +1715,12 @@ class CampusWindow(QWidget):
         notices = []
         sleep_reminder = self.widgets.tick(now)
         greeting = self.widgets.wake_greeting(now)
+        if sleep_reminder:
+            bedtime = time.fromisoformat(self.widgets.options.bedtime)
+            self.desktop_pet.speak("bedtime", time=f"{bedtime:%H:%M}")
         if greeting:
+            wake = time.fromisoformat(self.widgets.options.wake_time)
+            self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
             self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
         try:
             if self.reminder_action.isChecked():

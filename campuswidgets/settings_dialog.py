@@ -316,7 +316,7 @@ class SettingsDialog(QDialog):
         form.addRow("桌宠大小", self.pet_size)
         self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
         form.addRow(self.pet_bubbles)
-        form.addRow(QLabel("拖动后松手可落到窗口顶边。左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
+        form.addRow(QLabel("拖动时快速松手可抛出桌宠。左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
         form.addRow(self.pet_thumbnail)

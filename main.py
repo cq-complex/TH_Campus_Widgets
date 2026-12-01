@@ -1131,10 +1131,11 @@ def verify_desktop_companion(app, window, preferences):
     from campuswidgets.pet_window import walking_area
 
     pet = window.desktop_pet
-    if pet.isVisible() or preferences.pet_skin.count() != 2:
+    if pet.isVisible() or preferences.pet_skin.count() != 4:
         raise RuntimeError("Desktop companion defaults or registered outfits were incorrect")
     preferences.tabs.setCurrentIndex(6)
-    preferences.pet_skin.setCurrentIndex(0)
+    exusiai = "arknights/exusiai/exusiai_the_new_covenant/"
+    preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(exusiai + "base"))
     preferences.pet_enabled.setChecked(True)
     preferences.pet_actions["sleep"].setChecked(False)
     preferences.apply_button.click()
@@ -1200,7 +1201,7 @@ def verify_desktop_companion(app, window, preferences):
     if (pet.reader is not reader or pet.width() <= base_size.width()
             or window.settings.value("pet/size_percent", type=int) != 167):
         raise RuntimeError("Resizing a seated companion restarted playback or did not save the custom size")
-    preferences.pet_skin.setCurrentIndex(1)
+    preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(exusiai + "the_legend_seeker"))
     preferences.pet_size.setValue(100)
     preferences.apply_button.click()
     verify_seat()
@@ -1210,11 +1211,46 @@ def verify_desktop_companion(app, window, preferences):
     verify_companion_movement(app, window)
     verify_companion_bubbles(app, window, preferences)
     verify_companion_sleep(pet)
+    verify_angelina_companions(window, preferences)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
         raise RuntimeError("Desktop companion could not be disabled from Settings")
     preferences.tabs.setCurrentIndex(0)
+
+
+def verify_angelina_companions(window, preferences):
+    pet = window.desktop_pet
+    old_tick, old_wake, old_notify = window.widgets.tick, window.widgets.wake_greeting, window.notify
+    window.widgets.tick = lambda _: "睡前提醒"
+    window.widgets.wake_greeting = lambda _: "起床问候"
+    window.notify = lambda *_args, **_kw: None
+    try:
+        for form, outfit, copy in (
+            ("angelina", "summer_flower_fa017", "便签"),
+            ("angelina_the_mellow_wish", "base", "旅行小记"),
+        ):
+            key = f"arknights/angelina/{form}/{outfit}"
+            preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(key))
+            preferences.pet_bubbles.setChecked(True)
+            preferences.apply_button.click()
+            if (pet.skin.id != key or pet.clip != "relax" or not pet.frame.hasAlphaChannel()
+                    or pet.skin.sound.parent.name != "base" or pet.skin.sound.parent.parent.name != form):
+                raise RuntimeError("An Angelina outfit did not load its own animation and same-form voice")
+            pet.speak("interact")
+            if copy not in pet.bubble.label.text():
+                raise RuntimeError("An Angelina outfit did not load its own form dialogue")
+            window.tick()
+            options = window.widgets.options
+            expected = [
+                pet.skin.line("bedtime", time=options.bedtime[:5]),
+                pet.skin.line("wake", time=options.wake_time[:5]),
+            ]
+            if list(pet.bubble_queue)[:2] != expected:
+                raise RuntimeError("The routine greetings did not reach the selected form's speech bubble")
+            pet.clear_bubble()
+    finally:
+        window.widgets.tick, window.widgets.wake_greeting, window.notify = old_tick, old_wake, old_notify
 
 
 def verify_companion_sleep(pet):
@@ -1328,6 +1364,8 @@ def verify_companion_movement(app, window):
             (QEvent.Type.MouseMove, QPointF(center), Qt.MouseButton.NoButton, button),
             (QEvent.Type.MouseButtonRelease, QPointF(center), button, Qt.MouseButton.NoButton),
         ):
+            if kind == QEvent.Type.MouseButtonRelease:
+                pet.drag_motion.reset()
             QApplication.sendEvent(pet, QMouseEvent(kind, local, point, changed, held, Qt.KeyboardModifier.NoModifier))
         if pet.dragging or pet.level >= platform_top or pet.clip == "interact":
             raise RuntimeError("Dragging the companion did not release it above the ledge")
@@ -1354,6 +1392,28 @@ def verify_companion_movement(app, window):
         pet.move_pet(0, elapsed=0.05)
         if not platform_top < pet.level < work.bottom() + 1:
             raise RuntimeError("The companion did not fall when its supporting window disappeared")
+        pet.request("relax")
+        pet.platform_rectangles = lambda: [(*first, *last)]
+        origin = QPointF(pet.mapToGlobal(local.toPoint()))
+        for kind, point, changed, held in (
+            (QEvent.Type.MouseButtonPress, origin, button, button),
+            (QEvent.Type.MouseMove, QPointF(center), Qt.MouseButton.NoButton, button),
+        ):
+            QApplication.sendEvent(pet, QMouseEvent(kind, local, point, changed, held, Qt.KeyboardModifier.NoModifier))
+        stamp = monotonic()
+        pet.drag_motion.reset()
+        pet.drag_motion.record(stamp - 0.05, center.x() - 12, center.y() + 12)
+        pet.drag_motion.record(stamp, center.x(), center.y())
+        QApplication.sendEvent(pet, QMouseEvent(QEvent.Type.MouseButtonRelease, local, QPointF(center), button,
+                                               Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+        x, y = pet.position, pet.level
+        pet.move_pet(0, elapsed=0.04)
+        if pet.throw_velocity is None or pet.position <= x or pet.level >= y:
+            raise RuntimeError("The desktop companion did not inherit the upward and horizontal drag momentum")
+        for _ in range(20):
+            pet.move_pet(0, elapsed=0.05)
+        if pet.throw_velocity is not None or abs(pet.level - platform_top) > 1:
+            raise RuntimeError("The thrown companion did not settle on the ledge")
     finally:
         pet.platform_rectangles = real_platforms
         pet.platform_deadline = 0

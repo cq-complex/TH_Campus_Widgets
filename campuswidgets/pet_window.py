@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
 from .pet_bubble import PetBubble
-from .pet_motion import fall_step, window_platforms
+from .pet_motion import DragMotion, fall_step, projectile_step, window_platforms
 from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
@@ -74,6 +74,8 @@ class DesktopPet(QWidget):
         self.pointer_start = None
         self.pointer_offset = None
         self.dragging = False
+        self.drag_motion = DragMotion()
+        self.throw_velocity = None
         self.keys = set()
         self.direction = 1
         self.reader = None
@@ -135,6 +137,8 @@ class DesktopPet(QWidget):
         self.keys.clear()
         self.pointer_start = self.pointer_offset = None
         self.dragging = False
+        self.drag_motion.reset()
+        self.throw_velocity = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hide()
         self.reader = None
@@ -207,17 +211,26 @@ class DesktopPet(QWidget):
             self.level = safe_floor
             self.position = floor_low + (floor_high - floor_low) * 0.18
         on_floor = self.level >= safe_floor and self.fall_speed == 0
-        if on_floor:
+        if on_floor and self.throw_velocity is None:
             low, high, floor = floor_low, floor_high, safe_floor
         self.position = max(low, min(high, self.position))
-        if keyboard:
-            self.direction = keyboard
-            self.position = max(low, min(high, self.position + keyboard * distance))
-        elif distance:
-            self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
-        center = self.position + self.width() / 2
-        self.level, self.fall_speed = fall_step(self.level, self.fall_speed, center, elapsed,
-                                               self.visible_platforms(screen, contact, floor), floor)
+        half = self.width() / 2
+        platforms = self.visible_platforms(screen, contact, floor)
+        if self.throw_velocity is not None:
+            x, self.level, vx, vy, landed = projectile_step(
+                self.position + half, self.level, *self.throw_velocity, elapsed, platforms,
+                left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor,
+            )
+            self.position = x - half
+            self.throw_velocity = None if landed else (vx, vy)
+        else:
+            if keyboard:
+                self.direction = keyboard
+                self.position = max(low, min(high, self.position + keyboard * distance))
+            elif distance:
+                self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
+            self.level, self.fall_speed = fall_step(self.level, self.fall_speed, self.position + half, elapsed,
+                                                   platforms, floor)
         if self.level >= floor and obstacle is not None:
             proposed = QRect(round(self.position), round(self.level) - contact, self.width(), self.height())
             if proposed.intersects(obstacle):
@@ -388,6 +401,8 @@ class DesktopPet(QWidget):
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.pointer_start = event.globalPosition().toPoint()
             self.pointer_offset = event.position().toPoint()
+            self.drag_motion.reset()
+            self.drag_motion.record(monotonic(), self.pointer_start.x(), self.pointer_start.y())
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -397,11 +412,13 @@ class DesktopPet(QWidget):
             super().mouseMoveEvent(event)
             return
         point = event.globalPosition().toPoint()
+        self.drag_motion.record(monotonic(), point.x(), point.y())
         if not self.dragging and (point - self.pointer_start).manhattanLength() < QApplication.startDragDistance():
             return
         if not self.dragging:
             self.release_keys()
             self.dragging = True
+            self.throw_velocity = None
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         screen = QApplication.screenAt(point) or self.current_screen()
         if screen is not None:
@@ -419,21 +436,26 @@ class DesktopPet(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             click = self.pointer_start is not None and not self.dragging
-            self.finish_pointer()
+            self.finish_pointer(throw=True)
             if click:
                 self.request("interact")
             event.accept()
         else:
             super().mouseReleaseEvent(event)
 
-    def finish_pointer(self):
+    def finish_pointer(self, *, throw=False):
         self.pointer_start = self.pointer_offset = None
         if self.dragging:
             self.dragging = False
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.state.last_interaction = monotonic()
+            now = monotonic()
+            self.state.last_interaction = now
+            self.throw_velocity = self.drag_motion.release(now) if throw else None
+            if self.throw_velocity is not None and self.throw_velocity[0]:
+                self.direction = 1 if self.throw_velocity[0] > 0 else -1
             self.platform_deadline = 0
             self.move_pet(0)
+        self.drag_motion.reset()
 
     def keyPressEvent(self, event):
         key = event.key()
