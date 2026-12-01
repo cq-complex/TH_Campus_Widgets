@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from random import Random
+from shutil import copy2
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
@@ -99,6 +100,30 @@ class DesktopPetTests(unittest.TestCase):
                 record = read_skin(theme, "form", "Form", "outfit", "Outfit", strict=False)
             self.assertEqual(record.clips, {})
             self.assertIsNone(record.sound)
+
+    def test_resource_provider_can_load_a_complete_runtime_skin_without_sources(self):
+        packaged = next(skin for skin in pet_skins(ENGINE).values() if skin.outfit == "默认服装")
+        theme = ENGINE.themes["exusiai"]
+        with TemporaryDirectory() as directory:
+            target = Path(directory)
+            for file in packaged.runtime_files():
+                copy = target / file.relative_to(packaged.thumbnail.parent)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy2(file, copy)
+            requested = []
+
+            def locate(key):
+                requested.append(key)
+                return target
+
+            args = (theme, "exusiai_the_new_covenant", packaged.name, "base", packaged.outfit)
+            runtime = read_skin(*args, strict=True, verify_sources=False, locate_skin=locate)
+            self.assertEqual(requested, [packaged.id])
+            self.assertEqual(set(runtime.clips), set(packaged.clips))
+            self.assertEqual(runtime.anchor, packaged.anchor)
+            self.assertFalse(list(target.rglob("*.webm")))
+            with self.assertRaisesRegex(ValueError, "source animation"):
+                read_skin(*args, strict=True, locate_skin=locate)
 
     def test_sleep_transitions_follow_clock_idle_time_and_user_input(self):
         bedtime, wake = time(23, 30), time(7, 15)

@@ -437,6 +437,12 @@ class DesktopPet(QWidget):
 
     def keyPressEvent(self, event):
         key = event.key()
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down) and self.pointer_start is None:
+            if not event.isAutoRepeat():
+                self.release_keys()
+                self.request("relax" if key == Qt.Key.Key_Up else "sit")
+            event.accept()
+            return
         if key not in (Qt.Key.Key_Left, Qt.Key.Key_Right) or self.pointer_start is not None:
             super().keyPressEvent(event)
             return

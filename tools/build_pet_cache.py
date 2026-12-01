@@ -11,6 +11,8 @@ from campuswidgets.pet_assets import ACTIONS, CACHE_SCHEMA, asset_hash
 SIZE = 1000
 REFERENCE_SIZE = 400
 FPS = 24
+COLOR_QUALITY = 97
+COMPRESSION_LEVEL = 5
 AFFECTS_BOUNDS = bytes(value if value > 8 else 0 for value in range(256))
 
 
@@ -69,7 +71,10 @@ def build(skin, ffmpeg):
     render = skin / "render"
     render.mkdir(exist_ok=True)
     index = {"schema_version": CACHE_SCHEMA, "size": [width, height], "anchor": [half, foot - top],
-             "pixel_ratio": SIZE / REFERENCE_SIZE, "clips": {}}
+             "pixel_ratio": SIZE / REFERENCE_SIZE,
+             "encoding": {"codec": "webp", "source_canvas": SIZE, "fps": FPS,
+                          "input": "bgra", "color_quality": COLOR_QUALITY, "compression_level": COMPRESSION_LEVEL},
+             "clips": {}}
     for key, path in sources.items():
         target = render / f"{key}.webp"
         filters = (
@@ -78,8 +83,8 @@ def build(skin, ffmpeg):
             f"crop={width}:{height}:{SIZE // 2 - half}:{SIZE + top}:exact=1,setsar=1"
         )
         subprocess.run(decode(ffmpeg, path) + [
-            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "1",
-            "-compression_level", "3", "-pix_fmt", "bgra", "-loop", "1", str(target),
+            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "0", "-quality", str(COLOR_QUALITY),
+            "-compression_level", str(COMPRESSION_LEVEL), "-pix_fmt", "bgra", "-loop", "1", str(target),
         ], check=True)
         index["clips"][key] = {"source_sha256": asset_hash(path), "cache_sha256": asset_hash(target)}
     (render / "manifest.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")

@@ -1186,6 +1186,13 @@ def verify_desktop_companion(app, window, preferences):
             raise RuntimeError("Desktop companion did not align its seat to the selected edge")
 
     verify_seat()
+    QTest.keyClick(pet, Qt.Key.Key_Up)
+    if pet.clip != "relax":
+        raise RuntimeError("The Up key did not make the companion stand")
+    QTest.keyClick(pet, Qt.Key.Key_Down)
+    if pet.clip != "sit":
+        raise RuntimeError("The Down key did not make the companion sit")
+    verify_seat()
     reader = pet.reader
     preferences.pet_size.setValue(167)
     preferences.apply_button.click()
@@ -1202,11 +1209,35 @@ def verify_desktop_companion(app, window, preferences):
         raise RuntimeError("The registered alternate outfit could not play its own special action")
     verify_companion_movement(app, window)
     verify_companion_bubbles(app, window, preferences)
+    verify_companion_sleep(pet)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
         raise RuntimeError("Desktop companion could not be disabled from Settings")
     preferences.tabs.setCurrentIndex(0)
+
+
+def verify_companion_sleep(pet):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    routine = pet.routine
+    options = pet.options
+    now = datetime.now()
+    pet.routine = lambda: SimpleNamespace(
+        bedtime=(now - timedelta(minutes=1)).time().isoformat(),
+        wake_time=(now + timedelta(minutes=1)).time().isoformat(),
+    )
+    try:
+        pet.request("relax")
+        pet.configure(replace(options, auto_sleep=True, sleep_idle=0), persist=False)
+        pet.tick()
+        if pet.clip != "sleep" or pet.frame.isNull():
+            raise RuntimeError("The desktop companion did not start its cached sleep action during sleep hours")
+    finally:
+        pet.routine = routine
+        pet.configure(options, persist=False)
+        pet.request("relax")
 
 
 def verify_companion_bubbles(app, window, preferences):

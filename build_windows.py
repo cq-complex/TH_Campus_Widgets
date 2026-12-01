@@ -2,12 +2,32 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from campuswidgets import __version__
+from campuswidgets.pet_assets import pet_skins
+from campuswidgets.theme_engine import ThemeEngine
 from campuswidgets.theme_engine.validate import validate
+
+
+def stage_runtime_themes(source, target):
+    def ignore(folder, names):
+        excluded = {"__pycache__"}
+        if len(Path(folder).relative_to(source).parts) == 2:
+            excluded.add("pet")
+        return excluded.intersection(names)
+
+    shutil.copytree(source, target, ignore=ignore)
+    for skin in pet_skins(ThemeEngine(source, strict=True)).values():
+        for item in skin.runtime_files():
+            destination = target / item.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, destination)
+    pet_skins(ThemeEngine(target, strict=True), strict=True, verify_sources=False)
 
 
 def main():
@@ -39,13 +59,16 @@ VSVersionInfo(
     ],
 )
 """, encoding="utf-8")
-    return subprocess.call(
-        [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
-         "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
-         "--version-file", str(version_file), "--manifest", "windows.manifest",
-         "--add-data", f"{project / 'themes'}:themes", "main.py"],
-        cwd=project, env=env,
-    )
+    with TemporaryDirectory(prefix="runtime-themes-", dir=version_file.parent) as workspace:
+        runtime = Path(workspace) / "themes"
+        stage_runtime_themes(project / "themes", runtime)
+        return subprocess.call(
+            [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+             "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
+             "--version-file", str(version_file), "--manifest", "windows.manifest",
+             "--add-data", f"{runtime}:themes", "main.py"],
+            cwd=project, env=env,
+        )
 
 
 if __name__ == "__main__":

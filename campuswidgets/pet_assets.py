@@ -45,6 +45,16 @@ class PetSkin:
         choices = self.lines.get(cue, (PET_TEXTS[cue],))
         return choices[index % len(choices)].format(**values)
 
+    def runtime_files(self):
+        folder = self.thumbnail.parent
+        files = [self.thumbnail, folder / "render" / "manifest.json", *self.clips.values()]
+        if self.sound is not None:
+            files.append(self.sound)
+        dialogue = folder / "dialogue.json"
+        if dialogue.is_file():
+            files.append(dialogue)
+        return files
+
 
 def read_pet_lines(path, *, strict):
     if not path.exists():
@@ -80,11 +90,14 @@ def asset_hash(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED):
+def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED,
+              locate_skin=None, verify_sources=True):
     if not all(re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", value) for value in (form, skin)):
         raise ValueError("Invalid companion form or skin ID")
     key = "/".join((theme.game, theme.id, form, skin))
-    folder = theme.folder / "pet" / form / skin
+    folder = locate_skin(key) if locate_skin else None
+    if folder is None:
+        folder = theme.folder / "pet" / form / skin
     thumbnail = folder / "default.png"
     if not thumbnail.is_file():
         raise ValueError(f"Missing companion thumbnail: {key}")
@@ -108,16 +121,20 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         logging.warning("Cannot read companion render cache for %s: %s", key, error)
     else:
         for name in ACTIONS:
-            source, cache = folder / f"{name}.webm", render / f"{name}.webp"
+            cache = render / f"{name}.webp"
             entry = metadata["clips"].get(name)
-            if not source.is_file():
-                if strict and (name == "relax" or entry):
-                    raise ValueError(f"Missing source animation: {key}/{name}")
+            if entry is None:
+                if strict and (name == "relax" or (verify_sources and (folder / f"{name}.webm").is_file())):
+                    raise ValueError(f"Missing render cache entry: {key}/{name}")
                 continue
-            if strict and (not entry or not cache.is_file() or asset_hash(source) != entry.get("source_sha256")
+            if strict and (not isinstance(entry, dict) or not cache.is_file()
                            or asset_hash(cache) != entry.get("cache_sha256")):
                 raise ValueError(f"Missing or stale render cache: {key}/{name}")
-            if entry and cache.is_file():
+            if strict and verify_sources:
+                source = folder / f"{name}.webm"
+                if not source.is_file() or asset_hash(source) != entry.get("source_sha256"):
+                    raise ValueError(f"Missing or changed source animation: {key}/{name}")
+            if isinstance(entry, dict) and cache.is_file():
                 clips[name] = cache
     sound = folder / "interact.wav"
     if seat_y is not None and (type(seat_y) is not int or not 0 < seat_y < size[1]):
@@ -134,7 +151,8 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
                    read_pet_lines(folder / "dialogue.json", strict=strict))
 
 
-def pet_skins(engine, *, strict=False):
+def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):
+    """Index whole skins by ID; a provider may supply a complete skin folder for that ID."""
     skins = {}
     for theme in engine.themes.values():
         for form, definition in theme.pet_skins.items():
@@ -152,7 +170,7 @@ def pet_skins(engine, *, strict=False):
                     if not isinstance(outfit, str) or not outfit.strip():
                         raise ValueError("Missing companion outfit name")
                     record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
-                                       walk_speed=speed)
+                                       walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources)
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     if strict:
                         raise
