@@ -33,6 +33,12 @@ RATINGS = (("sleep_score", "睡眠评分"), ("user_percentile", "超过用户（
 
 HRV_BASELINE = ("hrv_baseline_min_ms", "hrv_baseline_max_ms")
 
+SCORE_GRADES = ((90, "a", "优（A）"), (80, "b", "良好（B）"), (60, "c", "一般（C）"), (0, "d", "有待提高（D）"))
+
+
+def score_grade(score):
+    return next((key, label) for minimum, key, label in SCORE_GRADES if score >= minimum)
+
 
 LONG = "长睡眠"
 
@@ -304,7 +310,12 @@ def sleep_summary(records, ratings, first, last, target_seconds, *, bedtime=None
         values = [item[key] for item in daily.values() if key in item]
         if values:
             averages[key] = mean(values)
-    return dict(daily=daily, nights=len(nights), naps=sum(map(len, naps.values())), averages=averages,
+    durations = [row["sleep_seconds"] for row in nights]
+    nap_durations = [seconds for items in naps.values() for seconds in items]
+    return dict(daily=daily, nights=len(nights), naps=len(nap_durations), averages=averages,
+                shortest=min(durations, default=None), longest=max(durations, default=None),
+                average_nap=mean(nap_durations) if nap_durations else None,
+                naps_10_to_20=sum(600 <= seconds <= 1200 for seconds in nap_durations),
                 below_goal=sum(row["sleep_seconds"] < target_seconds for row in nights),
                 goal_gap=sum(max(0, target_seconds - row["sleep_seconds"]) for row in nights),
                 bedtime_spread=clock_spread(nights, "start") if len(nights) > 1 else None,

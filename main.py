@@ -1129,18 +1129,24 @@ def report_error(exc_type, error, traceback):
 def verify_sleep_management(app, window):
     import json
 
-    from PySide6.QtWidgets import QPlainTextEdit
+    from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QPlainTextEdit, QTableWidget
     from campuswidgets.calendar_schedule import schedule_range
     from campuswidgets.sleep_page import SleepEditor
     from campuswidgets.window import SLEEP_PAGE
 
     page = window.sleep_page
     editor = SleepEditor(page, None)
+    editor.kind.setCurrentIndex(1)
+    if editor.details.isEnabled() or not editor.end.isEnabled():
+        raise RuntimeError("A short sleep did not disable the optional inputs")
+    editor.kind.setCurrentIndex(0)
+    editor.durations["rem_seconds"][0].setText("1")
+    editor.durations["rem_seconds"][1].setText("5.5")
     editor.awake.setPlainText("02:00–02:20")
     editor.values["average_hrv_ms"].setText("42")
     editor.values["fatigue"].setText("4")
     editor.accept()
-    if not editor.result() or editor.record["sleep_seconds"] != 27600:
+    if not editor.result() or (editor.record["sleep_seconds"], editor.record["rem_seconds"]) != (27600, 3930):
         raise RuntimeError("Sleep editor did not calculate a cross-midnight sleep")
     record = editor.record
     key = page.store.save(record)
@@ -1170,6 +1176,37 @@ def verify_sleep_management(app, window):
     window.exec_dialog = inspect_export
     try:
         page.export_range()
+        analysis_opened = []
+
+        def inspect_analysis(dialog):
+            table = dialog.findChild(QTableWidget)
+            if (table is None or (table.rowCount(), table.columnCount()) != (4, 4)
+                    or table.item(0, 1).text() != "1 小时 5 分 30 秒"):
+                raise RuntimeError("Sleep analysis did not render a four-column phase table")
+            analysis_opened.append(True)
+            return False
+
+        window.exec_dialog = inspect_analysis
+        page.single()
+        if not analysis_opened:
+            raise RuntimeError("Sleep analysis did not open")
+        feedback = []
+        old_speak = window.desktop_pet.speak
+        window.desktop_pet.speak = lambda cue, **values: feedback.append((cue, values))
+
+        def fill_rating(dialog):
+            dialog.findChild(QLineEdit, "sleep_score").setText("80")
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+            return dialog.result()
+
+        window.exec_dialog = fill_rating
+        try:
+            page.ratings()
+            page.ratings()
+            if feedback != [("rating_b", {"score": "80"})]:
+                raise RuntimeError("Saving a new score did not trigger exactly one tier-specific pet message")
+        finally:
+            window.desktop_pet.speak = old_speak
     finally:
         window.exec_dialog = original_exec
     page.store.delete(key, datetime.now())

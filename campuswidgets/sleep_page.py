@@ -9,7 +9,7 @@ import sqlite3
 from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHeaderView,
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
     QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget,
 )
@@ -17,9 +17,10 @@ from PySide6.QtWidgets import (
 from .interface_copy import choose_file, message
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
-    display_duration, optional_number, sleep_breakdown, sleep_continuity, sleep_guidance, sleep_interval, sleep_summary,
+    display_duration, duration_seconds, make_record, optional_number, score_grade, sleep_breakdown, sleep_continuity,
+    sleep_guidance, sleep_interval, sleep_summary,
 )
-from .sleep_store import normalize_record
+from .sleep_store import duration_fields, normalize_record
 
 FIELDS = (*METRICS, (HRV_BASELINE[0], "个人 HRV 基线下限（ms）"), (HRV_BASELINE[1], "个人 HRV 基线上限（ms）"),
           ("fatigue", "醒后疲劳（0–10）"), ("sleepiness", "醒后困倦（0–10）"))
@@ -77,44 +78,94 @@ class SleepEditor(QDialog):
         form.addRow("结束时间", self.end)
         hint = QLabel("开始晚于结束时，开始时间属于前一天。", wordWrap=True)
         form.addRow(hint)
+        self.details = QGroupBox("长睡眠详情（可选）")
+        form.addRow(self.details)
+        details_form = QFormLayout(self.details)
         self.awake = QPlainTextEdit("\n".join(f"{item['start'][11:]}–{item['end'][11:]}"
                                                for item in previous.get("awakenings", [])))
         self.awake.setPlaceholderText("每行一个区间，例如 02:10–02:20")
         self.awake.setFixedHeight(70)
-        form.addRow("清醒区间", self.awake)
-        self.values = {}
-        for key, label in (*tuple((key, label + "（分钟）") for key, label in LENGTHS), *FIELDS):
+        details_form.addRow("清醒区间", self.awake)
+        self.durations = {}
+        for key, label in LENGTHS:
             value = previous.get(key)
             if key == BED_TIME and previous.get("time_in_bed_source") != "manual":
                 value = None
-            if value is not None and key in dict(LENGTHS):
-                value = value / 60
+            hours, minutes = duration_fields(value) if value is not None else ("", "")
+            field = QWidget()
+            row = QHBoxLayout(field)
+            row.setContentsMargins(0, 0, 0, 0)
+            self.durations[key] = QLineEdit(hours), QLineEdit(minutes)
+            for entry, unit in zip(self.durations[key], ("小时", "分钟")):
+                entry.setAccessibleName(f"{label}{unit}")
+                row.addWidget(entry)
+                row.addWidget(QLabel(unit))
+            details_form.addRow(label, field)
+        details_form.addRow(QLabel("卧床留空时按睡眠起止时间计算。", wordWrap=True))
+        self.values = {}
+        for key, label in FIELDS:
+            value = previous.get(key)
             self.values[key] = QLineEdit("" if value is None else str(value))
-            form.addRow(label, self.values[key])
+            details_form.addRow(label, self.values[key])
         self.feeling = QPlainTextEdit(previous.get("feeling", ""))
         self.feeling.setFixedHeight(72)
-        form.addRow("睡眠感受", self.feeling)
+        details_form.addRow("睡眠感受", self.feeling)
         area.setWidget(page)
         outer.addWidget(area)
         self.error = QLabel(wordWrap=True)
         outer.addWidget(self.error)
+        for signal in (self.kind.currentIndexChanged, self.day.dateChanged, self.start.timeChanged,
+                       self.end.timeChanged, self.awake.textChanged,
+                       *(entry.textChanged for entry in self.durations[BED_TIME])):
+            signal.connect(self.update_summary)
+        self.update_summary()
         buttons(self, outer)
+
+    def timing(self):
+        return (self.day.date().toPython(), self.start.time().toString("HH:mm:ss"),
+                self.end.time().toString("HH:mm:ss"))
+
+    def update_summary(self):
+        long = self.kind.currentIndex() == 0
+        self.details.setEnabled(long)
+        try:
+            day, first, last = self.timing()
+            if long:
+                row = make_record(day, LONG, first, last, self.awake.toPlainText(),
+                                  durations={BED_TIME: tuple(entry.text() for entry in self.durations[BED_TIME])})
+                self.error.setText(f"卧床 {display_duration(row[BED_TIME])} · 实际睡眠 "
+                                   f"{display_duration(row['sleep_seconds'])}\n"
+                                   f"清醒 {row['awakening_count']} 次 · 效率 {row['sleep_efficiency_percent']:.2f}%")
+            else:
+                start, end = sleep_interval(day, first, last)
+                self.error.setText(f"短睡眠 {display_duration(int((end - start).total_seconds()))}")
+        except (ValueError, OverflowError) as error:
+            self.error.setText(str(error))
 
     def accept(self):
         try:
-            start, end = sleep_interval(self.day.date().toPython(), self.start.time().toString("HH:mm:ss"),
-                                        self.end.time().toString("HH:mm:ss"))
+            start, end = sleep_interval(*self.timing())
             raw = dict(self.previous)
-            raw.update(type="short" if self.kind.currentIndex() else "long", start=start.isoformat(), end=end.isoformat(),
+            if self.kind.currentIndex():
+                times = dict(type="short", start=start.isoformat(), end=end.isoformat())
+                if any(raw.get(key) != value for key, value in times.items()):
+                    if self.previous:
+                        times["_legacy_original"] = self.previous.get("_legacy_original", self.previous)
+                    raw = times
+                self.record = normalize_record(raw)
+                super().accept()
+                return
+            raw.update(type="long", start=start.isoformat(), end=end.isoformat(),
                        awakenings=[dict(start=a.isoformat(), end=b.isoformat())
                                    for a, b in awakening_intervals(self.awake.toPlainText(), start, end)],
                        feeling=self.feeling.toPlainText())
             raw.pop("time_in_bed_source", None)
             for key, label in (*LENGTHS, *FIELDS):
                 raw.pop(key, None)
-                value = optional_number(self.values[key].text(), label, 2880 if key in dict(LENGTHS) else None)
+                value = (duration_seconds(tuple(entry.text() for entry in self.durations[key]), label)
+                         if key in self.durations else optional_number(self.values[key].text(), label))
                 if value is not None:
-                    raw[key] = round(value * 60) if key in dict(LENGTHS) else value
+                    raw[key] = value
                     if key == BED_TIME:
                         raw["time_in_bed_source"] = "manual"
             self.record = normalize_record(raw)
@@ -301,6 +352,24 @@ class SleepPage(QWidget):
         if record is not None:
             layout.addWidget(QLabel("实际睡眠（蓝色） · 清醒区间（橙色）"))
             layout.addWidget(SleepStrip(record))
+            if record["type"] == "long":
+                rows = sleep_breakdown(record)
+                table = QTableWidget(len(rows), 4)
+                table.setHorizontalHeaderLabels(("阶段", "时长", "占实际睡眠", "占起止区间"))
+                table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+                table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+                table.verticalHeader().hide()
+                table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+                for i, row in enumerate(rows):
+                    for j, value in enumerate(row):
+                        item = QTableWidgetItem(value)
+                        if j:
+                            item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                        table.setItem(i, j, item)
+                table.resizeRowsToContents()
+                table.setMinimumHeight(table.horizontalHeader().sizeHint().height() +
+                                       sum(table.rowHeight(i) for i in range(len(rows))) + 4)
+                layout.addWidget(table)
         field = QPlainTextEdit(content, readOnly=True)
         layout.addWidget(field)
         buttons(dialog, layout, read_only=True)
@@ -316,8 +385,7 @@ class SleepPage(QWidget):
         lines = [f"{row['start']} 至 {row['end']}", f"卧床 {display_duration(row[BED_TIME])}",
                  f"实际睡眠 {display_duration(row['sleep_seconds'])} · 效率 {row['sleep_efficiency_percent']:g}%",
                  f"夜醒 {row['awakening_count']} 次 · 最长清醒 {display_duration(awake)}",
-                 f"最长连续睡眠 {display_duration(longest)}", "", "阶段      时长      占实际睡眠 / 占起止区间"]
-        lines.extend("    ".join(parts) for parts in sleep_breakdown(row))
+                 f"最长连续睡眠 {display_duration(longest)}"]
         stage_total = sum(row.get(stage, 0) for stage, _ in STAGES)
         if stage_total > row["sleep_seconds"]:
             lines.append(f"已记录阶段合计超过实际睡眠 {display_duration(stage_total - row['sleep_seconds'])}，"
@@ -332,7 +400,11 @@ class SleepPage(QWidget):
         if row.get("feeling"):
             lines.extend(("", row["feeling"]))
         rating = self.store.ratings().get(row["end"][:10], {})
-        lines.extend(f"{label}  {rating[k]:g}" for k, label in RATINGS if k in rating)
+        if "sleep_score" in rating:
+            score = rating["sleep_score"]
+            lines.append(f"睡眠评分 {score:g} · {score_grade(score)[1]}")
+        if "user_percentile" in rating:
+            lines.append(f"超过用户（%） {rating['user_percentile']:g}")
         self._read_view("单次睡眠分析", "\n".join(lines), row)
 
     def ratings(self):
@@ -345,7 +417,10 @@ class SleepPage(QWidget):
         form.addRow("日期", day)
         fields = {key: QLineEdit() for key, label in RATINGS}
         for key, label in RATINGS:
+            fields[key].setObjectName(key)
             form.addRow(label, fields[key])
+        grade = QLabel()
+        form.addRow("等级", grade)
         layout.addLayout(form)
         remove = QPushButton("将这一天的评分移入回收站")
         layout.addWidget(remove)
@@ -354,15 +429,25 @@ class SleepPage(QWidget):
         notice = QLabel(wordWrap=True)
         layout.addWidget(notice)
 
+        def update_grade():
+            try:
+                score = optional_number(fields["sleep_score"].text(), "睡眠评分", 100)
+            except ValueError:
+                grade.setText("请输入 0–100")
+            else:
+                grade.setText("—" if score is None else score_grade(score)[1])
+
         def load():
             existing = self.store.ratings().get(day.date().toString("yyyy-MM-dd"), {})
             for key, widget in fields.items():
                 widget.setText(str(existing.get(key, "")))
             remove.setEnabled(bool(existing))
+            update_grade()
 
         def save():
             date_key = day.date().toString("yyyy-MM-dd")
             existing = self.store.ratings().get(date_key, {})
+            previous_score = existing.get("sleep_score")
             try:
                 for key, label in RATINGS:
                     value = optional_number(fields[key].text(), label, 100)
@@ -370,10 +455,17 @@ class SleepPage(QWidget):
                         existing[key] = value
                     else:
                         existing.pop(key, None)
-                self.store.save_rating(date_key, existing)
+                if existing:
+                    self.store.save_rating(date_key, existing)
+                else:
+                    self.store.delete(date_key, datetime.now(), daily=True)
             except (ValueError, sqlite3.Error) as error:
                 notice.setText(str(error))
                 return
+            score = existing.get("sleep_score")
+            if score is not None and score != previous_score:
+                level, _ = score_grade(score)
+                self.owner.desktop_pet.speak(f"rating_{level}", score=f"{score:g}")
             dialog.accept()
 
         def discard():
@@ -383,6 +475,7 @@ class SleepPage(QWidget):
                 load()
 
         controls.accepted.connect(save)
+        fields["sleep_score"].textChanged.connect(update_grade)
         remove.clicked.connect(discard)
         day.dateChanged.connect(load)
         load()
@@ -474,6 +567,12 @@ class SleepPage(QWidget):
         lines = [f"{first} 至 {last} · 主睡眠 {summary['nights']} 天 · 短睡眠 {summary['naps']} 次",
                  f"计划就寝 {options.bedtime} · 起床 {options.wake_time} · 目标 {self.target()} 分钟",
                  "每日主睡眠取醒来日期相同且实际睡眠最长的一条。正偏差表示比计划晚。"]
+        if summary["nights"]:
+            lines.append(f"最短主睡眠 {display_duration(summary['shortest'])} · "
+                         f"最长主睡眠 {display_duration(summary['longest'])}")
+        if summary["naps"]:
+            lines.append(f"平均每次短睡眠 {display_duration(round(summary['average_nap']))} · "
+                         f"10–20 分钟 {summary['naps_10_to_20']} 次")
         for field, label in (("bedtime_spread", "入睡时间波动"), ("wake_spread", "起床时间波动")):
             if summary[field] is not None:
                 lines.append(f"{label}  {display_duration(summary[field])}")
@@ -484,6 +583,15 @@ class SleepPage(QWidget):
                 lines.append(f"平均{label}  {value / scale:.2f}")
         lines.extend(("", *sleep_guidance(summary), "",
                       "参考资料：CDC 睡眠概览 · NHLBI 健康睡眠习惯 · AASM 消费级睡眠技术立场声明"))
+        days_with_sleep = [(day, row) for day, row in mapping.items() if "start" in row]
+        if days_with_sleep:
+            lines.extend(("", "逐日主睡眠"))
+            for day, row in days_with_sleep:
+                prefix = "前日 " if row["start"][:10] != day else ""
+                score = row.get("sleep_score")
+                rating = f" · {score:g} 分 / {score_grade(score)[1]}" if score is not None else ""
+                lines.append(f"{day} · {prefix}{row['start'][11:16]}–{row['end'][11:16]}"
+                             f" · {display_duration(row['sleep_seconds'])}{rating}")
         self.report.setPlainText("\n".join(lines))
 
     def import_file(self):

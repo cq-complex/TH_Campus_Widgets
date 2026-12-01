@@ -7,7 +7,7 @@ import unittest
 from campuswidgets.calendar_schedule import schedule_range
 from campuswidgets.data import Store
 from campuswidgets.retention import Retention
-from campuswidgets.sleep_analysis import LONG, make_record, sleep_summary
+from campuswidgets.sleep_analysis import LONG, duration_seconds, make_record, score_grade, sleep_summary
 
 
 class SleepTests(unittest.TestCase):
@@ -34,6 +34,14 @@ class SleepTests(unittest.TestCase):
             result = self.store.sleep.import_data({"records": [raw, self.nap]})
         self.assertEqual(result["duplicate"], 2)
         self.assertEqual(previous, self.store.sleep.records())
+
+    def test_score_thresholds_and_duration_inputs_match_the_legacy_rules(self):
+        self.assertEqual([score_grade(n)[0] for n in (0, 59.99, 60, 79.99, 80, 89.99, 90, 100)],
+                         ["d", "d", "c", "c", "b", "b", "a", "a"])
+        self.assertIsNone(duration_seconds(("", ""), "阶段"))
+        self.assertEqual(duration_seconds(("1", "5.5"), "阶段"), 3930)
+        with self.assertRaises(ValueError):
+            duration_seconds(("1", "60"), "阶段")
 
     def test_bad_import_keeps_all_local_data_and_rating_conflicts_are_retained(self):
         with self.store.sleep.transaction():
@@ -77,6 +85,8 @@ class SleepTests(unittest.TestCase):
         records = self.store.sleep.records()
         summary = sleep_summary(records, {}, self.day, self.day, 28800, bedtime=time(23), wake_time=time(8))
         self.assertEqual((summary["nights"], summary["naps"], summary["goal_gap"]), (1, 1, 1200))
+        self.assertEqual((summary["shortest"], summary["longest"], summary["average_nap"], summary["naps_10_to_20"]),
+                         (27600, 27600, 900, 1))
         self.assertEqual(summary["averages"]["start_offset"], 1800)
         self.assertEqual(summary["averages"]["end_offset"], -1800)
         entries, _ = schedule_range(self.store, datetime(2026, 11, 30, 23), datetime(2026, 12, 1, 14),

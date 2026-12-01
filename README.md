@@ -18,13 +18,15 @@ TH Campus Widgets 致力于将校园日程、学习管理、健康生活、兴�
 
 CampusWidgets 使用 Python 3 和 PySide6，支持 Windows 10（1809 或更新版本）及 Windows 11。课表、事件、待办和设置保存在本机。桌面助手和日常日程可离线使用。
 
-已构建的 Windows x64 程序位于 `dist/0.21.0/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
+已构建的 Windows x64 程序位于 `dist/0.21.1/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 0.21 · 长夜好眠
 
 旧版 Sleep_Health 的独立 Tkinter 程序由「睡眠管理」接替维护。旧源码和原始数据继续保留。通过「记录 → 导入 JSON」可预览并合并旧 `sleep_records.json` 或独立程序导出的日期范围文件。无效项目会阻止本次导入，重复项目会跳过，同日不同评分会保留冲突原值。选择新文件名可导出睡眠记录和每日评分。整库 JSON 导出也会包含已有睡眠数据，保存位置由用户选择。所有记录留在本机。
 
 趋势支持最近 3、7、14、30 天及自定义范围。以醒来日期分组，同日最长的一条长睡眠作为主睡眠，短睡眠单独统计，缺失日期不计为睡眠不足。计划就寝和起床沿用「作息」的提醒设置。时间轴以不同颜色显示计划、实际睡眠，实际区间会避开已记录的清醒段。
+
+睡眠阶段与卧床时长使用小时和分钟输入，可留空。短睡眠仅填写醒来日期和起止时间。手动保存新评分时，桌宠可根据旧版 A、B、C、D 四档显示不同气泡。等级仅描述该次记录的分数。
 
 应用中的睡眠建议用于自我观察。消费者设备的阶段、评分和生理指标只能结合记录条件理解，不能用于诊断。 [CDC 睡眠概览](https://www.cdc.gov/sleep/about/) · [NHLBI 健康睡眠习惯](https://www.nhlbi.nih.gov/health/sleep-deprivation/healthy-sleep-habits) · [AASM 消费级睡眠技术立场声明](https://pmc.ncbi.nlm.nih.gov/articles/PMC5940440/)
 
