@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from PySide6.QtCore import QDate, QTime, Qt
+from PySide6.QtCore import QDate, QRectF, QTime, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView,
@@ -26,11 +26,14 @@ from .sleep_store import duration_fields, normalize_record
 FIELDS = (*METRICS, (HRV_BASELINE[0], "个人 HRV 基线下限（ms）"), (HRV_BASELINE[1], "个人 HRV 基线上限（ms）"),
           ("fatigue", "醒后疲劳（0–10）"), ("sleepiness", "醒后困倦（0–10）"))
 LENGTHS = ((BED_TIME, "卧床"), *STAGES)
+SLEEP_HRV = "average_hrv_ms"
 TREND = (("daily_sleep_seconds", "当日睡眠（小时）"), ("sleep_seconds", "主睡眠（小时）"), (BED_TIME, "卧床（小时）"),
          ("sleep_efficiency_percent", "效率（%）"), ("start_offset", "入睡偏差（分钟）"),
          ("end_offset", "起床偏差（分钟）"), ("awakening_count", "夜醒次数"),
          ("awake_seconds", "清醒（分钟）"), ("nap_seconds", "短睡眠（分钟）"),
-         *tuple((key, label + "（分钟）") for key, label in STAGES), *FIELDS, *RATINGS)
+         *((key, label + "（分钟）") for key, label in STAGES),
+         *((key, "睡眠HRV" if key == SLEEP_HRV else label) for key, label in FIELDS if key not in HRV_BASELINE),
+         *RATINGS)
 
 
 def trend_scale(key):
@@ -186,17 +189,19 @@ class TrendPlot(QWidget):
     def __init__(self):
         super().__init__()
         self.values = {}
+        self.baselines = {}
         self.hover_day = None
         self.metric_key = None
         self.setMouseTracking(True)
         self.setMinimumHeight(135)
         self.setAccessibleName("睡眠趋势图")
 
-    def set_series(self, first, last, metric, values):
+    def set_series(self, first, last, metric, values, *, baselines=None):
         self.first, self.last = first, last
         self.span = (last - first).days
         self.metric_key = metric
         self.values = values
+        self.baselines = baselines or {}
         if self.hover_day is not None:
             QToolTip.hideText()
         self.hover_day = None
@@ -207,7 +212,7 @@ class TrendPlot(QWidget):
 
     def day_at(self, position):
         box = self.plot_area()
-        if not self.values or box.width() < 2 or not box.contains(position):
+        if (not self.values and not self.baselines) or box.width() < 2 or not box.contains(position):
             return None
         index = round(self.span * (position.x() - box.left()) / (box.width() - 1))
         return self.first + timedelta(days=index)
@@ -223,7 +228,11 @@ class TrendPlot(QWidget):
                 label = dict(TREND)[self.metric_key]
                 value = self.values.get(day)
                 scale = trend_scale(self.metric_key)
-                if value is None:
+                if self.metric_key == SLEEP_HRV:
+                    baseline = self.baselines.get(day, (None, None))
+                    detail = "\n".join(f"{name}  {number:g} ms" if number is not None else f"{name}  无记录"
+                                       for name, number in zip(("HRV", "基线下限", "基线上限"), (value, *baseline)))
+                elif value is None:
                     detail = "无记录"
                 elif scale == 1:
                     detail = f"{value:g}"
@@ -246,6 +255,7 @@ class TrendPlot(QWidget):
         box = self.plot_area()
         scale = trend_scale(self.metric_key) if self.metric_key else 1
         points = [value / scale for value in self.values.values()]
+        points.extend(bound for pair in self.baselines.values() for bound in pair if bound is not None)
         ink = self.palette().text().color()
         painter.setPen(ink)
         if not points:
@@ -263,6 +273,22 @@ class TrendPlot(QWidget):
         def x_coord(day):
             return box.left() + round((box.width() - 1) * (day - self.first).days / max(1, self.span))
 
+        def y_coord(value):
+            return box.bottom() - round((box.height() - 1) * (value - low) / (high - low))
+
+        if self.baselines:
+            half_day = (box.width() - 1) / (2 * max(1, self.span))
+            shade = QColor("#2d91cd")
+            shade.setAlpha(60)
+            for day, (lower, upper) in self.baselines.items():
+                if lower is None or upper is None:
+                    continue
+                center = x_coord(day)
+                left = max(box.left(), center - half_day) if self.span else box.left()
+                right = min(box.right(), center + half_day) if self.span else box.right()
+                y = y_coord(upper)
+                painter.fillRect(QRectF(left, y, max(1, right - left), max(1, y_coord(lower) - y)), shade)
+
         if self.hover_day is not None:
             x = x_coord(self.hover_day)
             painter.setPen(QPen(ink, 1, Qt.PenStyle.DotLine))
@@ -270,7 +296,7 @@ class TrendPlot(QWidget):
         previous = None
         for day, value in sorted(self.values.items()):
             x = x_coord(day)
-            y = box.bottom() - round(box.height() * (value / scale - low) / (high - low))
+            y = y_coord(value / scale)
             painter.setPen(QPen(QColor("#2d91cd"), 2))
             if previous and (day - previous[0]).days == 1:
                 painter.drawLine(previous[1], previous[2], x, y)
@@ -354,6 +380,8 @@ class SleepPage(QWidget):
         plan.clicked.connect(self.plan)
         choices.addWidget(plan)
         body.addLayout(choices)
+        self.hrv_legend = QLabel("蓝线和圆点为睡眠 HRV，阴影为当日个人基线范围（毫秒）。", wordWrap=True)
+        body.addWidget(self.hrv_legend)
         self.plot = TrendPlot()
         body.addWidget(self.plot)
         self.report = QPlainTextEdit(readOnly=True)
@@ -635,6 +663,8 @@ class SleepPage(QWidget):
         self.last.setEnabled(days is None)
         first, last = (self.first.date().toPython(), self.last.date().toPython()) if days is None else (
             date.today() - timedelta(days=days - 1), date.today())
+        key = self.trend_metric.currentData()
+        self.hrv_legend.setVisible(key == SLEEP_HRV)
         if first > last:
             self.report.setPlainText("结束日期不能早于开始日期。")
             self.plot.set_series(first, first, None, {})
@@ -643,10 +673,11 @@ class SleepPage(QWidget):
         summary = sleep_summary(self.store.records(first=first, last=last), self.store.ratings(), first, last,
                                 60 * self.target(), bedtime=time.fromisoformat(options.bedtime),
                                 wake_time=time.fromisoformat(options.wake_time))
-        key = self.trend_metric.currentData()
         mapping = summary["daily"]
-        self.plot.set_series(first, last, key, {date.fromisoformat(day): row[key] for day, row in mapping.items()
-                                                if key in row})
+        values = {date.fromisoformat(day): row[key] for day, row in mapping.items() if key in row}
+        baselines = {date.fromisoformat(day): tuple(row.get(bound) for bound in HRV_BASELINE)
+                     for day, row in mapping.items() if any(bound in row for bound in HRV_BASELINE)} if key == SLEEP_HRV else {}
+        self.plot.set_series(first, last, key, values, baselines=baselines)
         lines = [f"{first} 至 {last} · 主睡眠 {summary['nights']} 天 · 短睡眠 {summary['naps']} 次",
                  f"计划就寝 {options.bedtime} · 起床 {options.wake_time} · 目标 {self.target()} 分钟",
                  "当日睡眠按醒来日期合计全部长睡眠和短睡眠。主睡眠指当天最长的一次长睡眠。正偏差表示比计划晚。"]
@@ -662,7 +693,8 @@ class SleepPage(QWidget):
         for item, label in TREND:
             value = summary["averages"].get(item)
             if value is not None:
-                lines.append(f"平均{label}  {value / trend_scale(item):.2f}")
+                unit = " ms" if item == SLEEP_HRV else ""
+                lines.append(f"平均{label}  {value / trend_scale(item):.2f}{unit}")
         for field, label in (("sleep_score", "最近评分"), ("average_hrv_ms", "最近平均 HRV")):
             latest = next(((day, row[field]) for day, row in reversed(mapping.items()) if field in row), None)
             if latest:

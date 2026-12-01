@@ -18,7 +18,7 @@ TH Campus Widgets 致力于将校园日程、学习管理、健康生活、兴�
 
 CampusWidgets 使用 Python 3 和 PySide6，支持 Windows 10（1809 或更新版本）及 Windows 11。课表、事件、待办和设置保存在本机。桌面助手和日常日程可离线使用。
 
-已构建的 Windows x64 程序位于 `dist/0.21.5/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
+已构建的 Windows x64 程序位于 `dist/0.21.6/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 0.21 · 长夜好眠
 

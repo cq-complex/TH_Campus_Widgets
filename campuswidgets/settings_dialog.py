@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -320,7 +320,6 @@ class SettingsDialog(QDialog):
             self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         form.addRow("角色与服装", self.pet_skin)
-        self.pending_pet_theme = None
         self.pet_browser = self.command("浏览桌宠…", self.show_pets)
         self.pet_browser.setEnabled(bool(pet.skins))
         form.addRow(self.pet_browser)
@@ -390,9 +389,6 @@ class SettingsDialog(QDialog):
         pet = self.window_owner.desktop_pet
         if options != pet.options:
             pet.configure(options)
-        if self.pending_pet_theme == options.skin_id:
-            self.apply_preset(options.skin_id.split("/")[1])
-        self.pending_pet_theme = None
 
     def sync_quota_result(self):
         self.quota_result.setText(self.window_owner.widgets.quota_result())
@@ -449,8 +445,12 @@ class SettingsDialog(QDialog):
         if key not in pet.skins:
             return
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(key))
+        draft_size = self.pet_size.value()
+        pet.configure(replace(pet.options, enabled=True, skin_id=key))
         self.pet_enabled.setChecked(True)
-        self.pending_pet_theme = key if with_theme else None
+        self.pet_size.setValue(draft_size)
+        if with_theme:
+            self.apply_preset(key.split("/")[1])
 
     def show_changelog(self):
         path = Path(__file__).resolve().parents[1] / "CHANGELOG.md"

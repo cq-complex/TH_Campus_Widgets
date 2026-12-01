@@ -1150,6 +1150,8 @@ def verify_sleep_management(app, window):
     editor.durations["rem_seconds"][1].setText("5.5")
     editor.awake.setPlainText("02:00–02:20")
     editor.values["average_hrv_ms"].setText("42")
+    editor.values["hrv_baseline_min_ms"].setText("50")
+    editor.values["hrv_baseline_max_ms"].setText("85")
     editor.values["fatigue"].setText("4")
     editor.accept()
     if not editor.result() or (editor.record["sleep_seconds"], editor.record["rem_seconds"]) != (27600, 3930):
@@ -1177,6 +1179,20 @@ def verify_sleep_management(app, window):
         hover(last.left())
         if "无记录" not in tooltip.call_args.args[1]:
             raise RuntimeError("Hovering over a date with missing data did not mark it as missing")
+        page.trend_metric.setCurrentIndex(page.trend_metric.findData("average_hrv_ms"))
+        app.processEvents()
+        last = plot.plot_area()
+        hover(last.right())
+        if (not all(value in tooltip.call_args.args[1] for value in
+                    ("HRV  42 ms", "基线下限  50 ms", "基线上限  85 ms"))
+                or set(plot.baselines.values()) != {(50, 85)}
+                or page.trend_metric.findData("hrv_baseline_min_ms") != -1
+                or page.trend_metric.findData("hrv_baseline_max_ms") != -1):
+            raise RuntimeError("The combined sleep HRV chart did not show the measured value and both bounds")
+        hover(last.left())
+        if tooltip.call_args.args[1].count("无记录") != 3:
+            raise RuntimeError("A date without HRV or a baseline should report all three values as missing")
+        page.trend_metric.setCurrentIndex(0)
     previous_theme = window.theme_color, window.tone
     previous_dialect = window.dialect_enabled("nian")
     stats = page.report.toPlainText().split("\n\n", 1)[1]
@@ -1427,22 +1443,28 @@ def verify_pet_gallery_and_changelog(window, preferences):
     window.exec_dialog = inspect
     try:
         preferences.show_changelog()
+        preferences.pet_size.setValue(original_options.size_percent + 1)
         target = summer, "应用桌宠"
         preferences.show_pets()
-        if pet.options != original_options:
-            raise RuntimeError("Pet gallery selection bypassed settings confirmation")
-        preferences.save_pet()
+        if pet.options.size_percent != original_options.size_percent:
+            raise RuntimeError("Selecting a pet applied unrelated settings")
         if (not pet.options.enabled or pet.options.skin_id != summer or (window.theme_color, window.tone) != original_theme
-                or preferences.pet_skin.currentData() != summer):
+                or preferences.pet_skin.currentData() != summer
+                or preferences.pet_size.value() != original_options.size_percent + 1):
             raise RuntimeError("Selecting only a pet did not preserve the active theme")
         target = base, "同时应用对应主题"
         preferences.show_pets()
-        preferences.save_pet()
         if pet.options.skin_id != base or (window.theme_color, window.tone) != PRESETS["exusiai"][1:]:
             raise RuntimeError("Applying a pet with its theme did not select the matching preset")
+
+        preferences.pet_enabled.setChecked(False)
+        preferences.show_pets()
+        if not preferences.pet_enabled.isChecked() or not pet.options.enabled:
+            raise RuntimeError("Reapplying the same pet did not override a pending disable")
     finally:
         window.exec_dialog = original_exec
         pet.configure(original_options)
+        preferences.pet_size.setValue(original_options.size_percent)
         preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(original_options.skin_id))
         window.set_appearance(*original_theme)
 
