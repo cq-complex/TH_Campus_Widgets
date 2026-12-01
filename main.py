@@ -1129,11 +1129,12 @@ def verify_desktop_companion(app, window, preferences):
     from PySide6.QtGui import QContextMenuEvent
     from PySide6.QtTest import QTest
     from campuswidgets.pet_window import walking_area
-    from campuswidgets.settings_dialog import crop_pet_thumbnail
+    from campuswidgets.pet_dialog import crop_pet_thumbnail
 
     pet = window.desktop_pet
     if pet.isVisible() or preferences.pet_skin.count() != 4:
         raise RuntimeError("Desktop companion defaults or registered outfits were incorrect")
+    verify_pet_gallery_and_changelog(window, preferences)
     preferences.tabs.setCurrentIndex(6)
     exusiai = "arknights/exusiai/exusiai_the_new_covenant/"
     preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(exusiai + "base"))
@@ -1225,6 +1226,50 @@ def verify_desktop_companion(app, window, preferences):
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
         raise RuntimeError("Desktop companion could not be disabled from Settings")
     preferences.tabs.setCurrentIndex(0)
+
+
+def verify_pet_gallery_and_changelog(window, preferences):
+    from PySide6.QtWidgets import QGroupBox, QPushButton, QTextBrowser
+    from campuswidgets.pet_dialog import PetDialog
+
+    pet = window.desktop_pet
+    original_options = pet.options
+    original_theme = window.theme_color, window.tone
+    original_exec = window.exec_dialog
+    summer = "arknights/angelina/angelina/summer_flower_fa017"
+    base = "arknights/exusiai/exusiai_the_new_covenant/base"
+
+    def inspect(dialog):
+        if isinstance(dialog, PetDialog):
+            forms = {group.title() for group in dialog.findChildren(QGroupBox)}
+            if (dialog.tabs.count() != 1 or dialog.tabs.tabText(0) != "明日方舟"
+                    or len(forms) != 3 or set(dialog.cards) != set(pet.skins)):
+                raise RuntimeError("Pet gallery did not group the registered outfits by IP and form")
+            key, label = target
+            button = next(item for item in dialog.cards[key].findChildren(QPushButton) if item.text() == label)
+            button.click()
+        else:
+            viewer = dialog.findChild(QTextBrowser)
+            if viewer is None or not all(value in viewer.toPlainText() for value in (__version__, "0.20.6", "0.0.0")):
+                raise RuntimeError("The in-app changelog did not render the bundled history")
+
+    window.exec_dialog = inspect
+    try:
+        preferences.show_changelog()
+        target = summer, "应用桌宠"
+        preferences.show_pets()
+        if (not pet.options.enabled or pet.options.skin_id != summer or (window.theme_color, window.tone) != original_theme
+                or preferences.pet_skin.currentData() != summer):
+            raise RuntimeError("Selecting only a pet did not preserve the active theme")
+        target = base, "同时应用对应主题"
+        preferences.show_pets()
+        if pet.options.skin_id != base or (window.theme_color, window.tone) != PRESETS["exusiai"][1:]:
+            raise RuntimeError("Applying a pet with its theme did not select the matching preset")
+    finally:
+        window.exec_dialog = original_exec
+        pet.configure(original_options)
+        preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(original_options.skin_id))
+        window.set_appearance(*original_theme)
 
 
 def verify_angelina_companions(window, preferences):

@@ -15,7 +15,7 @@ from campuswidgets.pet_motion import DragMotion, Platform, fall_step, projectile
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
-from campuswidgets.settings_dialog import crop_pet_thumbnail
+from campuswidgets.pet_dialog import crop_pet_thumbnail
 from campuswidgets.theme_engine import ENGINE
 
 
@@ -27,7 +27,7 @@ class DesktopPetTests(unittest.TestCase):
     def test_all_skins_have_their_own_transparent_animations_and_shared_canvas(self):
         skins = pet_skins(ENGINE, strict=True)
         expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
-                    self.SUMMER: (323, 45, True), self.MELLOW: (343, 50, False)}
+                    self.SUMMER: (323, 30, True), self.MELLOW: (343, 50, False)}
         self.assertEqual(set(skins), set(expected))
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")

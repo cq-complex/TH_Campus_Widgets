@@ -66,7 +66,7 @@ VSVersionInfo(
             [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
              "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
              "--version-file", str(version_file), "--manifest", "windows.manifest",
-             "--add-data", f"{runtime}:themes", "main.py"],
+             "--add-data", f"{runtime}:themes", "--add-data", f"{project / 'CHANGELOG.md'}:.", "main.py"],
             cwd=project, env=env,
         )
 

@@ -1,12 +1,13 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTime
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
     QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
-    QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
+    QTabWidget, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from . import __version__
@@ -18,6 +19,7 @@ from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
 from .pet_state import MAX_PET_SIZE, MIN_PET_SIZE, PetOptions
+from .pet_dialog import PetDialog, crop_pet_thumbnail
 from .interface_copy import choose_file, message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
@@ -28,24 +30,6 @@ from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 from .course_options import DurationInput
 from .todo import MAX_RECYCLE_HOURS
 from .widgets import WidgetOptions
-
-
-def crop_pet_thumbnail(image):
-    if image.isNull() or not image.hasAlphaChannel():
-        return image
-    alpha = image.convertToFormat(QImage.Format.Format_Alpha8)
-    pixels = alpha.constBits()
-    width, height, stride = alpha.width(), alpha.height(), alpha.bytesPerLine()
-    left, top, right, bottom = width, height, 0, -1
-    for y in range(height):
-        row = bytes(pixels[y * stride:y * stride + width])
-        trimmed = row.lstrip(b"\0")
-        if trimmed:
-            left = min(left, width - len(trimmed))
-            right = max(right, len(row.rstrip(b"\0")))
-            top = min(top, y)
-            bottom = y
-    return image.copy(left, top, right - left, bottom - top + 1) if bottom >= 0 else image
 
 
 class SettingsDialog(QDialog):
@@ -158,6 +142,8 @@ class SettingsDialog(QDialog):
         self.exit_button = self.command("退出 CampusWidgets", window.close_application)
         behavior.addRow(self.exit_button)
         behavior.addRow(QLabel(f"CampusWidgets {__version__}"))
+        self.changelog_button = self.command("更新日志…", self.show_changelog)
+        behavior.addRow(self.changelog_button)
 
         data_tab = self.tabs.count()
         data = self.page("课表与数据")
@@ -333,6 +319,9 @@ class SettingsDialog(QDialog):
             self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         form.addRow("角色与服装", self.pet_skin)
+        self.pet_browser = self.command("浏览桌宠…", self.show_pets)
+        self.pet_browser.setEnabled(bool(pet.skins))
+        form.addRow(self.pet_browser)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
         form.addRow("桌宠大小", self.pet_size)
         self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
@@ -419,6 +408,48 @@ class SettingsDialog(QDialog):
     def show_themes(self):
         dialog = ThemeDialog(self.window_owner, self)
         dialog.theme_selected.connect(self.apply_preset)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def show_pets(self):
+        dialog = PetDialog(self.window_owner.desktop_pet, self)
+        dialog.skin_selected.connect(self.apply_pet_selection)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def apply_pet_selection(self, key, with_theme):
+        pet = self.window_owner.desktop_pet
+        if key not in pet.skins:
+            return
+        self.pet_skin.setCurrentIndex(self.pet_skin.findData(key))
+        pet.configure(replace(pet.options, enabled=True, skin_id=key))
+        if with_theme:
+            self.apply_preset(key.split("/")[1])
+
+    def show_changelog(self):
+        path = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
+        try:
+            markdown = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            message(self, "warning", "更新日志", "无法读取更新日志。")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("更新日志")
+        layout = QVBoxLayout(dialog)
+        viewer = QTextBrowser()
+        viewer.setOpenLinks(False)
+        viewer.setMarkdown(markdown)
+        layout.addWidget(viewer)
+        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        controls.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
+        controls.rejected.connect(dialog.reject)
+        layout.addWidget(controls)
+        screen = self.screen().availableGeometry()
+        dialog.resize(min(720, screen.width() - 40), min(580, screen.height() - 40))
         try:
             self.window_owner.exec_dialog(dialog)
         finally:
