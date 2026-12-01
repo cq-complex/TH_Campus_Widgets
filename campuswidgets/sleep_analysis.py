@@ -338,3 +338,21 @@ def sleep_guidance(summary):
                   "睡眠阶段、设备评分、心率、血氧、呼吸率和 HRV 用于查看记录与趋势。"
                   "这些估计不能用于诊断，也不能单独判断健康或学习能力。"))
     return lines
+
+
+def analysis_single_voice(record, rating):
+    cues = ["nap" if record["type"] == "short" else "long"]
+    if record["awakening_count"]:
+        cues.append("awake")
+    if any(key in record for key, _ in (*STAGES, *METRICS)) or "sleep_score" in rating:
+        cues.append("device")
+    return cues
+
+
+def analysis_trend_voice(summary):
+    cues = ["trend" if summary["nights"] >= 2 else "sparse" if summary["daily"] else "empty"]
+    if summary["below_goal"]:
+        cues.append("below")
+    if any(summary[key] is not None and summary[key] > 3600 for key in ("bedtime_spread", "wake_spread")):
+        cues.append("irregular")
+    return cues

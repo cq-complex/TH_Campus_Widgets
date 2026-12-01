@@ -7,7 +7,9 @@ import unittest
 from campuswidgets.calendar_schedule import schedule_range
 from campuswidgets.data import Store
 from campuswidgets.retention import Retention
-from campuswidgets.sleep_analysis import LONG, duration_seconds, make_record, score_grade, sleep_summary
+from campuswidgets.sleep_analysis import (
+    LONG, analysis_single_voice, analysis_trend_voice, duration_seconds, make_record, score_grade, sleep_summary,
+)
 
 
 class SleepTests(unittest.TestCase):
@@ -42,6 +44,15 @@ class SleepTests(unittest.TestCase):
         self.assertEqual(duration_seconds(("1", "5.5"), "阶段"), 3930)
         with self.assertRaises(ValueError):
             duration_seconds(("1", "60"), "阶段")
+
+    def test_sleep_voice_uses_observed_context(self):
+        self.assertEqual(analysis_single_voice(self.night, {}), ["long", "awake", "device"])
+        self.assertEqual(analysis_single_voice(dict(type="short", awakening_count=0), {}), ["nap"])
+        empty = dict(nights=0, daily={}, below_goal=0, bedtime_spread=None, wake_spread=None)
+        self.assertEqual(analysis_trend_voice(empty), ["empty"])
+        self.assertEqual(analysis_trend_voice(dict(empty, daily={"sample": {}})), ["sparse"])
+        self.assertEqual(analysis_trend_voice(dict(empty, nights=2, below_goal=1, bedtime_spread=3601)),
+                         ["trend", "below", "irregular"])
 
     def test_bad_import_keeps_all_local_data_and_rating_conflicts_are_retained(self):
         with self.store.sleep.transaction():

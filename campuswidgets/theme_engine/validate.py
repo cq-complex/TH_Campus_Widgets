@@ -21,7 +21,11 @@ routine.wake_time routine.enable_wake routine.wake_title
 todo.tab todo.title todo.progress todo.completed todo.add todo.child todo.edit todo.delete todo.up todo.down todo.error
 todo.show_overlay todo.hide_overlay todo.empty
 """.split()
+SLEEP_ANALYSIS_KEYS = {f"sleep.analysis.{name}" for name in (
+    "long", "nap", "awake", "device", "empty", "sparse", "trend", "below", "irregular",
+)}
 FIELDS = {key: frozenset() for key in NO_FIELDS}
+FIELDS.update({key: frozenset() for key in SLEEP_ANALYSIS_KEYS})
 FIELDS.update({
     key: frozenset(fields.split()) for key, fields in {
         "next_course": "name", "countdown_extra": "count", "clock_now": "clock", "clock_due": "clock",
@@ -47,6 +51,7 @@ PERSONAL.update(("pomodoro.focus_note", "pomodoro.break_note", "pomodoro.focus_d
 PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
 PERSONAL.add("routine.sleep_shortfall")
+PERSONAL.update(SLEEP_ANALYSIS_KEYS)
 
 
 def placeholders(key, template):
@@ -98,6 +103,9 @@ def validate(root=RESOURCE_ROOT):
         for section, strings in (("normal", theme.normal), ("dialect", theme.dialect)):
             if section == "normal" or strings:
                 coverage[(theme.id, section)] = len(PERSONAL & strings.keys()), len(PERSONAL)
+                missing = SLEEP_ANALYSIS_KEYS - strings.keys()
+                if missing:
+                    failures.append(f"{theme.id}/{section}: missing sleep analysis text: {sorted(missing)}")
             for key, template in strings.items():
                 try:
                     placeholders(key, template)

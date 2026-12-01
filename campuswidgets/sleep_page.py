@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
 from .interface_copy import choose_file, message
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
-    display_duration, duration_seconds, make_record, optional_number, score_grade, sleep_breakdown, sleep_continuity,
+    analysis_single_voice, analysis_trend_voice, display_duration, duration_seconds, make_record, optional_number,
+    score_grade, sleep_breakdown, sleep_continuity,
     sleep_guidance, sleep_interval, sleep_summary,
 )
 from .sleep_store import duration_fields, normalize_record
@@ -297,6 +298,7 @@ class SleepPage(QWidget):
         body.addWidget(self.plot)
         self.report = QPlainTextEdit(readOnly=True)
         body.addWidget(self.report, 1)
+        self.owner.appearance_changed.connect(self.trends)
         for signal in (self.period.currentIndexChanged, self.first.dateChanged, self.last.dateChanged,
                        self.trend_metric.currentIndexChanged):
             signal.connect(self.trends)
@@ -344,7 +346,7 @@ class SleepPage(QWidget):
             self.refresh()
             self.owner.update_countdowns(datetime.now(), force=True)
 
-    def _read_view(self, title, content, record=None):
+    def _read_view(self, title, content, record=None, *, cues=()):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         dialog.resize(540, 470)
@@ -370,11 +372,26 @@ class SleepPage(QWidget):
                 table.setMinimumHeight(table.horizontalHeader().sizeHint().height() +
                                        sum(table.rowHeight(i) for i in range(len(rows))) + 4)
                 layout.addWidget(table)
-        field = QPlainTextEdit(content, readOnly=True)
+        field = QPlainTextEdit(readOnly=True)
+        def refresh_text():
+            field.setPlainText(self.analysis_copy(cues, content))
+        refresh_text()
         layout.addWidget(field)
         buttons(dialog, layout, read_only=True)
-        self.owner.exec_dialog(dialog)
-        dialog.deleteLater()
+        if cues:
+            self.owner.appearance_changed.connect(refresh_text)
+        try:
+            self.owner.exec_dialog(dialog)
+        finally:
+            if cues:
+                self.owner.appearance_changed.disconnect(refresh_text)
+            dialog.deleteLater()
+
+    def analysis_copy(self, cues, content):
+        if not cues:
+            return content
+        voice = "\n".join(self.owner.copy_text(f"sleep.analysis.{cue}") for cue in cues)
+        return f"分析寄语\n{voice}\n\n{content}"
 
     def single(self):
         key = self.selected()
@@ -405,7 +422,7 @@ class SleepPage(QWidget):
             lines.append(f"睡眠评分 {score:g} · {score_grade(score)[1]}")
         if "user_percentile" in rating:
             lines.append(f"超过用户（%） {rating['user_percentile']:g}")
-        self._read_view("单次睡眠分析", "\n".join(lines), row)
+        self._read_view("单次睡眠分析", "\n".join(lines), row, cues=analysis_single_voice(row, rating))
 
     def ratings(self):
         dialog = QDialog(self)
@@ -592,7 +609,7 @@ class SleepPage(QWidget):
                 rating = f" · {score:g} 分 / {score_grade(score)[1]}" if score is not None else ""
                 lines.append(f"{day} · {prefix}{row['start'][11:16]}–{row['end'][11:16]}"
                              f" · {display_duration(row['sleep_seconds'])}{rating}")
-        self.report.setPlainText("\n".join(lines))
+        self.report.setPlainText(self.analysis_copy(analysis_trend_voice(summary), "\n".join(lines)))
 
     def import_file(self):
         path = choose_file(self, "导入旧版或备份睡眠数据", "JSON (*.json)")

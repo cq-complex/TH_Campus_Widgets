@@ -1156,6 +1156,20 @@ def verify_sleep_management(app, window):
     app.processEvents()
     if "主睡眠 1 天" not in page.report.toPlainText() or not page.plot.values:
         raise RuntimeError("Sleep trends were not refreshed from local storage")
+    previous_theme = window.theme_color, window.tone
+    previous_dialect = window.dialect_enabled("nian")
+    stats = page.report.toPlainText().split("\n\n", 1)[1]
+    try:
+        window.set_appearance(PRESETS["nian"][1], "nian")
+        window.set_dialect_enabled("nian", False)
+        normal = page.report.toPlainText().split("\n\n", 1)[0]
+        window.set_dialect_enabled("nian", True)
+        dialect, after = page.report.toPlainText().split("\n\n", 1)
+        if dialect == normal or "整周写结尾" not in dialect or stats != after:
+            raise RuntimeError("Sleep analysis did not switch dialect independently of the statistics")
+    finally:
+        window.set_dialect_enabled("nian", previous_dialect)
+        window.set_appearance(*previous_theme)
     start = datetime.fromisoformat(record["start"])
     finish = datetime.fromisoformat(record["end"])
     entries, _ = schedule_range(window.store, start, finish, sleep_plan=(None, None))

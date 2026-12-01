@@ -8,7 +8,7 @@ from PySide6.QtGui import QImage
 
 from campuswidgets import theme_engine as themes
 from campuswidgets.theme_engine.migration import canonical_id
-from campuswidgets.theme_engine.validate import validate
+from campuswidgets.theme_engine.validate import SLEEP_ANALYSIS_KEYS, validate
 from campuswidgets.theme_rotation import RotationOptions
 
 
@@ -85,6 +85,18 @@ class ThemeEngineTests(unittest.TestCase):
         self.assertEqual(engine.resolve("nian/dialect", "pomodoro.focus"), "专注")
         self.assertEqual(engine.resolve("missing/dialect", "future.feature", fallback="备用"), "备用")
         self.assertEqual(engine.resolve("default", "next_course", fallback="备用"), "备用")
+
+    def test_sleep_analysis_voices_cover_every_context_and_dialect(self):
+        engine = themes.ENGINE
+        introductions = set()
+        for theme in engine.themes.values():
+            with self.subTest(theme=theme.id):
+                for key in SLEEP_ANALYSIS_KEYS:
+                    self.assertTrue(theme.normal[key].strip())
+                    if theme.dialect:
+                        self.assertNotEqual(theme.normal[key], engine.resolve(f"{theme.id}/dialect", key))
+                introductions.add(theme.normal["sleep.analysis.long"])
+        self.assertEqual(len(introductions), len(engine.themes))
 
     def test_id_and_rotation_migration(self):
         self.assertEqual(canonical_id("territoriya/dialect"), "ukusik/dialect")
