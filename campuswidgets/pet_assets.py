@@ -21,6 +21,7 @@ class PetSkin:
     anchor: tuple[int, int]
     clips: dict[str, Path]
     sound: Path | None
+    seat_y: int | None = None
 
     @property
     def label(self):
@@ -32,7 +33,7 @@ def asset_hash(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def read_skin(theme, form, form_name, skin, outfit, *, strict):
+def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None):
     if not all(re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", value) for value in (form, skin)):
         raise ValueError("Invalid companion form or skin ID")
     key = "/".join((theme.game, theme.id, form, skin))
@@ -70,7 +71,13 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict):
             if entry and cache.is_file():
                 clips[name] = cache
     sound = folder / "interact.wav"
-    return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips, sound if sound.is_file() else None)
+    if seat_y is not None and (type(seat_y) is not int or not 0 < seat_y < size[1]):
+        if strict:
+            raise ValueError(f"Invalid companion seat anchor: {key}")
+        logging.warning("Ignoring invalid companion seat anchor: %s", key)
+        seat_y = None
+    return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips,
+                   sound if sound.is_file() else None, seat_y)
 
 
 def pet_skins(engine, *, strict=False):
@@ -83,11 +90,13 @@ def pet_skins(engine, *, strict=False):
                     raise ValueError(f"Invalid companion form: {theme.id}/{form}")
                 logging.warning("Skipping invalid companion form %s/%s", theme.id, form)
                 continue
-            for skin, outfit in definition["skins"].items():
+            for skin, metadata in definition["skins"].items():
                 try:
+                    outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
+                    seat_y = metadata.get("seat_y") if isinstance(metadata, dict) else None
                     if not isinstance(outfit, str) or not outfit.strip():
                         raise ValueError("Missing companion outfit name")
-                    record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict)
+                    record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y)
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     if strict:
                         raise

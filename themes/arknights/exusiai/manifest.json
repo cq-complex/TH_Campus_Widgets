@@ -10,8 +10,8 @@
     "exusiai_the_new_covenant": {
       "name": "能天使 · 新约能天使",
       "skins": {
-        "base": "默认服装",
-        "the_legend_seeker": "寻翼之歌"
+        "base": {"name": "默认服装", "seat_y": 124},
+        "the_legend_seeker": {"name": "寻翼之歌", "seat_y": 194}
       }
     }
   },

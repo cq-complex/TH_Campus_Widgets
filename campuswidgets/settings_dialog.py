@@ -17,7 +17,7 @@ from .data import KINDS
 from .display import RESTART_DISPLAY_LABEL
 from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
-from .pet_state import PetOptions
+from .pet_state import MAX_PET_SIZE, MIN_PET_SIZE, PetOptions
 from .interface_copy import choose_file, message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
@@ -312,6 +312,8 @@ class SettingsDialog(QDialog):
             self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
         self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         form.addRow("角色与服装", self.pet_skin)
+        self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
+        form.addRow("桌宠大小", self.pet_size)
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
         form.addRow(self.pet_thumbnail)
@@ -342,18 +344,19 @@ class SettingsDialog(QDialog):
         self.pet_skin.currentIndexChanged.connect(refresh_skin)
         self.pet_enabled.toggled.connect(refresh_skin)
         self.pet_actions["sleep"].toggled.connect(refresh_skin)
-        pet.options_changed.connect(self.sync_pet_enabled)
+        pet.options_changed.connect(self.sync_pet_options)
         refresh_skin()
 
-    def sync_pet_enabled(self, options):
+    def sync_pet_options(self, options):
         self.pet_enabled.setChecked(options.enabled)
+        self.pet_size.setValue(options.size_percent)
 
     def save_pet(self):
         self.window_owner.desktop_pet.configure(PetOptions(
             enabled=self.pet_enabled.isChecked(), skin_id=self.pet_skin.currentData() or "",
             auto_walk=self.pet_actions["move"].isChecked(), auto_sit=self.pet_actions["sit"].isChecked(),
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
-            sleep_idle=self.pet_sleep_idle.seconds(),
+            sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
         ))
 
     def sync_quota_result(self):

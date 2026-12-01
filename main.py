@@ -1128,6 +1128,7 @@ def report_error(exc_type, error, traceback):
 def verify_desktop_companion(app, window, preferences):
     from PySide6.QtGui import QContextMenuEvent
     from PySide6.QtTest import QTest
+    from campuswidgets.pet_window import walking_area
 
     pet = window.desktop_pet
     if pet.isVisible() or preferences.pet_skin.count() != 2:
@@ -1150,7 +1151,13 @@ def verify_desktop_companion(app, window, preferences):
     menu = QApplication.activePopupWidget()
     if menu is None or next(action for action in menu.actions() if action.text() == "特殊动作").isEnabled():
         raise RuntimeError("Missing optional animations were not disabled in the companion's menu")
+    sizes = next(action.menu() for action in menu.actions() if action.text() == "桌宠大小")
+    next(action for action in sizes.actions() if action.text() == "150%").trigger()
     menu.close()
+    if pet.width() <= base_size.width() or preferences.pet_size.value() != 150:
+        raise RuntimeError("Right-click resizing did not update the desktop companion and Settings")
+    preferences.pet_size.setValue(100)
+    preferences.apply_button.click()
     played = []
     play = pet.sound
     pet.sound = lambda: played.append(pet.skin.sound.name)
@@ -1166,8 +1173,28 @@ def verify_desktop_companion(app, window, preferences):
         stamp += 0.07
     if pet.clip != "relax":
         raise RuntimeError("Companion interaction did not return to the idle loop")
-    preferences.pet_skin.setCurrentIndex(1)
+
+    def verify_seat():
+        pet.request("sit")
+        seat = pet.contact_height()
+        screen = pet.target_screen()
+        _, _, floor = walking_area(screen.geometry(), screen.availableGeometry(), pet.height(),
+                                    pet.obstacle(), pet.width(), contact_height=seat)
+        if pet.clip != "sit" or seat >= pet.height() or pet.y() + seat != floor:
+            raise RuntimeError("Desktop companion did not align its seat to the selected edge")
+
+    verify_seat()
+    reader = pet.reader
+    preferences.pet_size.setValue(167)
     preferences.apply_button.click()
+    verify_seat()
+    if (pet.reader is not reader or pet.width() <= base_size.width()
+            or window.settings.value("pet/size_percent", type=int) != 167):
+        raise RuntimeError("Resizing a seated companion restarted playback or did not save the custom size")
+    preferences.pet_skin.setCurrentIndex(1)
+    preferences.pet_size.setValue(100)
+    preferences.apply_button.click()
+    verify_seat()
     pet.request("special")
     if pet.clip != "special" or pet.skin.outfit != "寻翼之歌":
         raise RuntimeError("The registered alternate outfit could not play its own special action")

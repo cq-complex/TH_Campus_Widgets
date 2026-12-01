@@ -5,6 +5,12 @@ from random import Random
 
 ONE_SHOTS = frozenset(("interact", "special"))
 MAX_IDLE_SECONDS = 24 * 3600
+MIN_PET_SIZE = 50
+MAX_PET_SIZE = 200
+
+
+def pet_size_percent(value):
+    return min(MAX_PET_SIZE, max(MIN_PET_SIZE, value))
 
 
 @dataclass(frozen=True)
@@ -16,12 +22,14 @@ class PetOptions:
     auto_sit: bool = False
     auto_sleep: bool = True
     sleep_idle: int = 600
+    size_percent: int = 100
 
     @classmethod
     def load(cls, settings):
         values = {key: settings.value(f"pet/{key}", value, type=type(value))
                   for key, value in asdict(cls()).items()}
         values["sleep_idle"] = min(MAX_IDLE_SECONDS, max(0, values["sleep_idle"]))
+        values["size_percent"] = pet_size_percent(values["size_percent"])
         return cls(**values)
 
     def save(self, settings):

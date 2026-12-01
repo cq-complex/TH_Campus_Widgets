@@ -11,7 +11,7 @@ from PySide6.QtGui import QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
-from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, walk_step
+from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
 DRAW_SCALE = 0.72
@@ -23,17 +23,18 @@ else:
     winsound = None
 
 
-def walking_area(screen, work, height, obstacle=None, width=0):
+def walking_area(screen, work, height, obstacle=None, width=0, *, contact_height=None):
     """Use the Windows work-area floor and reserve the countdown's hit area."""
+    contact = height if contact_height is None else contact_height
     floor = min(screen.bottom(), work.bottom()) + 1
     left, right = work.left() + MARGIN, work.right() + 1 - MARGIN
-    if obstacle is not None and QRect(left, floor - height, max(0, right - left), height).intersects(obstacle):
+    if obstacle is not None and QRect(left, floor - contact, max(0, right - left), height).intersects(obstacle):
         before, after = min(right, obstacle.left() - MARGIN), max(left, obstacle.right() + 1 + MARGIN)
         segments = [(start, stop) for start, stop in ((left, before), (after, right)) if stop - start >= width]
         if segments:
             left, right = max(segments, key=lambda segment: segment[1] - segment[0])
         elif obstacle.top() - MARGIN - height >= work.top():
-            floor = obstacle.top() - MARGIN
+            floor = obstacle.top() - MARGIN - height + contact
     return left, max(left, right - width), floor
 
 
@@ -70,7 +71,8 @@ class DesktopPet(QWidget):
 
     def configure(self, options, *, persist=True):
         skin = self.skins.get(options.skin_id) or next(iter(self.skins.values()), None)
-        options = replace(options, enabled=bool(options.enabled and skin), skin_id=skin.id if skin else "")
+        options = replace(options, enabled=bool(options.enabled and skin), skin_id=skin.id if skin else "",
+                          size_percent=pet_size_percent(options.size_percent))
         previous = self.options
         self.options = options
         if persist:
@@ -86,11 +88,13 @@ class DesktopPet(QWidget):
             self.position = None
             self.direction = 1
             self.placeholder = QImage(str(skin.thumbnail))
-            width, height = (max(1, round(value * DRAW_SCALE)) for value in skin.size)
-            self.setFixedSize(width, height)
+            self.resize_pet()
             self.last_tick = monotonic()
             self.set_animation("relax", self.last_tick)
             self.timer.start()
+            self.move_pet(0)
+        elif options.size_percent != previous.size_percent:
+            self.resize_pet()
             self.move_pet(0)
         if options != previous:
             self.options_changed.emit(options)
@@ -118,20 +122,34 @@ class DesktopPet(QWidget):
         else:
             self.played_sound = True
 
+    def resize_pet(self):
+        scale = DRAW_SCALE * self.options.size_percent / 100
+        width, height = (max(1, round(value * scale)) for value in self.skin.size)
+        if self.position is not None:
+            self.position += (self.width() - width) / 2
+        self.setFixedSize(width, height)
+        self.update()
+
+    def contact_height(self):
+        if self.clip == "sit" and not self.frame.isNull() and self.skin.seat_y is not None:
+            return round(self.height() * self.skin.seat_y / self.skin.size[1])
+        return self.height()
+
     def move_pet(self, distance):
         screen = self.target_screen() or QApplication.primaryScreen()
         if screen is None:
             return
         obstacle = self.obstacle()
+        contact = self.contact_height()
         low, high, floor = walking_area(screen.geometry(), screen.availableGeometry(), self.height(),
-                                        obstacle, self.width())
+                                        obstacle, self.width(), contact_height=contact)
         if self.position is None:
             self.position = low + (high - low) * 0.18
         self.position = max(low, min(high, self.position))
         if distance:
             self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
-        # Keep the entire fixed canvas above the taskbar, including effects below the stance anchor.
-        x, y = round(self.position), floor - self.height()
+        # Standing poses clear the taskbar. The seated contact point rests on its rim.
+        x, y = round(self.position), floor - contact
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
         blocked = obstacle is not None and QRect(x, y, self.width(), self.height()).intersects(obstacle)
@@ -208,6 +226,7 @@ class DesktopPet(QWidget):
                 self.set_animation(self.state.state, now)
         elif self.clip != self.state.state:
             self.set_animation(self.state.state, now)
+        self.move_pet(0)
 
     def paintEvent(self, _event):
         image = self.frame if not self.frame.isNull() else self.placeholder
@@ -243,6 +262,13 @@ class DesktopPet(QWidget):
             item.setEnabled(action == "relax" or action in self.available)
             item.triggered.connect(lambda _, key=action: self.request(key))
         menu.addSeparator()
+        size_menu = QMenu("桌宠大小", menu)
+        menu.addMenu(size_menu)
+        for percent in sorted({50, 75, 100, 125, 150, 200, self.options.size_percent}):
+            item = size_menu.addAction(f"{percent}%")
+            item.setCheckable(True)
+            item.setChecked(percent == self.options.size_percent)
+            item.triggered.connect(lambda _, value=percent: self.configure(replace(self.options, size_percent=value)))
         menu.addAction("关闭桌面角色助手", lambda: self.configure(replace(self.options, enabled=False)))
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(event.globalPos())

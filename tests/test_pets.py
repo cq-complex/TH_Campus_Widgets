@@ -6,7 +6,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QImageReader
 
 from campuswidgets.pet_assets import pet_skins, read_skin
@@ -22,6 +22,7 @@ class DesktopPetTests(unittest.TestCase):
         for skin in skins.values():
             self.assertEqual(skin.thumbnail.name, "default.png")
             self.assertEqual(skin.anchor[0] * 2, skin.size[0])
+            self.assertEqual(skin.seat_y, {"默认服装": 124, "寻翼之歌": 194}[skin.outfit])
             self.assertEqual(skin.sound.name, "interact.wav")
             self.assertEqual("special" in skin.clips, skin.outfit == "寻翼之歌")
             for action, path in skin.clips.items():
@@ -117,3 +118,25 @@ class DesktopPetTests(unittest.TestCase):
         self.assertEqual(walk_step(5, -1, 10, 0, 100), (5, 1))
         self.assertEqual(walk_step(20, 1, 80, 0, 100), (100, -1))
         self.assertEqual(walk_step(0, 1, 100, 0, 0), (0, 1))
+
+    def test_seated_bounds_leave_room_for_legs_and_avoid_the_countdown(self):
+        screen, work = QRect(0, 0, 1920, 1080), QRect(0, 0, 1920, 1032)
+        legs_overlap = QRect(1600, 1040, 300, 36)
+        _, right, floor = walking_area(screen, work, 150, legs_overlap, 150, contact_height=110)
+        self.assertEqual(floor, 1032)
+        self.assertLess(right + 150, legs_overlap.left())
+        wide = QRect(0, 930, 1920, 150)
+        _, _, floor = walking_area(screen, work, 150, wide, 150, contact_height=110)
+        self.assertLess(floor - 110 + 150, wide.top())
+
+    def test_size_is_saved_and_bounded_without_changing_defaults(self):
+        with TemporaryDirectory() as directory:
+            file = str(Path(directory) / "settings.ini")
+            settings = QSettings(file, QSettings.Format.IniFormat)
+            self.assertEqual(PetOptions.load(settings).size_percent, 100)
+            replace(PetOptions(), size_percent=167).save(settings)
+            settings.sync()
+            self.assertEqual(PetOptions.load(QSettings(file, QSettings.Format.IniFormat)).size_percent, 167)
+            for bad, limit in ((25, 50), (500, 200)):
+                settings.setValue("pet/size_percent", bad)
+                self.assertEqual(PetOptions.load(settings).size_percent, limit)
