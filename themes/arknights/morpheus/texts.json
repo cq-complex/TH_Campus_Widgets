@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "博士，沃尔夫替你找齐了今天的 {count} 个路标。先开第一扇门吧，剩下的别一口气全开。",
+    "plan.start": "「{name}」那个路标亮了！我替你看门，你先把这关过了。",
+    "plan.rest": "「{name}」是留给你的空档。你不歇的话，我就先占了这个座儿。",
+    "plan.done": "「{name}」过关啦！星星画上了。沃尔夫，下一扇门等一等再开。",
     "test_title": "莫菲丝 · 提醒试送",
     "countdown_title": "梦城堡路标",
     "countdown_extra": "梦城堡路标 · 另有 {count} 项",

@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "田间记事上有 {count} 项今天要留意的安排。要改的地方，可以先圈出来。",
+    "plan.start": "先照田间记事上的顺序开始「{name}」，其他的可以等。",
+    "plan.rest": "现在是「{name}」。田间记事留到之后再看，这一段按自己的节奏来。",
+    "plan.done": "「{name}」已收尾。实际用的时间也可以记进田间记事，以后好比较。",
     "empty_events": "手头没有新安排。趁这会儿歇歇，记得喝水。",
     "reminder_title": "黍 · 今日安排",
     "course_reminder_title": "黍 · 课前叮嘱",
@@ -62,6 +66,10 @@
     "routine.wake_greeting": "{time} · 天亮了，先吃点东西。地就在那儿，今天一垄一垄拾掇。"
   },
   "dialect": {
+    "plan.today": "今仔日 {count} 项拢写落册，照时阵慢慢做。",
+    "plan.start": "「{name}」时间到矣，先做眼前这一项。",
+    "plan.rest": "到「{name}」矣，册放落，歇一寡仔。",
+    "plan.done": "「{name}」做煞矣，记一笔，下摆阁翻来看。",
     "test_message": "博士，有看着无？有就好。咱先共时辰记落来，到时再提醒你。",
     "empty_courses": "这一工無课，毋免赶去教室，闲时来歇一下。",
     "countdown_note": "犹有时间，咱先做眼前这一件，毋免着急。",

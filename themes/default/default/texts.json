@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "今天已有 {count} 项日程安排，可在自适应日程查看。",
+    "plan.start": "安排「{name}」到时间了。",
+    "plan.rest": "现在是「{name}」时段。",
+    "plan.done": "已标记「{name}」完成。",
     "empty_courses": "这一天没有课程",
     "empty_events": "暂无事件",
     "next_course": "下一节 · {name}",

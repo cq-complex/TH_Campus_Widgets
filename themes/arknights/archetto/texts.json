@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "客人，柜台账页已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "客人，「{name}」到点了。在柜台账页上记下起点，先做第一步。",
+    "plan.rest": "客人，轮到「{name}」。把当前进度留在柜台账页上，腾出这段时间。",
+    "plan.done": "客人，「{name}」完成。在柜台账页上记一笔，接下来的安排可以晚些看。",
     "reminder_title": "空弦 · 今日清单",
     "course_reminder_title": "空弦 · 课前核对",
     "test_title": "空弦 · 试送通知",

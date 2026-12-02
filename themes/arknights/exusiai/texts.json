@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "老板，今天有 {count} 单！我把派送路线写好了，中途留了补给站。",
+    "plan.start": "老板，「{name}」发车！这一单送到了再看下一张。",
+    "plan.rest": "补给站到啦，老板！现在是「{name}」，把派送单先夹好。",
+    "plan.done": "「{name}」签收完毕！老板，下一单的时间还在，我先替你收着。",
     "empty_events": "今天的清单空着呢！要不要留一个时段给想做的事？",
     "reminder_title": "能天使 · 行程快递",
     "course_reminder_title": "能天使 · 出发提醒",

@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "窗边册页已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在窗边册页上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在窗边册页上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在窗边册页上记一笔，接下来的安排可以晚些看。",
     "reminder_title": "蕾缪安 · 日程确认",
     "course_reminder_title": "蕾缪安 · 到场安排",
     "test_title": "蕾缪安 · 提醒试运行",

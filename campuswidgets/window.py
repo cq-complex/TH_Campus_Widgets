@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
 from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
+from .adaptive_dialog import PlanDialog
+from .adaptive_plan import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .calendar_schedule import quota_entries, schedule_range
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
@@ -423,7 +425,7 @@ class CampusWindow(QWidget):
         layout.addLayout(navigation)
         tools = QHBoxLayout()
         for label, activate in (("学期课程一览", self.show_course_catalog), ("时间轴", self.show_timeline),
-                                ("备考作战", self.show_study_plan)):
+                                ("备考作战", self.show_study_plan), ("自适应日程", self.show_adaptive_plan)):
             button = QPushButton(label)
             button.clicked.connect(activate)
             tools.addWidget(button)
@@ -628,6 +630,18 @@ class CampusWindow(QWidget):
         self.timer.timeout.connect(self.tick)
         self.timer.start()
         self.window_order = WindowsWindowOrder() if QApplication.platformName() == "windows" else None
+        self.fullscreen_hidden = False
+        self.fullscreen_action = self.toggle_action(
+            "全屏时自动隐藏部件", settings.value("hide_widgets_fullscreen", True, type=bool), self.set_fullscreen_hiding
+        )
+        self.adaptive_reminder_action = self.toggle_action(
+            "自适应日程提醒", settings.value("planner/reminders", True, type=bool), self.set_adaptive_reminders
+        )
+        self.adaptive_dialog = None
+        self.timeline_dialog = None
+        self.adaptive_last_check = None
+        self.planning_constraint_providers = []
+        self.planning_suggestion_providers = []
         self.topmost_timer = QTimer(self, interval=3000)
         self.topmost_timer.timeout.connect(self.ensure_topmost)
         self.overlay_topmost_timer = QTimer(self, interval=150, timerType=Qt.TimerType.PreciseTimer)
@@ -815,6 +829,21 @@ class CampusWindow(QWidget):
     def on_foreground_window_changed(self):
         QTimer.singleShot(0, self.ensure_overlay_topmost)
         QTimer.singleShot(0, self.ensure_desktop_pet_topmost)
+
+    def set_fullscreen_hiding(self, enabled):
+        self.settings.setValue("hide_widgets_fullscreen", enabled)
+        self.check_fullscreen()
+
+    def check_fullscreen(self):
+        hidden = bool(self.fullscreen_action.isChecked() and self.window_order
+                      and self.window_order.foreground_fullscreen())
+        if hidden != self.fullscreen_hidden:
+            self.fullscreen_hidden = hidden
+            self.countdown_overlay.set_fullscreen_hidden(hidden)
+            self.desktop_pet.set_fullscreen_hidden(hidden)
+
+    def set_adaptive_reminders(self, enabled):
+        self.settings.setValue("planner/reminders", enabled)
 
     def ensure_desktop_pet_topmost(self, force=False):
         pet = self.desktop_pet
@@ -1170,15 +1199,114 @@ class CampusWindow(QWidget):
             self.jump_to_schedule_day(target, course_id)
         dialog.deleteLater()
 
-    def show_timeline(self):
-        dialog = TimelineDialog(self)
-        if self.exec_dialog(dialog) and dialog.picked:
-            self.open_timeline_entry(dialog.picked)
-        dialog.deleteLater()
+    def show_timeline(self, day=None):
+        if self.timeline_dialog is not None:
+            self.timeline_dialog.raise_()
+            self.timeline_dialog.activateWindow()
+            return
+        dialog = TimelineDialog(self, day if isinstance(day, date) else None)
+        self.timeline_dialog = dialog
+        picked = None
+        try:
+            if self.exec_dialog(dialog):
+                picked = dialog.picked
+        finally:
+            self.timeline_dialog = None
+            dialog.deleteLater()
+        if picked:
+            self.open_timeline_entry(picked)
 
     def timeline_schedule(self, start, end):
-        return schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
-                              quota_windows=self.quota_windows())
+        entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
+                                        quota_windows=self.quota_windows())
+        entries.extend(self.store.adaptive.timeline(start, end))
+        return sorted(entries, key=lambda row: (row.start, row.end or row.start, row.id)), dense
+
+    def planning_constraints(self, day):
+        return fixed_constraints(self.store, day, self.sleep_plan(),
+                                 extra=(item for provider in self.planning_constraint_providers for item in provider(day)))
+
+    def planning_suggestions(self, day):
+        return (item for provider in self.planning_suggestion_providers for item in provider(day))
+
+    def show_adaptive_plan(self, day=None, selected=None):
+        if self.adaptive_dialog is not None:
+            self.adaptive_dialog.raise_()
+            self.adaptive_dialog.activateWindow()
+            if selected:
+                if isinstance(day, date) and self.adaptive_dialog.day() != day:
+                    self.adaptive_dialog.date.setDate(QDate(day.year, day.month, day.day))
+                self.adaptive_dialog.select_key(selected)
+            return
+        dialog = PlanDialog(self, day if isinstance(day, date) else None, selected)
+        self.adaptive_dialog = dialog
+        try:
+            self.exec_dialog(dialog)
+        finally:
+            self.adaptive_dialog = None
+            dialog.deleteLater()
+
+    def adaptive_changed(self):
+        self.update_countdowns(datetime.now(), force=True)
+        if self.timeline_dialog is not None:
+            self.timeline_dialog.refresh_schedule()
+
+    def start_adaptive_focus(self, key):
+        row = self.store.adaptive.get(key)
+        if not row or row["completed_at"] or row["kind"] not in ("study", "review"):
+            message(self, "information", "开始专注", "请选择尚未完成的学习或复习安排。")
+            return False
+        task = self.store.todos.get(row["task_id"]) if row["task_id"] else None
+        if task and task["completed_at"]:
+            message(self, "information", "开始专注", "关联待办已经完成。")
+            return False
+        length = datetime.fromisoformat(row["end"]) - datetime.fromisoformat(row["start"])
+        minutes = max(1, ceil((length.total_seconds() - self.store.adaptive.focus(key) / 1000) / 60))
+        pomodoro = self.widgets.pomodoro
+        if not self.widgets.options.pomodoro_enabled:
+            message(self, "information", "开始专注", "请先在「设置 → 小部件」启用番茄钟。")
+            return False
+        if minutes > pomodoro.durations["focus"].maximum():
+            minutes = pomodoro.durations["focus"].maximum()
+        if not pomodoro.start_focus(minutes, task=task, plan_block_id=key):
+            message(self, "information", "开始专注", "请先结束或完成当前番茄钟。")
+            return False
+        self.reveal()
+        self.switch(WIDGETS_PAGE)
+        return True
+
+    def complete_adaptive_block(self, key):
+        try:
+            row = self.store.adaptive.get(key)
+            if row and self.store.adaptive.complete(key, datetime.now()):
+                self.adaptive_notice("done", name=row["title"])
+                self.adaptive_changed()
+                return True
+        except sqlite3.Error:
+            logging.exception("Could not mark planned block as complete")
+            message(self, "warning", "标记完成", "无法保存完成时间。请查看日志。")
+        return False
+
+    def adaptive_notice(self, cue, **values):
+        if self.adaptive_reminder_action.isChecked() and not self.fullscreen_hidden:
+            text = self.copy_text(f"plan.{cue}", **values)
+            self.desktop_pet.speak_line(text)
+            self.notify("自适应日程", text)
+
+    def check_adaptive_notices(self, now, second):
+        if (self.adaptive_last_check == second or not self.adaptive_reminder_action.isChecked()
+                or self.fullscreen_hidden):
+            return
+        self.adaptive_last_check = second
+        try:
+            future = [row for row in self.store.adaptive.rows(now.date()) if not row["completed_at"]
+                      and datetime.fromisoformat(row["end"]) > now]
+            if future and self.store.adaptive.claim_day(now.date()):
+                self.adaptive_notice("today", count=len(future))
+            for row in self.store.adaptive.notices(now):
+                self.adaptive_notice("rest" if row["kind"] in ("rest", "meal") else "start", name=row["title"])
+        except sqlite3.Error:
+            logging.exception("Could not read adaptive notices")
 
     def sleep_plan(self):
         options = self.widgets.options
@@ -1188,7 +1316,11 @@ class CampusWindow(QWidget):
 
     def open_timeline_entry(self, entry):
         self.reveal()
-        if entry.kind == "course":
+        if entry.kind.startswith("plan_"):
+            block = self.store.adaptive.get(entry.id)
+            if block:
+                self.show_adaptive_plan(date.fromisoformat(block["day"]), entry.id)
+        elif entry.kind == "course":
             self.load_terms(preferred=entry.term_id or "legacy")
             self.jump_to_schedule_day(entry.start.date(), entry.id)
         elif entry.kind == "todo":
@@ -1272,6 +1404,9 @@ class CampusWindow(QWidget):
             return
         pomodoro = self.widgets.pomodoro
         if pomodoro.update_clock() or pomodoro.session.phase != "focus":
+            return
+        if pomodoro.plan_block_id:
+            message(self, "information", "关联备考待办", "当前番茄钟由自适应日程启动，专注记录会归到所选安排。")
             return
         session = pomodoro.session
         dialog = StudyLinkDialog(self.store.todos.rows(), pomodoro.study_task_id, pomodoro.complete_study_task, self)
@@ -1774,10 +1909,12 @@ class CampusWindow(QWidget):
         if self.exiting:
             return
         now = datetime.now()
+        self.check_fullscreen()
         self.rotate_theme(now)
         expired = 0
         recycled_todos = False
         second = now.replace(microsecond=0)
+        self.check_adaptive_notices(now, second)
         if self.last_event_expiry != second:
             try:
                 expired = self.store.delete_due_events(now)

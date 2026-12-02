@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "今天有 {count} 项安排写在潮汐手记里，空出来的时段也可以留给自己。",
+    "plan.start": "把潮汐手记翻到「{name}」那一行。现在可以开始了。",
+    "plan.rest": "「{name}」的时间到了。潮汐手记先放在手边，等这段结束再翻开。",
+    "plan.done": "替你把「{name}」勾掉了。回看潮汐手记时，记得给自己留一句反馈。",
     "empty_events": "今儿还没约别的事。要不要先歇一会儿？",
     "reminder_title": "水月 · 日程小纸条",
     "course_reminder_title": "水月 · 课前小铃",

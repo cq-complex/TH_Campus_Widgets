@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "博士，今天共有 {count} 项安排。我把步骤写好了，也给中间留出了能调整的时间。",
+    "plan.start": "「{name}」的时间到了。先确定这段要完成什么，再着手也来得及。",
+    "plan.rest": "现在是「{name}」。把正在做的步骤记下来，回来才能从同一个地方继续。",
+    "plan.done": "「{name}」完成了。实际时间和原计划差多少？留一行记录，下次排得更从容。",
     "test_title": "多萝西 · 提醒试送",
     "countdown_title": "莱茵观察记录",
     "countdown_extra": "莱茵观察记录 · 另有 {count} 项",

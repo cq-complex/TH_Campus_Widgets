@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "卷宗已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在卷宗上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在卷宗上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在卷宗上记一笔，接下来的安排可以晚些看。",
     "empty_events": "档案暂时空着。接下来会出现什么记录呢？",
     "reminder_title": "霍尔海雅 · 行程索引",
     "course_reminder_title": "霍尔海雅 · 课程索引",

@@ -39,6 +39,7 @@ FIELDS.update({
         "timetable.current_period": "name", "sleep.schedule_today": "day", "sleep.schedule_tomorrow": "day",
         "routine.wake_greeting": "time", "routine.sleep_shortfall": "duration",
         "todo.confirm_delete": "name", "todo.confirm_item": "name",
+        "plan.today": "count", "plan.start": "name", "plan.rest": "name", "plan.done": "name",
     }.items()
 })
 FIELDS.update({f"event_countdown.{i}": frozenset(("action",)) for i in range(4)})
@@ -55,6 +56,8 @@ PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
 PERSONAL.add("routine.sleep_shortfall")
 PERSONAL.update(SLEEP_ANALYSIS_KEYS)
+PLAN_KEYS = {key for key in REQUIRED if key.startswith('plan.')}
+PERSONAL.update(PLAN_KEYS)
 
 
 def placeholders(key, template):
@@ -106,9 +109,9 @@ def validate(root=RESOURCE_ROOT):
         for section, strings in (("normal", theme.normal), ("dialect", theme.dialect)):
             if section == "normal" or strings:
                 coverage[(theme.id, section)] = len(PERSONAL & strings.keys()), len(PERSONAL)
-                missing = SLEEP_ANALYSIS_KEYS - strings.keys()
+                missing = (SLEEP_ANALYSIS_KEYS | PLAN_KEYS) - strings.keys()
                 if missing:
-                    failures.append(f"{theme.id}/{section}: missing sleep analysis text: {sorted(missing)}")
+                    failures.append(f"{theme.id}/{section}: missing contextual text: {sorted(missing)}")
             for key, template in strings.items():
                 try:
                     placeholders(key, template)

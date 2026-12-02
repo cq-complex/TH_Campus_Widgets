@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "博士，巡夜本已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "博士，「{name}」到点了。在巡夜本上记下起点，先做第一步。",
+    "plan.rest": "博士，轮到「{name}」。把当前进度留在巡夜本上，腾出这段时间。",
+    "plan.done": "博士，「{name}」完成。在巡夜本上记一笔，接下来的安排可以晚些看。",
     "empty_events": "手边暂时没事。趁现在喘口气吧。",
     "reminder_title": "星熊 · 行程提醒",
     "course_reminder_title": "星熊 · 课前提醒",
@@ -62,6 +66,10 @@
     "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。"
   },
   "dialect": {
+    "plan.today": "博士，今日有 {count} 項行程，巡更本幫你寫好咗。",
+    "plan.start": "「{name}」到鐘喇，我陪你先行嗰一步。",
+    "plan.rest": "而家係「{name}」，坐低唞陣都得。",
+    "plan.done": "「{name}」收尾喇，下一更遲啲先睇。",
     "test_message": "博士，條提示睇到未？睇到就得喇。趕時間嗰陣，我再提你一聲。",
     "empty_courses": "呢日冇堂喇，博士。唔使趕，坐低飲啖水先。",
     "countdown_note": "仲有啲時間，慢慢嚟，先搞掂手頭最緊要嗰件。",

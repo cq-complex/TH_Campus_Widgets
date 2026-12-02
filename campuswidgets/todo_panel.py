@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .adaptive_dialog import edit_task_planning
 from .interface_copy import exec_window_dialog, input_text, message
 
 
@@ -102,7 +103,8 @@ class TodoPanel(QWidget):
         layout.addLayout(controls)
         self.buttons = {}
         for key, action in (("add", self.add), ("child", lambda: self.add(child=True)), ("edit", self.edit),
-                            ("delete", self.delete), ("up", lambda: self.move(-1)), ("down", lambda: self.move(1))):
+                            ("delete", self.delete), ("up", lambda: self.move(-1)), ("down", lambda: self.move(1)),
+                            ("planning", self.edit_planning)):
             button = QPushButton()
             button.setProperty("tone_dynamic", True)
             button.clicked.connect(action)
@@ -116,7 +118,7 @@ class TodoPanel(QWidget):
         self.tree.setHeaderLabels([self.copy_text(f"todo.{key}") for key in ("title", "progress", "completed")])
         self.tree.setAccessibleName(self.copy_text("todo.tab"))
         for key, button in self.buttons.items():
-            button.setText(self.copy_text(f"todo.{key}"))
+            button.setText("规划属性…" if key == "planning" else self.copy_text(f"todo.{key}"))
 
     def refresh(self, selected=None):
         current = self.tree.currentItem()
@@ -174,7 +176,7 @@ class TodoPanel(QWidget):
 
     def sync_actions(self):
         current = self.tree.currentItem()
-        for key in ("child", "edit", "delete", "up", "down"):
+        for key in ("child", "edit", "delete", "up", "down", "planning"):
             self.buttons[key].setEnabled(current is not None)
         if current:
             parent = current.parent() or self.tree.invisibleRootItem()
@@ -216,6 +218,15 @@ class TodoPanel(QWidget):
                                                text=current.text(0))
         if accepted:
             self.perform(lambda: self.store.rename(key, title), key)
+
+    def edit_planning(self):
+        current = self.tree.currentItem()
+        if current is None:
+            return
+        key = current.data(0, Qt.ItemDataRole.UserRole)
+        task = self.store.get(key)
+        if task and (options := edit_task_planning(self, task)):
+            self.perform(lambda: self.store.set_planning(key, **options), key)
 
     def delete(self):
         current = self.tree.currentItem()

@@ -24,9 +24,12 @@ class TodoStore:
         """)
         with transaction():
             columns = {row["name"] for row in db.execute("PRAGMA table_info(todos)")}
-            for column in ("starts_at", "study_scope"):
+            additions = {"starts_at": "TEXT", "study_scope": "TEXT", "deadline_at": "TEXT",
+                         "priority": "INTEGER NOT NULL DEFAULT 1", "estimate_minutes": "INTEGER NOT NULL DEFAULT 25",
+                         "splittable": "INTEGER NOT NULL DEFAULT 1", "allow_replan": "INTEGER NOT NULL DEFAULT 1"}
+            for column, definition in additions.items():
                 if column not in columns:
-                    db.execute(f"ALTER TABLE todos ADD COLUMN {column} TEXT")
+                    db.execute(f"ALTER TABLE todos ADD COLUMN {column} {definition}")
 
     def rows(self):
         return [dict(row) for row in self.db.execute("SELECT * FROM todos ORDER BY position, id")]
@@ -78,8 +81,10 @@ class TodoStore:
         root = self._insert(f'备考 · {exam["name"]}', None, due_at=exam["due"], study_scope=scope, **fields)
         for index, block in enumerate(blocks, start=1):
             topic = " ".join((block.topic or scope).split())[:165]
-            self._insert(f'复习 {index} · {topic}', root, starts_at=block.start.isoformat(timespec="seconds"),
-                         due_at=block.end.isoformat(timespec="seconds"), **fields)
+            key = self._insert(f'复习 {index} · {topic}', root, starts_at=block.start.isoformat(timespec="seconds"),
+                               due_at=block.end.isoformat(timespec="seconds"), **fields)
+            self.db.execute("UPDATE todos SET estimate_minutes = ?, deadline_at = ?, allow_replan = 0 WHERE id = ?",
+                            (block.minutes, exam["due"], key))
         return root
 
     @staticmethod
@@ -87,6 +92,19 @@ class TodoStore:
         if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200:
             raise ValueError("任务名称须为 1 至 200 字。")
         return title.strip()
+
+    def set_planning(self, key, *, priority, estimate_minutes, deadline_at, splittable, allow_replan):
+        if type(priority) is not int or priority not in range(3) or type(estimate_minutes) is not int or not 0 <= estimate_minutes <= 1440:
+            raise ValueError("优先级或预计时长无效。")
+        if deadline_at is not None:
+            deadline_at = datetime.fromisoformat(deadline_at)
+            if deadline_at.tzinfo is not None:
+                raise ValueError("截止时间须为本地时间。")
+            deadline_at = deadline_at.isoformat(timespec="seconds")
+        with self.db:
+            self.db.execute("""UPDATE todos SET priority=?, estimate_minutes=?, deadline_at=?, splittable=?, allow_replan=?
+                               WHERE id=?""", (priority, estimate_minutes, deadline_at, int(splittable),
+                                              int(allow_replan), key))
 
     def rename(self, key, title):
         with self.db:
@@ -147,9 +165,12 @@ class TodoStore:
             parent = None
         rows = (dict(task, parent_id=parent), *children)
         self.db.executemany("""
-            INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id, starts_at, study_scope)
-            VALUES (:id, :parent_id, :title, :position, :due_at, :course_id, :exam_id, :starts_at, :study_scope)
-        """, ({"starts_at": None, "study_scope": None} | row for row in rows))
+            INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id, starts_at, study_scope,
+                               deadline_at, priority, estimate_minutes, splittable, allow_replan)
+            VALUES (:id, :parent_id, :title, :position, :due_at, :course_id, :exam_id, :starts_at, :study_scope,
+                    :deadline_at, :priority, :estimate_minutes, :splittable, :allow_replan)
+        """, ({"starts_at": None, "study_scope": None, "deadline_at": None, "priority": 1,
+                "estimate_minutes": 25, "splittable": 1, "allow_replan": 1} | row for row in rows))
 
     def move(self, key, offset):
         with self.db:

@@ -159,10 +159,12 @@ class PomodoroPanel(QGroupBox):
         self.study_task_id = None
         self.study_task_title = ""
         self.complete_study_task = False
+        self.plan_block_id = None
         try:
             saved = store.pomodoro_pause()
             if saved and saved[0] == "focus":
                 self.focus_override = store.pomodoro_focus_minutes()
+                self.plan_block_id = store.pomodoro_plan_block()
                 linked = store.pomodoro_focus_task()
                 if linked and linked["study_task_id"]:
                     task = store.todos.get(linked["study_task_id"])
@@ -296,11 +298,13 @@ class PomodoroPanel(QGroupBox):
         self.changed.emit()
         return True
 
-    def start_focus(self, minutes, *, task=None, auto_complete=False):
+    def start_focus(self, minutes, *, task=None, auto_complete=False, plan_block_id=None):
         if self.state() != "start" or not 1 <= minutes <= self.durations["focus"].maximum():
             return False
         self.session.phase = "focus"
         self.focus_override = minutes
+        self.plan_block_id = plan_block_id
+        self.store.adaptive.active_focus_id = plan_block_id
         self.bind_study_task(task, auto_complete)
         self.toggle()
         return True
@@ -332,6 +336,8 @@ class PomodoroPanel(QGroupBox):
         self.interval.stop()
         self.session = PomodoroTimer()
         self.focus_override = None
+        self.plan_block_id = None
+        self.store.adaptive.active_focus_id = None
         self.bind_study_task()
         self.ready = False
         self.save_progress()
@@ -365,14 +371,21 @@ class PomodoroPanel(QGroupBox):
 
     def finish_segment(self, now):
         if self.segment is not None:
-            self.pending.append((self.session.phase, self.live_portions(now)))
+            portions = self.live_portions(now)
+            link = None
+            if portions and self.session.phase == "focus" and self.plan_block_id:
+                wall_start = self.segment[1]
+                wall_end = wall_start + sum(portions.values()) / 1000
+                link = (self.plan_block_id, datetime.fromtimestamp(wall_start).isoformat(),
+                        datetime.fromtimestamp(wall_end).isoformat())
+            self.pending.append((self.session.phase, portions, link))
             self.segment = None
 
     def save_progress(self):
         try:
             self.store.save_pomodoro_progress(self.pending, self.session.phase, self.session.paused,
                                                focus_minutes=self.focus_override, study_task_id=self.study_task_id,
-                                               auto_complete=self.complete_study_task)
+                                               auto_complete=self.complete_study_task, plan_block_id=self.plan_block_id)
             self.pending.clear()
         except sqlite3.Error:
             logging.exception("Could not save Pomodoro time")
@@ -407,7 +420,7 @@ class PomodoroPanel(QGroupBox):
         except sqlite3.Error:
             logging.exception("Could not read Pomodoro totals")
             return None
-        for phase, portions in self.pending:
+        for phase, portions, _ in self.pending:
             totals[phase] = totals.get(phase, 0) + portions.get(day, 0)
         phase = self.session.phase
         totals[phase] = totals.get(phase, 0) + self.live_portions(now).get(day, 0)
@@ -473,6 +486,8 @@ class PomodoroPanel(QGroupBox):
         if finished:
             completed_task = self.study_task_id if finished == "focus" and self.complete_study_task else None
             self.focus_override = None
+            self.plan_block_id = None
+            self.store.adaptive.active_focus_id = None
             self.bind_study_task()
             self.interval.stop()
             self.ready = True

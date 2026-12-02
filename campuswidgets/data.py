@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from .adaptive_store import AdaptiveStore
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
 from .course_catalog import DEFAULT_COURSE_TYPE, checked_course_type, normalized_name
 from .event_options import (
@@ -114,6 +115,11 @@ def clean_record(group, record, version=2):
                 raise ValueError
             if enabled and (option != "delete_on_final" or "repeat" not in event):
                 event[option] = True
+        important = record.get("planner_important", False)
+        if type(important) is not bool:
+            raise EventOptionError("作息规划设置须为布尔值。")
+        if important:
+            event["planner_important"] = True
         allow_route = record.get("allow_route", False)
         if type(allow_route) is not bool:
             raise EventOptionError("路线查询设置须为布尔值。")
@@ -226,6 +232,7 @@ class Store:
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
         self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
+        self.adaptive = AdaptiveStore(self.db, self._write_transaction)
 
     def claim_wake_greeting(self, day):
         with self.db:
@@ -243,10 +250,15 @@ class Store:
         """, ((day.isoformat(), phase, elapsed) for day, elapsed in portions.items()))
 
     def save_pomodoro_progress(self, segments, phase, paused, *, focus_minutes=None,
-                               study_task_id=None, auto_complete=False):
+                               study_task_id=None, auto_complete=False, plan_block_id=None):
         with self.db:
-            for segment_phase, portions in segments:
+            for segment_phase, portions, *link in segments:
                 self._add_pomodoro_time(segment_phase, portions)
+                if link and link[0]:
+                    key, start, end = link[0]
+                    self.db.execute("""INSERT INTO adaptive_focus (block_id, start, end, milliseconds)
+                                       SELECT id, ?, ?, ? FROM adaptive_blocks WHERE id = ?""",
+                                    (start, end, sum(portions.values()), key))
             if paused:
                 self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
                 if phase == "focus":
@@ -255,6 +267,9 @@ class Store:
                     if study_task_id:
                         self.db.execute("INSERT INTO pomodoro_pause_study VALUES (1, ?, ?)",
                                         (study_task_id, auto_complete))
+                    if plan_block_id:
+                        self.db.execute("INSERT INTO adaptive_pause SELECT 1, id FROM adaptive_blocks WHERE id=?",
+                                        (plan_block_id,))
             else:
                 self.db.execute("DELETE FROM pomodoro_pause WHERE id = 1")
 
@@ -267,6 +282,10 @@ class Store:
 
     def pomodoro_focus_task(self):
         return self.db.execute("SELECT study_task_id, auto_complete FROM pomodoro_pause_study WHERE id = 1").fetchone()
+
+    def pomodoro_plan_block(self):
+        row = self.db.execute("SELECT block_id FROM adaptive_pause WHERE id=1").fetchone()
+        return row["block_id"] if row else None
 
     def pomodoro_totals(self, day):
         return dict(self.db.execute("SELECT phase, milliseconds FROM pomodoro_daily WHERE day = ?",

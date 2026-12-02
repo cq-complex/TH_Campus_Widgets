@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "值班簿上有 {count} 项今天要留意的安排。要改的地方，可以先圈出来。",
+    "plan.start": "先照值班簿上的顺序开始「{name}」，其他的可以等。",
+    "plan.rest": "现在是「{name}」。值班簿留到之后再看，这一段按自己的节奏来。",
+    "plan.done": "「{name}」已收尾。实际用的时间也可以记进值班簿，以后好比较。",
     "empty_events": "眼下没有待办。下一项安排确定了，再写进清单。",
     "reminder_title": "陈 · 行程核对",
     "course_reminder_title": "陈 · 到课提醒",
@@ -62,6 +66,10 @@
     "routine.wake_greeting": "{time} · 早。先核对今天第一项安排，时间够就从容准备。"
   },
   "dialect": {
+    "plan.today": "今日值班簿有 {count} 項安排，先睇最近嗰項。",
+    "plan.start": "「{name}」夠鐘，照值班簿開始。",
+    "plan.rest": "到「{name}」喇，手頭嘢先記低。",
+    "plan.done": "「{name}」做完喇，喺簿度勾低。",
     "test_message": "收到提醒未？收到就核對時間同地點，兩樣都要對得啱。",
     "empty_courses": "對過課表，呢日冇堂。照自己嘅安排嚟。",
     "countdown_note": "仲有時間。對清楚要做嘅第一步，然後照次序嚟。",

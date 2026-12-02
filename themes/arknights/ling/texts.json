@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "案上卷轴已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在案上卷轴上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在案上卷轴上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在案上卷轴上记一笔，接下来的安排可以晚些看。",
     "reminder_title": "令 · 案头短简",
     "course_reminder_title": "令 · 课前一笺",
     "test_title": "令 · 试寄一笺",
@@ -61,6 +65,10 @@
     "routine.wake_greeting": "{time} · 清晨好。卷还没展开，先听完这阵风，再决定头一行写什么。"
   },
   "dialect": {
+    "plan.today": "今儿 {count} 项都在卷上咧，咱挨着时辰看。",
+    "plan.start": "「{name}」到钟点咧，从眼跟前做起。",
+    "plan.rest": "轮到「{name}」咧，把卷搁下先歇歇。",
+    "plan.done": "「{name}」收尾咧，咱记一笔，下回好寻。",
     "test_message": "博士，笺到咧？那就嫽。先试这么一回，到了时辰再来喊你。",
     "empty_courses": "这天没课咧。把书卷先搁下，咱慢慢谝两句。",
     "countdown_note": "时辰还宽着咧，先把眼前这一行写妥。",

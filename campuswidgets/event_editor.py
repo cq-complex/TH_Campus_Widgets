@@ -20,6 +20,9 @@ class EventOptionsEditor:
         self.record, self.kind, self.settings = record, kind, settings
         self.url = QLineEdit(record.get("url", ""), maxLength=2048, placeholderText="https://…（选填）")
         form.addRow("链接", self.url)
+        self.planner_important = QCheckBox("纳入提前作息建议", checked=bool(record.get("planner_important")))
+        self.planner_important.setToolTip("课程、考试、测验与学校活动已自动参与作息建议。")
+        form.addRow(self.planner_important)
         self.interval = QCheckBox("区间任务", checked=bool(record.get("end")))
         form.addRow(self.interval)
         self.end = QDateTimeEdit()
@@ -69,6 +72,7 @@ class EventOptionsEditor:
 
     def update(self, record):
         record["url"] = self.url.text().strip()
+        record["planner_important"] = self.planner_important.isChecked()
         record["end"] = self.end.dateTime().toString(DATE_FORMAT) if self.interval.isChecked() else ""
         for key, (_, inherit, duration) in self.colors.items():
             if inherit.isChecked() or (key == COLOR_FIELDS[1] and not record["end"]):

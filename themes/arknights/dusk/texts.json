@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "今天有 {count} 项安排写在案上小卷里，空出来的时段也可以留给自己。",
+    "plan.start": "把案上小卷翻到「{name}」那一行。现在可以开始了。",
+    "plan.rest": "「{name}」的时间到了。案上小卷先放在手边，等这段结束再翻开。",
+    "plan.done": "替你把「{name}」勾掉了。回看案上小卷时，记得给自己留一句反馈。",
     "empty_events": "今日留白。挺好。",
     "reminder_title": "夕 · 画外题记",
     "course_reminder_title": "夕 · 课前题记",
@@ -62,6 +66,10 @@
     "routine.wake_greeting": "{time} · 醒了？先看窗外的光，别急着把一整天空白都填掉。"
   },
   "dialect": {
+    "plan.today": "今朝 {count} 桩事画勒卷里向，先看近个一笔。",
+    "plan.start": "「{name}」辰光到哉，照着卷首做。",
+    "plan.rest": "到「{name}」哉，笔搁一搁，勿必急煞。",
+    "plan.done": "「{name}」画好哉，个一页先收起来。",
     "test_message": "倷阿看得见？一笔试墨罢哉。正经事体，到辰光再提醒倷。",
     "empty_courses": "搿一日呒没课，画纸留一块空个，倷覅急着填。",
     "countdown_note": "还来得及，先把眼门前一笔画好，覅急。",

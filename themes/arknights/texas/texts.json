@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "配送记录已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在配送记录上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在配送记录上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在配送记录上记一笔，接下来的安排可以晚些看。",
     "empty_events": "清单空着。有新安排就记上。",
     "reminder_title": "德克萨斯 · 行程简报",
     "course_reminder_title": "德克萨斯 · 到课路线",

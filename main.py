@@ -1038,6 +1038,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if not store.events(event_id=event["id"])[0].get("completed"):
                 raise RuntimeError("Smoke test could not complete the interval using its end countdown")
             verify_planning_tools(app, window, store)
+            verify_adaptive_planner(app, window, store)
             exit_now = datetime.now().replace(microsecond=0)
             store.save("events", dict(name="Exit smoke test", kind="personal",
                                       due=(exit_now + timedelta(minutes=5)).isoformat(timespec="seconds"),
@@ -1762,6 +1763,75 @@ def verify_reminder_clicks(app, window):
     if not overlay.minimized:
         raise RuntimeError("A confirmation scoped to the main window blocked the countdown")
     overlay.reveal()
+
+
+def verify_adaptive_planner(app, window, store):
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QMessageBox
+    from campuswidgets.adaptive_dialog import PlanDialog
+
+    day = datetime.now().date() + timedelta(days=2)
+    task = store.todos.add("自适应日程验证")
+    store.todos.set_planning(task, priority=2, estimate_minutes=30, deadline_at=None,
+                             splittable=True, allow_replan=True)
+    dialog = PlanDialog(window, day)
+    try:
+        dialog.budget.setValue(30)
+        dialog.meals.setChecked(False)
+        dialog.generate()
+        if not dialog.previews or store.adaptive.rows(day):
+            raise RuntimeError("Adaptive preview did not remain unsaved")
+        accepted = False
+        for index in range(dialog.table.rowCount()):
+            key = dialog.table.item(index, 2).data(Qt.ItemDataRole.UserRole)
+            if type(key) is int:
+                block, _ = dialog.previews[key]
+                keep = block.task_id == task and not accepted
+                dialog.table.item(index, 0).setCheckState(Qt.CheckState.Checked if keep else Qt.CheckState.Unchecked)
+                accepted |= keep
+        if not accepted:
+            raise RuntimeError("The new todo was not used for the adaptive preview")
+        with patch.object(window, "exec_dialog", return_value=QMessageBox.StandardButton.Yes):
+            dialog.commit_preview()
+        [row] = store.adaptive.rows(day)
+        entries, _ = window.timeline_schedule(datetime.combine(day, QTime(0, 0).toPython()),
+                                              datetime.combine(day + timedelta(days=1), QTime(0, 0).toPython()))
+        if not any(entry.id == row["id"] and entry.kind == "plan_auto" for entry in entries):
+            raise RuntimeError("Confirmed adaptive plan was missing from the shared timeline")
+        dialog.undo()
+        if store.adaptive.rows(day):
+            raise RuntimeError("Adaptive undo did not remove the confirmed preview")
+        from campuswidgets.adaptive_plan import PlanBlock
+        beginning = datetime.combine(day, QTime(10, 0).toPython())
+        store.adaptive.accept(day, [PlanBlock("专注验证", "study", beginning, beginning + timedelta(minutes=15), task)],
+                              datetime.now(), lambda: [])
+        [linked] = store.adaptive.rows(day)
+        pomodoro = window.widgets.pomodoro
+        pomodoro.reset()
+        if not window.start_adaptive_focus(linked["id"]):
+            raise RuntimeError("Adaptive block could not start the existing Pomodoro")
+        pomodoro.toggle()
+        if store.pomodoro_plan_block() != linked["id"]:
+            raise RuntimeError("Paused Pomodoro did not retain the adaptive plan link")
+        pomodoro.reset()
+        if window.window_order is not None:
+            overlay = window.countdown_overlay
+            overlay.minimize()
+            with patch.object(window.window_order, "foreground_fullscreen", return_value=True):
+                window.check_fullscreen()
+                app.processEvents()
+                if not all(widget.fullscreen_hidden for widget in (overlay, window.desktop_pet)) or overlay.isVisible():
+                    raise RuntimeError("Fullscreen did not suppress both surfaces")
+            with patch.object(window.window_order, "foreground_fullscreen", return_value=False):
+                window.check_fullscreen()
+                if any(widget.fullscreen_hidden for widget in (overlay, window.desktop_pet)) or not overlay.minimized:
+                    raise RuntimeError("Exiting fullscreen lost the user's minimized state")
+            overlay.reveal()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        store.todos.delete(task)
 
 
 def verify_planning_tools(app, window, store):

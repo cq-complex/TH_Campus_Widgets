@@ -98,7 +98,8 @@ class TimelineView(QGraphicsView):
             height = max(metrics.height() + 3, self.y(lane.finish) - y - 2)
             available = max(1, column_width - 5)
             color = QColor({"course": colors["accent"], "todo": "#459f82",
-                            "sleep_plan": "#7561b0", "sleep_actual": "#367eb5", "quota": "#41a677"}.get(
+                            "sleep_plan": "#7561b0", "sleep_actual": "#367eb5", "quota": "#41a677",
+                            "plan_auto": "#5273cb", "plan_manual": "#b97242", "plan_actual": "#438c62"}.get(
                 entry.kind, "#b46ed3" if entry.end else "#df974b"))
             interval = entry.end is not None
             fill = QColor(blend(colors["bg"], color.name(), 0.17)) if interval else QColor(colors["bg"])
@@ -109,8 +110,10 @@ class TimelineView(QGraphicsView):
             start = entry.start.strftime("%m-%d %H:%M") if entry.start.date() != self.start.date() else entry.start.strftime("%H:%M")
             finish = entry.end.strftime("%m-%d %H:%M" if entry.end.date() != entry.start.date() else "%H:%M") if interval else ""
             full = f"{start}–{finish}  {entry.title}" if interval else f"{start}  {entry.title}"
-            tooltip = "\n".join(filter(None, (full, entry.detail)))
-            label = self.scene.addSimpleText(metrics.elidedText(entry.title if self.compact else full, Qt.TextElideMode.ElideRight,
+            source = "固定日程" if entry.kind in ("course", "event") else ""
+            tooltip = "\n".join(filter(None, (full, source, entry.detail)))
+            category = {"plan_auto": "〔建议〕", "plan_manual": "〔手动〕", "plan_actual": "〔实际〕"}.get(entry.kind, "")
+            label = self.scene.addSimpleText(metrics.elidedText(category + (entry.title if self.compact else full), Qt.TextElideMode.ElideRight,
                                                                max(0, int(available - 8))), font)
             label.setBrush(text)
             label.setPos(x + 4, y + 2)
@@ -139,7 +142,7 @@ class TimelineView(QGraphicsView):
 
 
 class TimelineDialog(QDialog):
-    def __init__(self, owner):
+    def __init__(self, owner, day=None):
         super().__init__(owner)
         self.owner = owner
         self.picked = None
@@ -147,7 +150,7 @@ class TimelineDialog(QDialog):
         self.resize(730, 560)
         layout = QVBoxLayout(self)
         toolbar = QHBoxLayout()
-        self.day = QDateEdit(QDate.currentDate(), calendarPopup=True, displayFormat="yyyy-MM-dd")
+        self.day = QDateEdit(QDate(day.year, day.month, day.day) if day else QDate.currentDate(), calendarPopup=True, displayFormat="yyyy-MM-dd")
         self.day.setDateRange(QDate(1900, 1, 1), QDate(9998, 12, 31))
         self.day.setAccessibleName("时间轴日期")
         for label, step in (("‹ 前一天", -1), ("后一天 ›", 1), ("今天", 0)):
@@ -169,7 +172,7 @@ class TimelineDialog(QDialog):
         self.resize_timer.timeout.connect(self.draw)
         self.canvas.resized.connect(lambda: self.resize_timer.start())
         self.clock = QTimer(self, interval=15000)
-        self.clock.timeout.connect(self.update_now)
+        self.clock.timeout.connect(self.refresh_schedule)
         self.clock.start()
         owner.widgets.reader.changed.connect(self.refresh_schedule)
         self.load()

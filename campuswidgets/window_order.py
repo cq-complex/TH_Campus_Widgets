@@ -1,6 +1,17 @@
 import ctypes
 import logging
+import os
 from ctypes import wintypes
+
+
+class MonitorInfo(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
+                ("flags", wintypes.DWORD)]
+
+
+def covers_monitor(window, monitor, tolerance=2):
+    return (window.left <= monitor.left + tolerance and window.top <= monitor.top + tolerance
+            and window.right >= monitor.right - tolerance and window.bottom >= monitor.bottom - tolerance)
 
 
 class WindowsWindowOrder:
@@ -28,6 +39,21 @@ class WindowsWindowOrder:
 
     def __init__(self):
         user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.foreground = user32.GetForegroundWindow
+        self.foreground.argtypes, self.foreground.restype = (), wintypes.HWND
+        self.shell = user32.GetShellWindow
+        self.shell.argtypes, self.shell.restype = (), wintypes.HWND
+        self.window_pid = user32.GetWindowThreadProcessId
+        self.window_pid.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+        self.window_pid.restype = wintypes.DWORD
+        self.window_monitor = user32.MonitorFromWindow
+        self.window_monitor.argtypes = (wintypes.HWND, wintypes.DWORD)
+        self.window_monitor.restype = wintypes.HANDLE
+        self.monitor_info = user32.GetMonitorInfoW
+        self.monitor_info.argtypes = (wintypes.HANDLE, ctypes.POINTER(MonitorInfo))
+        self.monitor_info.restype = wintypes.BOOL
+        self.is_maximized = user32.IsZoomed
+        self.is_maximized.argtypes, self.is_maximized.restype = (wintypes.HWND,), wintypes.BOOL
         self.get_window = user32.GetWindow
         self.get_window.argtypes = (wintypes.HWND, wintypes.UINT)
         self.get_window.restype = wintypes.HWND
@@ -66,6 +92,25 @@ class WindowsWindowOrder:
         self.unhook_event.restype = wintypes.BOOL
         self.foreground_hook = None
         self.foreground_callback = None
+
+    def foreground_fullscreen(self):
+        window = self.foreground()
+        if not window or window == self.shell() or not self.is_visible(window) or self.is_minimized(window):
+            return False
+        pid = wintypes.DWORD()
+        self.window_pid(window, ctypes.byref(pid))
+        if pid.value in (0, os.getpid()):
+            return False
+        if self.is_maximized(window) and self.get_style(window, self.GWL_STYLE) & self.WS_CAPTION == self.WS_CAPTION:
+            return False
+        monitor = self.window_monitor(window, 2)
+        info = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
+        if not monitor or not self.monitor_info(monitor, ctypes.byref(info)):
+            return False
+        bounds = wintypes.RECT()
+        return ((self.dwm_attribute(window, self.DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(bounds),
+                                    ctypes.sizeof(bounds)) == 0 or self.get_rect(window, ctypes.byref(bounds)))
+                and covers_monitor(bounds, info.monitor))
 
     def watch_foreground(self, callback):
         if self.foreground_hook:

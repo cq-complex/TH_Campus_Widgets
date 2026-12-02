@@ -674,6 +674,7 @@ class CountdownOverlay(QWidget):
         self.legacy_position = settings.value("countdown_position")
         self.drag_offset = None
         self.minimized = False
+        self.fullscreen_hidden = False
         self.events = []
         self.now = datetime.now()
         self.order = []
@@ -858,8 +859,16 @@ class CountdownOverlay(QWidget):
         self.settings.remove("countdown_position")
         self.render()
 
+    def set_fullscreen_hidden(self, hidden):
+        if self.fullscreen_hidden == hidden:
+            return
+        self.fullscreen_hidden = hidden
+        if hidden:
+            self.selector.hidePopup()
+        self.render()
+
     def render(self):
-        if not self.events or self.minimized:
+        if not self.events or self.minimized or self.fullscreen_hidden:
             self.hide()
             return
         position = self.custom_anchor if isinstance(self.custom_anchor, QPoint) else self.legacy_position

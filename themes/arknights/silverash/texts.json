@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "棋谱已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在棋谱上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在棋谱上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在棋谱上记一笔，接下来的安排可以晚些看。",
     "empty_events": "眼下没有待办。空出来的时间，同样可以纳入计划。",
     "reminder_title": "银灰 · 日程简报",
     "course_reminder_title": "银灰 · 到课安排",

@@ -134,6 +134,8 @@ class SettingsDialog(QDialog):
         self.toggle(behavior, window.startup_action)
         self.toggle(behavior, window.top_action)
         self.toggle(behavior, window.auto_topmost_action)
+        self.toggle(behavior, window.fullscreen_action)
+        self.toggle(behavior, window.adaptive_reminder_action)
         self.toggle(behavior, window.lock_action)
         self.reset_display_button = self.command(RESTART_DISPLAY_LABEL, window.reset_display_action.trigger)
         self.reset_display_button.setToolTip("保存设置并重启程序，重新读取显示器缩放。")

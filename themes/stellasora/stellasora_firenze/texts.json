@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "交接清单已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在交接清单上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在交接清单上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在交接清单上记一笔，接下来的安排可以晚些看。",
     "test_message": "消息如约送达。很好，后续的安排也按约定来吧。",
     "test_title": "翡冷翠 · 通知试送",
     "course_reminder_title": "翡冷翠 · 到课安排",

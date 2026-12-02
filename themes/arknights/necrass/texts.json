@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "夜曲手记上有 {count} 项今天要留意的安排。要改的地方，可以先圈出来。",
+    "plan.start": "先照夜曲手记上的顺序开始「{name}」，其他的可以等。",
+    "plan.rest": "现在是「{name}」。夜曲手记留到之后再看，这一段按自己的节奏来。",
+    "plan.done": "「{name}」已收尾。实际用的时间也可以记进夜曲手记，以后好比较。",
     "reminder_title": "死芒 · 待办交接",
     "course_reminder_title": "死芒 · 到课安排",
     "test_title": "死芒 · 联络检查",

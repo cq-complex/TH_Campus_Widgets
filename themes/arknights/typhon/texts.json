@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "今天有 {count} 项安排写在猎途笔记里，空出来的时段也可以留给自己。",
+    "plan.start": "把猎途笔记翻到「{name}」那一行。现在可以开始了。",
+    "plan.rest": "「{name}」的时间到了。猎途笔记先放在手边，等这段结束再翻开。",
+    "plan.done": "替你把「{name}」勾掉了。回看猎途笔记时，记得给自己留一句反馈。",
     "empty_events": "前头没什么安排。补足水，歇一下。",
     "reminder_title": "提丰 · 路上提醒",
     "course_reminder_title": "提丰 · 出发前",

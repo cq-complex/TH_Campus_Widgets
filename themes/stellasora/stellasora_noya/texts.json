@@ -1,5 +1,9 @@
 {
   "normal": {
+    "plan.today": "行旅路标已经列好今天的 {count} 项安排。先看离现在最近的一项。",
+    "plan.start": "「{name}」到点了。在行旅路标上记下起点，先做第一步。",
+    "plan.rest": "轮到「{name}」。把当前进度留在行旅路标上，腾出这段时间。",
+    "plan.done": "「{name}」完成。在行旅路标上记一笔，接下来的安排可以晚些看。",
     "test_message": "路标收到了吗？这处先记下来，下次出发就不会走错啦。",
     "test_title": "尘沙 · 试标路标",
     "course_reminder_title": "尘沙 · 下一站教室",

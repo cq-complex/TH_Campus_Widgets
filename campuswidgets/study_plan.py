@@ -27,7 +27,10 @@ def busy_times(store, day, tasks, terms, events):
     fixed = [(entry.start, entry.end or entry.start + timedelta(minutes=1)) for entry in entries]
     planned = [(datetime.fromisoformat(row["starts_at"]), datetime.fromisoformat(row["due_at"]))
                for row in tasks if row["starts_at"] and row["due_at"] and not row["completed_at"]]
-    return sorted(fixed + planned)
+    saved = [(entry.start, entry.end) for entry in store.adaptive.timeline(
+        datetime.combine(day, datetime.min.time()), datetime.combine(day + timedelta(days=1), datetime.min.time()))
+             if entry.kind in ("plan_auto", "plan_manual")]
+    return sorted(fixed + planned + saved)
 
 
 def minute_ceiling(instant):
