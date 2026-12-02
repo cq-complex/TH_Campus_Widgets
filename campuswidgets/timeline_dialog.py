@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPen
 from PySide6.QtWidgets import (
-    QDateEdit, QDialog, QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton, QStyle, QVBoxLayout,
+    QComboBox, QDateEdit, QDialog, QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton,
+    QStyle, QVBoxLayout,
 )
 
 from .calendar_schedule import day_bounds, timeline_lanes
@@ -20,13 +21,47 @@ class TimelineView(QGraphicsView):
         super().__init__()
         self.compact = compact
         self.rendered = None
+        self.follow_now = True
+        self.now_position = "center"
         self.scene = QGraphicsScene(self)
         self.setScene(self.scene)
         self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.verticalScrollBar().actionTriggered.connect(self.stop_following)
         if compact:
             self.setFrameShape(QFrame.Shape.NoFrame)
             self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.setAccessibleName("附近时间轴")
+
+    def stop_following(self):
+        self.follow_now = False
+
+    def wheelEvent(self, event):
+        if event.angleDelta().y() or event.pixelDelta().y():
+            self.stop_following()
+            bar = self.verticalScrollBar()
+            pixels = event.pixelDelta().y() or event.angleDelta().y() * self.fontMetrics().height() // 40
+            bar.setValue(bar.value() - pixels)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def set_now_position(self, mode):
+        if mode != self.now_position:
+            self.now_position = mode
+            self.recenter()
+
+    def recenter(self):
+        self.follow_now = True
+        if self.rendered is not None:
+            self.position_now(self.now)
+
+    def position_now(self, now):
+        if not self.start <= now < self.end:
+            return
+        fraction = 0.28 if self.now_position == "upper" else 0.5
+        bar = self.verticalScrollBar()
+        bar.setValue(round(self.y(now) - self.viewport().height() * fraction))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -48,17 +83,21 @@ class TimelineView(QGraphicsView):
         metrics = QFontMetrics(font)
         width = width if width is not None else self.viewport().width()
         key = (tuple(entries), start, end, tuple(colors[name] for name in ("text", "accent", "bg", "border", "muted")),
-               font.key(), width)
+               font.key(), width, None if self.compact else self.viewport().height())
         if key == self.rendered:
             self.update_now(now)
             return
+        bar = self.verticalScrollBar()
+        previous_time = None
+        if self.rendered is not None and self.start < end and start < self.end:
+            offset = bar.value() - self.padding
+            previous_time = self.start + timedelta(hours=offset / self.hour_height)
         self.rendered = key
         self.start, self.end = start, end
-        scroll = self.verticalScrollBar().value()
         self.scene.clear()
         self.padding = metrics.height() // 2 + 3 if self.compact else 16
         height = max(170, metrics.lineSpacing() * 11)
-        self.hour_height = ((height - 2 * self.padding - 2) * 3600 / (end - start).total_seconds()
+        self.hour_height = ((height - 2 * self.padding - 2) * 7200 / (end - start).total_seconds()
                             if self.compact else max(70, metrics.height() * 4))
         self.left = metrics.horizontalAdvance("00:00") + (11 if self.compact else 22)
         lanes = timeline_lanes(entries, self.start, self.end,
@@ -66,18 +105,19 @@ class TimelineView(QGraphicsView):
         lane_count = max((lane.total for lane in lanes), default=1)
         minimum_width = self.left + lane_count * (46 if self.compact else 78) + 10
         if self.compact:
-            # Keep the full time range visible above a horizontal scrollbar.
+            # Reserve space for wide lanes without changing the visible time scale.
             extra = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent) if minimum_width >= width else 0
             self.setFixedHeight(height + extra)
         width = max(width - 1, minimum_width)
-        self.scene.setSceneRect(0, 0, width, self.y(self.end) + (self.padding if self.compact else 12))
+        margin = 0 if self.compact else self.viewport().height()
+        self.scene.setSceneRect(0, -margin, width, self.y(self.end) + self.padding + 2 * margin)
         self.scene.setBackgroundBrush(QColor(colors["bg"]))
         grid = QPen(QColor(colors["border"]))
         text = QColor(colors["text"])
         muted = QColor(colors["muted"])
         step = 60
         if self.compact:
-            hours = (end - start).total_seconds() / 3600
+            hours = (end - start).total_seconds() / 7200
             step = 15 if hours <= 1 else 30 if hours <= 3 else 60 if hours <= 6 else 120
         tick = start.replace(second=0, microsecond=0) - timedelta(minutes=start.minute % min(step, 60))
         if step == 120 and tick.hour % 2:
@@ -126,11 +166,13 @@ class TimelineView(QGraphicsView):
         self.now_label.setBrush(QColor("#ef5350"))
         self.now_label.setZValue(2)
         self.update_now(now)
-        self.verticalScrollBar().setValue(scroll)
+        if previous_time is not None and not self.follow_now:
+            bar.setValue(round(self.y(previous_time)))
 
     def update_now(self, now):
         if self.rendered is None:
             return
+        self.now = now
         visible = self.start <= now < self.end
         self.now_line.setVisible(visible)
         self.now_label.setVisible(visible)
@@ -139,6 +181,8 @@ class TimelineView(QGraphicsView):
             self.now_line.setLine(self.left, y, self.scene.width() - 4, y)
             self.now_label.setText(now.strftime("%H:%M"))
             self.now_label.setPos(5, y - self.fontMetrics().height() / 2)
+            if self.follow_now:
+                self.position_now(now)
 
 
 class TimelineDialog(QDialog):
@@ -160,10 +204,21 @@ class TimelineDialog(QDialog):
                 toolbar.addWidget(self.day)
             toolbar.addWidget(button)
         toolbar.addStretch()
+        self.now_position = QComboBox()
+        self.now_position.addItem("红线居中", "center")
+        self.now_position.addItem("红线靠上", "upper")
+        self.now_position.setCurrentIndex(int(owner.timeline_now_position == "upper"))
+        toolbar.addWidget(self.now_position)
+        reset = QPushButton("恢复定位", autoDefault=False)
+        reset.clicked.connect(self.restore_now)
+        toolbar.addWidget(reset)
         layout.addLayout(toolbar)
         self.hint = QLabel("双击课程或事件可在主窗口打开对应记录。", wordWrap=True)
         layout.addWidget(self.hint)
         self.canvas = TimelineView()
+        self.canvas.set_now_position(owner.timeline_now_position)
+        self.now_position.currentIndexChanged.connect(
+            lambda: owner.set_timeline_now_position(self.now_position.currentData()))
         self.scene = self.canvas.scene
         layout.addWidget(self.canvas, 1)
         self.day.dateChanged.connect(self.load)
@@ -178,14 +233,25 @@ class TimelineDialog(QDialog):
         self.load()
 
     def step(self, delta):
-        self.day.setDate(self.day.date().addDays(delta) if delta else QDate.currentDate())
+        if delta:
+            self.day.setDate(self.day.date().addDays(delta))
+        else:
+            self.restore_now()
+
+    def restore_now(self):
+        self.day.setDate(QDate.currentDate())
+        self.canvas.recenter()
 
     def load(self):
         self.start, self.end = day_bounds(self.day.date().toPython())
         self.refresh_schedule()
         now = datetime.now()
-        position = now if self.start <= now < self.end else self.entries[0].start if self.entries else self.start
-        self.canvas.verticalScrollBar().setValue(max(0, int(self.canvas.y(position) - 110)))
+        if self.start <= now < self.end:
+            self.canvas.recenter()
+        else:
+            position = max(self.start, self.entries[0].start) if self.entries else self.start
+            self.canvas.stop_following()
+            self.canvas.verticalScrollBar().setValue(round(self.canvas.y(position)))
 
     def refresh_schedule(self):
         try:

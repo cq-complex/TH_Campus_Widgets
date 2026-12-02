@@ -271,7 +271,13 @@ class CountdownCard(QFrame):
             self.timeline = TimelineView(compact=True)
             layout.addWidget(self.timeline)
             self.timeline_open_button = QPushButton("打开时间轴")
-            layout.addWidget(self.timeline_open_button, alignment=Qt.AlignmentFlag.AlignRight)
+            reset = QPushButton("恢复定位")
+            reset.clicked.connect(self.timeline.recenter)
+            controls = QHBoxLayout()
+            controls.addStretch()
+            controls.addWidget(reset)
+            controls.addWidget(self.timeline_open_button)
+            layout.addLayout(controls)
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
                                        {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗",
                                         TIMELINE_CARD_ID: "隐藏时间轴"}
@@ -469,6 +475,7 @@ class CountdownCard(QFrame):
     def size_contents(self, width):
         if self.timeline is not None:
             event = self.record
+            self.timeline.set_now_position(event["timeline_now_position"])
             self.timeline.render_schedule(event["timeline_entries"], event["timeline_start"], event["timeline_end"],
                                           self.colors, self.now, width=max(1, width - 24))
         if hasattr(self, "sleep_course_list") and not self.sleep_course_list.isHidden():

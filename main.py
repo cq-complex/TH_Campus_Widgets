@@ -566,7 +566,11 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not open categorized settings")
             if not preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test found Apply on the appearance tab")
-            verify_desktop_companion(app, window, preferences)
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            with patch.object(window.desktop_pet, "routine",
+                              return_value=SimpleNamespace(bedtime="00:00", wake_time="00:00")):
+                verify_desktop_companion(app, window, preferences)
             verify_sleep_management(app, window)
             verify_staged_settings(window)
             todo_id = store.todos.add("Smoke task")
@@ -1412,6 +1416,8 @@ def verify_desktop_companion(app, window, preferences):
         raise RuntimeError("The registered alternate outfit could not play its own special action")
     verify_companion_movement(app, window, preferences)
     verify_companion_bubbles(app, window, preferences)
+    preferences.pet_bubbles.setChecked(True)
+    preferences.apply_button.click()
     verify_companion_sleep(pet)
     verify_angelina_companions(window, preferences)
     verify_amiya_companions(app, window, preferences)
@@ -1564,6 +1570,9 @@ def verify_companion_sleep(pet):
         pet.tick()
         if pet.clip != "sleep" or pet.frame.isNull():
             raise RuntimeError("The desktop companion did not start its cached sleep action during sleep hours")
+        pet.request("interact")
+        if pet.bubble.label.text() != pet.skin.line("interact_sleep"):
+            raise RuntimeError("Clicking during sleep hours did not show the dedicated bedtime dialogue")
     finally:
         pet.routine = routine
         pet.configure(options, persist=False)
@@ -1705,13 +1714,16 @@ def verify_companion_movement(app, window, preferences):
         if pet.throw_velocity is not None or abs(pet.level - platform_top) > 1:
             raise RuntimeError("The thrown companion did not settle on the ledge")
         preferences.pet_throw.setChecked(False)
+        preferences.pet_motion.setCurrentIndex(1)
         preferences.apply_button.click()
         drag_and_release(momentum=True)
         x, y = pet.position, pet.level
         pet.move_pet(0, elapsed=0.05)
         if (window.settings.value("pet/throw_on_release", True, type=bool) or pet.throw_velocity is not None
-                or pet.position != x or not y < pet.level < platform_top):
-            raise RuntimeError("Turning off throwing did not restore a straight drop after a fast drag")
+                or not window.settings.value("pet/shimeji_motion", type=bool)
+                or pet.position != x or abs(pet.level - y - 2) > 0.001):
+            raise RuntimeError("Shimeji mode did not produce a straight fixed-step drop with throwing disabled")
+        preferences.pet_motion.setCurrentIndex(0)
         preferences.pet_throw.setChecked(True)
         preferences.apply_button.click()
     finally:
@@ -2027,6 +2039,19 @@ def verify_planning_tools(app, window, store):
             raise RuntimeError("Desktop timeline was not centered across midnight")
         if not any(item.data(0) and item.data(0).kind == "quota" for item in mini.scene.items()):
             raise RuntimeError("Desktop timeline did not include the quota reset")
+        mini.set_now_position("upper")
+        upper = mini.mapFromScene(0, mini.y(simulated_midnight)).y()
+        if abs(upper - mini.viewport().height() * 0.28) > 2:
+            raise RuntimeError("The desktop timeline could not place the red line above center")
+        bar = mini.verticalScrollBar()
+        bar.triggerAction(bar.SliderAction.SliderSingleStepAdd)
+        manual_position = bar.value()
+        mini.update_now(simulated_midnight + timedelta(seconds=15))
+        if mini.follow_now or manual_position != bar.value():
+            raise RuntimeError("The desktop timeline lost its manually scrolled position")
+        mini.recenter()
+        if not mini.follow_now or bar.value() == manual_position:
+            raise RuntimeError("The desktop timeline could not resume following the current time")
         window.timeline_overlay_action.setChecked(False)
         timeline = TimelineDialog(window)
         timeline.day.setDate(date_control)

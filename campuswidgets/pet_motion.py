@@ -10,6 +10,61 @@ CONTACT_EPSILON = 1.0
 DRAG_HISTORY = 0.12
 MAX_THROW_X = 900.0
 MAX_THROW_Y = 700.0
+SHIMEJI_TICK = 0.04
+
+
+class ShimejiMotion:
+    """Use Shimeji's 40 ms cursor filter and drag/gravity recurrence."""
+
+    def __init__(self):
+        self.remainder = 0.0
+        self.cursor = None
+        self.velocity = (0, 0)
+
+    def begin_drag(self, now, x, y):
+        self.cursor = (now, x, y)
+        self.velocity = (0, 0)
+        self.remainder = 0.0
+
+    def sample_cursor(self, now, x, y):
+        last, old_x, old_y = self.cursor
+        ticks = int((now - last + 1e-9) / SHIMEJI_TICK)
+        if ticks <= 0:
+            return
+        vx, vy = self.velocity
+        # A stalled UI must not retain a stale throw.
+        for _ in range(min(ticks - 1, 16)):
+            vx, vy = int(vx / 2), int(vy / 2)
+        self.velocity = (int((vx + x - old_x) / 2), int((vy + y - old_y) / 2))
+        self.cursor = (last + ticks * SHIMEJI_TICK, x, y)
+
+    def launch_velocity(self):
+        vx, vy = self.velocity
+        return vx / SHIMEJI_TICK, vy / SHIMEJI_TICK
+
+    def advance(self, x, y, vx, vy, elapsed, platforms, *, left, right, ceiling, floor):
+        self.remainder += max(0.0, min(elapsed, 0.1))
+        edges = sorted((*platforms, Platform(left, right + 1, floor)), key=lambda edge: edge.y)
+        while self.remainder + 1e-9 >= SHIMEJI_TICK:
+            self.remainder = max(0.0, self.remainder - SHIMEJI_TICK)
+            vx *= 0.95
+            vy = 0.9 * vy + 2 / SHIMEJI_TICK
+            dx, dy = vx * SHIMEJI_TICK, vy * SHIMEJI_TICK
+            landing = landing_point(x, y, dx, dy, edges, left, right)
+            if landing is not None:
+                self.remainder = 0.0
+                return *landing, 0.0, 0.0, True
+            next_x = x + dx
+            x = max(left, min(right, next_x))
+            if x != next_x:
+                vx = 0.0
+            y = max(min(ceiling, floor), y + dy)
+            if y > floor or y == floor and vy >= 0:
+                self.remainder = 0.0
+                return x, floor, 0.0, 0.0, True
+            if dy < 0 and y == min(ceiling, floor):
+                vy = 0.0
+        return x, y, vx, vy, False
 
 
 class DragMotion:
@@ -93,6 +148,18 @@ def fall_step(y, speed, x, elapsed, platforms, floor):
     return destination, speed_after
 
 
+def landing_point(x, y, dx, dy, edges, left, right):
+    if dy < 0:
+        return None
+    for edge in edges:
+        if y - CONTACT_EPSILON <= edge.y <= y + dy:
+            fraction = max(0.0, (edge.y - y) / dy) if dy else 0.0
+            landing_x = max(left, min(right, x + dx * fraction))
+            if edge.contains(landing_x):
+                return landing_x, edge.y
+    return None
+
+
 def projectile_step(x, y, vx, vy, elapsed, platforms, *, left, right, ceiling, floor):
     """Advance a thrown contact point and sweep downward through supporting edges."""
     elapsed = max(0.0, min(elapsed, 0.1))
@@ -104,14 +171,9 @@ def projectile_step(x, y, vx, vy, elapsed, platforms, *, left, right, ceiling, f
     for _ in range(steps):
         end_vy = min(TERMINAL_SPEED, vy + GRAVITY * dt)
         next_y = y + (vy + end_vy) * dt / 2
-        if next_y >= y and end_vy >= 0:
-            for edge in edges:
-                if not y - CONTACT_EPSILON <= edge.y <= next_y:
-                    continue
-                fraction = max(0.0, (edge.y - y) / (next_y - y)) if next_y > y else 0.0
-                landing_x = max(left, min(right, x + vx * dt * fraction))
-                if edge.contains(landing_x):
-                    return landing_x, edge.y, 0.0, 0.0, True
+        landing = landing_point(x, y, vx * dt, next_y - y, edges, left, right) if end_vy >= 0 else None
+        if landing is not None:
+            return *landing, 0.0, 0.0, True
         next_x = x + vx * dt
         x = max(left, min(right, next_x))
         if x != next_x:

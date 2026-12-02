@@ -8,12 +8,12 @@ import sys
 from time import monotonic
 
 from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QImageReader, QPainter
+from PySide6.QtGui import QCursor, QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
 from .pet_bubble import PetBubble
-from .pet_motion import DragMotion, fall_step, projectile_step, window_platforms
+from .pet_motion import DragMotion, ShimejiMotion, fall_step, projectile_step, window_platforms
 from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
@@ -76,6 +76,7 @@ class DesktopPet(QWidget):
         self.pointer_offset = None
         self.dragging = False
         self.drag_motion = DragMotion()
+        self.shimeji = ShimejiMotion()
         self.throw_velocity = None
         self.keys = set()
         self.direction = 1
@@ -105,6 +106,8 @@ class DesktopPet(QWidget):
                           size_percent=pet_size_percent(options.size_percent))
         previous = self.options
         self.options = options
+        if options.shimeji_motion != previous.shimeji_motion:
+            self.shimeji.remainder = 0.0
         if not options.throw_on_release:
             self.throw_velocity = None
         if not options.bubbles:
@@ -231,7 +234,8 @@ class DesktopPet(QWidget):
         half = self.width() / 2
         platforms = self.visible_platforms(screen, contact, floor)
         if self.throw_velocity is not None:
-            x, self.level, vx, vy, landed = projectile_step(
+            advance = self.shimeji.advance if self.options.shimeji_motion else projectile_step
+            x, self.level, vx, vy, landed = advance(
                 self.position + half, self.level, *self.throw_velocity, elapsed, platforms,
                 left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor,
             )
@@ -243,8 +247,14 @@ class DesktopPet(QWidget):
                 self.position = max(low, min(high, self.position + keyboard * distance))
             elif distance:
                 self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
-            self.level, self.fall_speed = fall_step(self.level, self.fall_speed, self.position + half, elapsed,
-                                                   platforms, floor)
+            if self.options.shimeji_motion and self.level < floor:
+                _, self.level, _, self.fall_speed, _ = self.shimeji.advance(
+                    self.position + half, self.level, 0, self.fall_speed, elapsed, platforms,
+                    left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor,
+                )
+            else:
+                self.level, self.fall_speed = fall_step(self.level, self.fall_speed, self.position + half, elapsed,
+                                                       platforms, floor)
         if self.level >= floor and obstacle is not None:
             proposed = QRect(round(self.position), round(self.level) - contact, self.width(), self.height())
             if proposed.intersects(obstacle):
@@ -295,8 +305,10 @@ class DesktopPet(QWidget):
         if not self.options.bubbles or not self.timer.isActive() or self.fullscreen_hidden or self.fullscreen_silent:
             return
         if cue == "interact":
-            greeting = self.skin.line(cue, self.greeting_index)
-            agenda = self.agenda(datetime.now())
+            now = datetime.now()
+            sleeping = self.sleeping_hours(now)
+            greeting = self.skin.line("interact_sleep" if sleeping else cue, self.greeting_index)
+            agenda = "" if sleeping else self.agenda(now)
             self.show_bubble(f"{greeting}\n{agenda}" if agenda else greeting)
             self.greeting_index += 1
         else:
@@ -372,6 +384,10 @@ class DesktopPet(QWidget):
         self.next_frame = max(now - 0.05, self.next_frame) + elapsed
         self.update()
 
+    def sleeping_hours(self, now):
+        routine = self.routine()
+        return in_sleep_period(now.time(), time.fromisoformat(routine.bedtime), time.fromisoformat(routine.wake_time))
+
     def tick(self):
         now = monotonic()
         if now >= self.bubble_deadline:
@@ -384,13 +400,13 @@ class DesktopPet(QWidget):
         self.last_tick = now
         if self.pointer_start is not None and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
             self.finish_pointer()
-        routine = self.routine()
-        sleeping = in_sleep_period(datetime.now().time(), time.fromisoformat(routine.bedtime),
-                                   time.fromisoformat(routine.wake_time))
+        if self.pointer_start is not None and self.options.shimeji_motion:
+            cursor = QCursor.pos()
+            self.shimeji.sample_cursor(now, cursor.x(), cursor.y())
         if self.keys:
             self.state.last_interaction = now
         elif self.pointer_start is None:
-            self.state.tick(now, sleeping, self.options, self.available)
+            self.state.tick(now, self.sleeping_hours(datetime.now()), self.options, self.available)
         if self.clip != self.state.state:
             self.set_animation(self.state.state, now)
         else:
@@ -452,7 +468,9 @@ class DesktopPet(QWidget):
             self.pointer_start = event.globalPosition().toPoint()
             self.pointer_offset = event.position().toPoint()
             self.drag_motion.reset()
-            self.drag_motion.record(monotonic(), self.pointer_start.x(), self.pointer_start.y())
+            now = monotonic()
+            self.drag_motion.record(now, self.pointer_start.x(), self.pointer_start.y())
+            self.shimeji.begin_drag(now, self.pointer_start.x(), self.pointer_start.y())
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -486,6 +504,9 @@ class DesktopPet(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             click = self.pointer_start is not None and not self.dragging
+            if self.dragging and self.options.shimeji_motion:
+                point = event.globalPosition().toPoint()
+                self.shimeji.sample_cursor(monotonic(), point.x(), point.y())
             self.finish_pointer(throw=True)
             if click:
                 self.request("interact")
@@ -500,7 +521,15 @@ class DesktopPet(QWidget):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             now = monotonic()
             self.state.last_interaction = now
-            self.throw_velocity = self.drag_motion.release(now) if throw and self.options.throw_on_release else None
+            self.throw_velocity = None
+            self.shimeji.remainder = 0.0
+            if throw and self.options.throw_on_release:
+                if self.options.shimeji_motion:
+                    velocity = self.shimeji.launch_velocity()
+                    if any(velocity):
+                        self.throw_velocity = velocity
+                else:
+                    self.throw_velocity = self.drag_motion.release(now)
             if self.throw_velocity is not None and self.throw_velocity[0]:
                 self.direction = 1 if self.throw_velocity[0] > 0 else -1
             self.platform_deadline = 0

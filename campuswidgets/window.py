@@ -377,6 +377,7 @@ class CampusWindow(QWidget):
         self.todo_hide_delay = min(self.todo_recycle_delay, max(0, settings.value(
             "todo_overlay_hide_delay", DEFAULT_OVERLAY_HIDE_DELAY, type=int)))
         self.timeline_minutes = min(360, max(15, settings.value("timeline_overlay_minutes", 60, type=int)))
+        self.timeline_now_position = ("upper" if settings.value("timeline_now_position") == "upper" else "center")
         self.course_countdown_hidden = False
         self.last_course_check = None
         self.setWindowTitle(f"CampusWidgets {__version__}" + (" · 兼容模式" if compatibility else ""))
@@ -1111,6 +1112,13 @@ class CampusWindow(QWidget):
         self.update_countdowns(datetime.now(), force=True)
         if enabled:
             self.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
+
+    def set_timeline_now_position(self, mode):
+        self.timeline_now_position = mode
+        self.settings.setValue("timeline_now_position", mode)
+        if self.timeline_dialog is not None:
+            self.timeline_dialog.canvas.set_now_position(mode)
+        self.update_countdowns(datetime.now(), force=True)
 
     def set_timeline_minutes(self, value):
         self.timeline_minutes = value
@@ -2051,12 +2059,14 @@ class CampusWindow(QWidget):
                                    sort_due=datetime.min.isoformat(),
                                    todo_rows=self.store.todos.preview(now=now, hide_after=self.todo_hide_delay)))
             if self.timeline_overlay_action.isChecked():
-                span = timedelta(minutes=self.timeline_minutes)
-                start, end = now - span, now + span
+                span = timedelta(minutes=2 * self.timeline_minutes)
+                anchor = now.replace(second=0, microsecond=0)
+                start, end = anchor - span, anchor + span
                 entries, dense = self.timeline_schedule(start, end)
                 events.append(dict(id=TIMELINE_CARD_ID, name="时间轴", due="",
                                    sort_due=now.isoformat(), timeline_start=start, timeline_end=end,
-                                   timeline_entries=entries, timeline_dense=dense))
+                                   timeline_entries=entries, timeline_dense=dense,
+                                   timeline_now_position=self.timeline_now_position))
         except sqlite3.Error:
             logging.exception("Could not load active countdowns")
             return

@@ -12,7 +12,7 @@ from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QColor, QImage, QImageReader
 
 from campuswidgets.pet_assets import PET_TEXTS, asset_hash, pet_skins, promotion_fallbacks, read_pet_lines, read_skin
-from campuswidgets.pet_motion import DragMotion, Platform, fall_step, projectile_step, window_platforms
+from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, projectile_step, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
@@ -25,6 +25,39 @@ class DesktopPetTests(unittest.TestCase):
     SUMMER = "arknights/angelina/angelina/summer_flower_fa017"
     MELLOW = "arknights/angelina/angelina_the_mellow_wish/base"
     AMIYA = "arknights/amiya/amiya/"
+
+    def test_shimeji_cursor_and_fixed_motion_steps(self):
+        motion = ShimejiMotion()
+        motion.begin_drag(0, 100, 100)
+        motion.sample_cursor(0.04, 132, 84)
+        self.assertEqual(motion.launch_velocity(), (400, -200))
+        motion.sample_cursor(0.08, 132, 84)
+        self.assertEqual(motion.launch_velocity(), (200, -100))
+        motion.sample_cursor(0.48, 132, 84)
+        self.assertEqual(motion.launch_velocity(), (0, 0))
+        bounds = dict(left=0, right=500, ceiling=0, floor=300)
+        self.assertEqual(motion.advance(100, 100, 400, -200, 0.02, (), **bounds),
+                         (100, 100, 400, -200, False))
+        x, y, vx, vy, landed = motion.advance(100, 100, 400, -200, 0.02, (), **bounds)
+        self.assertAlmostEqual(x, 115.2)
+        self.assertAlmostEqual(y, 94.8)
+        self.assertEqual((vx, vy, landed), (380, -130, False))
+        edge = Platform(80, 120, 150)
+        self.assertEqual(motion.advance(100, 100, 0, 0, 0.04, (edge,), **bounds),
+                         (100, 102, 0, 50, False))
+        self.assertEqual(motion.advance(100, 148, 0, 250, 0.04, (edge,), **bounds),
+                         (100, 150, 0, 0, True))
+        self.assertEqual(motion.advance(100, 297, 0, 250, 0.04, (), **bounds),
+                         (100, 300, 0, 0, True))
+
+    def test_sleep_interactions_cover_each_skin_under_its_voice_inheritance(self):
+        skins = pet_skins(ENGINE, strict=True)
+        for skin in skins.values():
+            self.assertIn("interact_sleep", skin.lines, skin.id)
+            self.assertNotEqual(skin.line("interact_sleep"), skin.line("interact"))
+        summer = skins[self.SUMMER]
+        inherited = read_pet_lines(summer.sound.parent / "dialogue.json", strict=True)
+        self.assertEqual(summer.lines["interact_sleep"], inherited["interact_sleep"])
 
     def test_all_skins_have_their_own_transparent_animations_and_shared_canvas(self):
         skins = pet_skins(ENGINE, strict=True)

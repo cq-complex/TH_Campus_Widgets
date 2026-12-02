@@ -21,6 +21,7 @@ PET_TEXTS = {
     "course_ending": "「{name}」快下课了，记下还没弄懂的问题吧。",
     "course_end": "「{name}」下课了，休息一下吧。",
     "interact": "你好！我在这里陪你。",
+    "interact_sleep": "已经到休息时间了。手头的事先放一放，快去睡吧。",
     "bedtime": "快到 {time} 了，收拾一下准备休息吧。晚安！",
     "wake": "早上好！{time} 到了，慢慢起床吧。",
     "shortfall": "今天记录的总睡眠比个人目标少 {duration}。可以留一点时间休息。",

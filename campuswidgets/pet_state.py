@@ -25,6 +25,7 @@ class PetOptions:
     size_percent: int = 100
     bubbles: bool = True
     throw_on_release: bool = True
+    shimeji_motion: bool = False
 
     @classmethod
     def load(cls, settings):

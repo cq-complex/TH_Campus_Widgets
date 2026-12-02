@@ -110,9 +110,16 @@ class SettingsDialog(QDialog):
         self.show_todo_overlay = self.toggle(countdown, window.todo_overlay_action)
         self.show_timeline_overlay = self.toggle(countdown, window.timeline_overlay_action)
         self.timeline_minutes = QSpinBox(minimum=15, maximum=360, value=window.timeline_minutes, suffix=" 分钟")
-        self.timeline_minutes.setToolTip("以当前时间为中心，前后各显示所选分钟数。")
+        self.timeline_minutes.setToolTip("设定浮窗可见的时间跨度，靠上时会多显示接下来的日程。")
         self.timeline_minutes.valueChanged.connect(window.set_timeline_minutes)
         countdown.addRow("时间轴前后各显示", self.timeline_minutes)
+        self.timeline_now_position = QComboBox()
+        self.timeline_now_position.addItem("居中", "center")
+        self.timeline_now_position.addItem("靠上", "upper")
+        self.timeline_now_position.setCurrentIndex(int(window.timeline_now_position == "upper"))
+        self.timeline_now_position.currentIndexChanged.connect(
+            lambda: window.set_timeline_now_position(self.timeline_now_position.currentData()))
+        countdown.addRow("时间轴红线位置", self.timeline_now_position)
         for phase, label in (("start", "上课前变红"), ("end", "下课前变天蓝")):
             duration = DurationInput(window.course_color_seconds[phase])
             for _, spin in duration.parts:
@@ -333,6 +340,11 @@ class SettingsDialog(QDialog):
         self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)
         self.pet_throw.setToolTip("关闭后，桌宠会从松手位置自然下落。")
         form.addRow(self.pet_throw)
+        self.pet_motion = QComboBox()
+        self.pet_motion.addItems(("CampusWidgets 原有逻辑", "Shimeji 风格"))
+        self.pet_motion.setCurrentIndex(int(options.shimeji_motion))
+        self.pet_motion.setToolTip("Shimeji 风格会在抛出和下落时加入空气阻力。")
+        form.addRow("抛出／下落方式", self.pet_motion)
         form.addRow(QLabel("左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
@@ -355,6 +367,7 @@ class SettingsDialog(QDialog):
             self.pet_enabled.setEnabled(skin is not None)
             self.pet_bubbles.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             self.pet_throw.setEnabled(bool(skin and self.pet_enabled.isChecked()))
+            self.pet_motion.setEnabled(self.pet_throw.isEnabled())
             if skin:
                 ratio = self.pet_thumbnail.devicePixelRatioF()
                 size = round(106 * ratio)
@@ -385,6 +398,7 @@ class SettingsDialog(QDialog):
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
+            shimeji_motion=self.pet_motion.currentIndex() == 1,
         )
 
     def save_pet(self):
