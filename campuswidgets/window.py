@@ -238,6 +238,18 @@ class RecordDialog(QDialog):
             self.location.setMaxLength(160)
             self.location.setPlaceholderText("选填，如教室、会场或线上会议")
             form.addRow("地点", self.location)
+            self.travel = QSpinBox(minimum=0, maximum=1440, suffix=" 分钟")
+            self.travel.setValue(self.record.get("travel_minutes", 0))
+            self.travel.setToolTip("开始前变红时间会加上路程时长，规划也会为出发预留时间。")
+            self.workload = QSpinBox(minimum=1, maximum=60000, suffix=" 分钟")
+            self.workload.setValue(self.record.get("assignment_minutes", 25))
+            form.addRow("预计路程时间", self.travel)
+            form.addRow("作业预计完成时间", self.workload)
+            def show_estimates():
+                form.setRowVisible(self.travel, self.kind.currentData() in ("personal", "school"))
+                form.setRowVisible(self.workload, self.kind.currentData() == "assignment")
+            self.kind.currentIndexChanged.connect(show_estimates)
+            show_estimates()
             self.submission = QComboBox()
             form.addRow("课堂交作业", self.submission)
             self.load_submission_courses(self.record.get("submission_course_id"))
@@ -320,6 +332,7 @@ class RecordDialog(QDialog):
                           leads=leads, delete_on_final=self.delete_on_final.isChecked(),
                           countdown=self.countdown.isEnabled() and self.countdown.isChecked(), location=self.location.text(),
                           allow_route=self.allow_route.isEnabled() and self.allow_route.isChecked())
+            record.update(travel_minutes=self.travel.value(), assignment_minutes=self.workload.value())
             record["category_id"] = self.category.currentData()
             record["submission_course_id"] = self.submission.currentData()
             self.event_options.update(record)
@@ -2062,7 +2075,7 @@ class CampusWindow(QWidget):
 
         def red_threshold(row):
             key = "start_color_seconds"
-            return row.get(key, event_color_defaults(self.settings, row["kind"], key))
+            return row.get(key, event_color_defaults(self.settings, row["kind"], key)) + 60 * row.get("travel_minutes", 0)
 
         try:
             countdowns = self.store.active_countdowns(now)
@@ -2089,6 +2102,8 @@ class CampusWindow(QWidget):
                 color_key = "end_color_seconds" if ending else "start_color_seconds"
                 event["kind_label"] = interface_text(self.text_tone(), KINDS[kind])
                 event["color_seconds"] = event.get(color_key, event_color_defaults(self.settings, kind, color_key))
+                if not ending:
+                    event["color_seconds"] += 60 * event.get("travel_minutes", 0)
                 if end:
                     event["event_phase"] = "end" if ending else "start"
                 if ending:

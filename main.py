@@ -197,6 +197,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 if group == "events":
                     dialog.kind.setCurrentIndex(dialog.kind.findData("school"))
                     dialog.location.setText("东区礼堂")
+                    dialog.travel.setValue(20)
                     dialog.reminders.spins[-1][1].setValue(15)
                     dialog.reminders.add_button.click()
                     dialog.reminders.spins[-2][1].setValue(2)
@@ -215,7 +216,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if (sorted(reopened_event.reminders.custom_values()) != [15, 125]
                     or not reopened_event.delete_on_final.isChecked() or not reopened_event.countdown.isChecked()):
                 raise RuntimeError("Smoke test could not reopen custom reminders")
-            if (reopened_event.kind.currentData() != "school" or reopened_event.location.text() != "东区礼堂"
+            if (reopened_event.travel.value() != 20 or reopened_event.kind.currentData() != "school" or reopened_event.location.text() != "东区礼堂"
                     or window.tables["events"].item(0, 3).text() != "东区礼堂"):
                 raise RuntimeError("Smoke test could not display the school event and its location")
             if not reopened_event.reminders.remove_button.isEnabled():
@@ -1190,6 +1191,10 @@ def verify_sleep_management(app, window):
         hover(last.left())
         if "无记录" not in tooltip.call_args.args[1]:
             raise RuntimeError("Hovering over a date with missing data did not mark it as missing")
+        page.trend_metric.setCurrentIndex(page.trend_metric.findData("overview"))
+        hover(last.right())
+        if len(plot.series) != 7 or "长睡眠合计  7 小时 40 分" not in tooltip.call_args.args[1]:
+            raise RuntimeError("Sleep overview is missing a daily series or its hover detail")
         page.trend_metric.setCurrentIndex(page.trend_metric.findData("average_hrv_ms"))
         app.processEvents()
         last = plot.plot_area()

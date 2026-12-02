@@ -11,7 +11,7 @@ INTERVAL_FIELDS = (("years", "年", 100), ("months", "月", 11), ("days", "日",
 DATE_INTERVAL_FIELDS = INTERVAL_FIELDS[:3]
 COLOR_FIELDS = ("start_color_seconds", "end_color_seconds")
 OPTION_FIELDS = ("url", "allow_route", "end", *COLOR_FIELDS, "repeat", "repeat_anchor", "category_id",
-                 "submission_course_id", "planner_important")
+                 "submission_course_id", "planner_important", "travel_minutes", "assignment_minutes")
 
 
 class EventOptionError(ValueError):

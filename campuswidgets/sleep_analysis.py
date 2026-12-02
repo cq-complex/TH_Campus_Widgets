@@ -308,6 +308,8 @@ def sleep_summary(records, ratings, first, last, target_seconds, *, bedtime=None
         point = dict(selected.get("daily_ratings", {}).get(day, {}), **row)
         if day in totals:
             point["daily_sleep_seconds"] = totals[day]
+            if row:
+                point["long_total_seconds"] = totals[day] - sum(naps.get(day, ()))
         if day in naps:
             point["nap_seconds"] = sum(naps[day])
         for field, plan in (("start", bedtime), ("end", wake_time)):

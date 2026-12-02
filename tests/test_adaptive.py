@@ -169,6 +169,42 @@ class AdaptivePlanTests(unittest.TestCase):
         entries = list(self.store.adaptive.timeline(self.at(7), self.at(13)))
         self.assertEqual([row.kind for row in entries].count("plan_actual"), 2)
 
+    def test_travel_crosses_midnight_and_homework_budget(self):
+        due = self.at(0, 10) + timedelta(days=1)
+        event = dict(id="a2643dab-6981-460a-ae49-f18677a2eddf", name="集会", kind="school",
+                     due=due.isoformat(), leads=[], travel_minutes=35)
+        self.store.save("events", event)
+        travel, = fixed_constraints(self.store, self.day, None)
+        self.assertEqual((travel.start, travel.end), (self.at(23, 35), due))
+        self.store.save("events", dict(event, kind="assignment", assignment_minutes=90))
+        saved, = self.store.events()
+        self.assertNotIn("travel_minutes", saved)
+        task, = assignment_tasks([saved], {}, {})
+        self.assertEqual(task.minutes, 90)
+        remaining, = assignment_tasks([saved], {task.id: 25}, {task.id: 20})
+        self.assertEqual(remaining.minutes, 45)
+        self.store.adaptive.accept(self.day, [PlanBlock("作业", "study", self.at(10), self.at(10, 25), task.id)],
+                                   self.now, lambda: [])
+        self.assertEqual(self.store.adaptive.other_assignment_reservations(self.day + timedelta(days=1), self.now),
+                         {task.id: 25})
+        self.assertFalse(self.store.adaptive.other_assignment_reservations(self.day, self.now))
+
+    def test_banking_and_wind_down_before_early_run(self):
+        from campuswidgets.planning_context import evening_blocks
+        from uuid import uuid4
+        for offset in (3, 4, 5):
+            self.store.save("events", dict(id=str(uuid4()), kind="exam", name="早场",
+                            due=(self.at(7) + timedelta(days=offset)).isoformat(), leads=[]))
+        routine, _ = sleep_adjustments(self.store, self.day, time(8), 480, 0, 0, 30)
+        self.assertEqual(routine[0][2] - routine[0][1], timedelta(minutes=510))
+        # Normal midnight bedtime: both extra time in bed and preparation fall on this evening.
+        evening = list(evening_blocks(self.day, time(0), routine))
+        self.assertEqual({item.title: item.minutes for item in evening}, {"提前卧床": 30, "睡前准备": 60})
+        blocks, missed = build_plan(self.day, self.now, PlanningOptions(), "normal", [],
+                                    [Constraint("聚会", self.at(23), self.at(23, 10))], evening=evening)
+        self.assertIn("提前卧床", [b.title for b in blocks])
+        self.assertIn("睡前准备", [b.title for b in missed])
+
     def test_course_quiz_conflicts_and_gradual_adjustment(self):
         exam_day = self.day + timedelta(days=3)
         now = datetime.combine(exam_day, time(7))

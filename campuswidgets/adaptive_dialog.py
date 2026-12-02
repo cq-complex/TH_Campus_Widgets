@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from .adaptive_plan import (
     BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, strategy_limits,
 )
-from .planning_context import assignment_tasks, planning_tasks, recovery_advice, sleep_adjustments, sleep_planning
+from .planning_context import assignment_tasks, evening_blocks, planning_tasks, recovery_advice, sleep_adjustments, sleep_planning
 from .interface_copy import exec_window_dialog, message
 
 
@@ -183,8 +183,10 @@ class PlanDialog(QDialog):
         self.explanations = QPlainTextEdit(readOnly=True)
         tabs.addTab(self.explanations, "依据与未安排")
         tabs.addTab(routine, "提前调整作息")
+        self.wake_time.timeChanged.connect(self.update_routine)
         for control in (self.prepare, self.commute, self.step):
             control.valueChanged.connect(self.update_routine)
+            control.valueChanged.connect(self.invalidate)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
         close.rejected.connect(self.reject)
@@ -333,7 +335,7 @@ class PlanDialog(QDialog):
             self.fixed = self.constraints()
             busy = self.fixed + [self.plans.as_constraint(row) for row in retained]
             focused = self.plans.task_focus_minutes()
-            reserved = defaultdict(int)
+            reserved = defaultdict(int, self.plans.other_assignment_reservations(day, now))
             for row in retained:
                 if row["task_id"] and not row["completed_at"]:
                     block = self.plans.as_constraint(row)
@@ -354,8 +356,11 @@ class PlanDialog(QDialog):
             if self.recovery.isChecked():
                 bedtime = time.fromisoformat(self.owner.widgets.options.bedtime)
                 note, nap_window = recovery_advice(self.store, day, now, assessment, bedtime)
+            routine, _ = sleep_adjustments(self.store, day, options.wake_time, self.owner.sleep_page.target(),
+                                          self.prepare.value(), self.commute.value(), self.step.value())
+            evening = evening_blocks(day, time.fromisoformat(self.owner.widgets.options.bedtime), routine)
             blocks, deficits = build_plan(day, now, options, strategy, tasks, busy,
-                                          suggestions=self.owner.planning_suggestions(day), nap_window=nap_window)
+                                          suggestions=self.owner.planning_suggestions(day), nap_window=nap_window, evening=evening)
             conflicts = [(left, right) for left, right in hard_conflicts(busy)
                          if {left.reason, right.reason} != {"已记录睡眠", "受保护的作息睡眠"}]
             budget, focus, rest = strategy_limits(options, strategy)
@@ -518,13 +523,13 @@ class PlanDialog(QDialog):
 
     def update_routine(self):
         def calculate():
-            options = self.owner.widgets.options
-            rows, error = sleep_adjustments(self.store, self.day(), time.fromisoformat(options.wake_time),
+            rows, error = sleep_adjustments(self.store, self.day(), self.wake_time.time().toPython(),
                                             self.owner.sleep_page.target(), self.prepare.value(), self.commute.value(),
                                             self.step.value())
             for key, field in (("prepare", self.prepare), ("commute", self.commute), ("step", self.step)):
                 self.owner.settings.setValue(f"planner/{key}", field.value())
             lines = ["按课程、考试、测验、学校活动及标记的重要事件推算未来 7 天。建议尊重个人睡眠目标，作息设置需要手动调整。"]
+            lines.append("睡前一小时适合安静放松。遇到连续早起，额外半小时用于增加睡眠机会；这是可调整的规划建议，不能折抵后续睡眠需求。研究出处见本版更新日志。")
             if error:
                 lines.append(error)
             if not rows and not error:

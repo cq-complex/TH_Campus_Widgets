@@ -1,3 +1,3 @@
 """CampusWidgets desktop application."""
 
-__version__ = "0.22.4"
+__version__ = "0.22.5"

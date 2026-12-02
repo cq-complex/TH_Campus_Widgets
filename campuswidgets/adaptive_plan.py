@@ -103,7 +103,7 @@ def free_slots(start, end, constraints):
         yield cursor, end
 
 
-def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(), nap_window=None):
+def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(), nap_window=None, evening=()):
     """Schedule typed tasks around hard constraints and honor soft intervals by default."""
     if options.closes <= options.opens:
         raise ValueError("可用时间结束须晚于开始。")
@@ -124,6 +124,17 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
                 return
         deficits.append(Unscheduled(title, length, "偏好窗口内没有足够的连续空闲时间"))
 
+    for candidate in evening:
+        left = max(candidate.start, now.replace(microsecond=0))
+        if left >= candidate.end or any(item.title == candidate.title and item.start == candidate.start
+                                        and item.end == candidate.end for item in occupied):
+            continue
+        if any(overlapping(left, candidate.end, item.start, item.end) for item in occupied):
+            deficits.append(Unscheduled(candidate.title, candidate.minutes, "与已有安排冲突，可手动调整"))
+            continue
+        block = PlanBlock(candidate.title, candidate.kind, left, candidate.end, reason=candidate.reason)
+        blocks.append(block)
+        occupied.append(block)
     for candidate in suggestions:
         if start <= candidate.start < candidate.end <= end and not any(
                 overlapping(candidate.start, candidate.end, item.start, item.end) for item in occupied):

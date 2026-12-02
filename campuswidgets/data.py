@@ -116,6 +116,13 @@ def clean_record(group, record, version=2):
                 raise ValueError
             if enabled and (option != "delete_on_final" or "repeat" not in event):
                 event[option] = True
+        for field, kinds, lower, upper in (("travel_minutes", ("personal", "school"), 0, 1440),
+                                           ("assignment_minutes", ("assignment",), 1, 60000)):
+            if event["kind"] in kinds and field in record:
+                value = record[field]
+                if type(value) is not int or not lower <= value <= upper:
+                    raise EventOptionError(f"预计时长须为 {lower} 至 {upper} 分钟。")
+                event[field] = value
         important = record.get("planner_important", False)
         if type(important) is not bool:
             raise EventOptionError("作息规划设置须为布尔值。")
@@ -738,7 +745,7 @@ class Store:
         for row in rows:
             event = {key: row[key] for key in row.keys() if row[key] is not None and key != "details"}
             options = json.loads(row["details"] or "{}")
-            event.update({key: options[key] for key in ("url", "allow_route", "end", *COLOR_FIELDS) if key in options})
+            event.update({key: options[key] for key in ("url", "allow_route", "end", "travel_minutes", *COLOR_FIELDS) if key in options})
             result.append(event)
         return result
 

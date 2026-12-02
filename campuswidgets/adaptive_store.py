@@ -175,6 +175,19 @@ class AdaptiveStore:
               ON adaptive_blocks.id = adaptive_focus.block_id WHERE task_id IS NOT NULL GROUP BY task_id
         """)}
 
+    def other_assignment_reservations(self, day, now):
+        """Unconsumed time already booked for this homework on other days."""
+        result = {}
+        for row in self.db.execute("""
+                SELECT id, task_id, start, end FROM adaptive_blocks
+                WHERE day != ? AND task_id LIKE 'assignment:%' AND end > ? AND completed_at IS NULL
+                """, (day.isoformat(), now.isoformat())):
+            length = datetime.fromisoformat(row["end"]) - datetime.fromisoformat(row["start"])
+            booked = max(0, int(length.total_seconds()) // 60 - self.focus(row["id"]) // 60000)
+            key = row["task_id"]
+            result[key] = result.get(key, 0) + booked
+        return result
+
     def pending_assignment_blocks(self, day):
         return [row for row in self.rows(day) if row["task_id"] and row["task_id"].startswith(ASSIGNMENT_PREFIX)
                 and not row["completed_at"] and self.task_is_open(row)]

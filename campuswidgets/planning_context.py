@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .adaptive_plan import ASSIGNMENT_PREFIX, Constraint, PlanTask
-from .calendar_schedule import course_entries, day_bounds, day_schedule, schedule_range
+from .adaptive_plan import ASSIGNMENT_PREFIX, Constraint, PlanBlock, PlanTask
+from .calendar_schedule import MAX_DAY_ENTRIES_PER_EVENT, event_occurrences, course_entries, day_bounds, day_schedule, schedule_range
 from .sleep_analysis import sleep_summary
 
 POINT_MINUTES = {"exam": 90, "quiz": 30}
@@ -31,7 +31,7 @@ def assignment_tasks(events, focused, reserved):
         if event["kind"] != "assignment" or event.get("completed"):
             continue
         key = f"{ASSIGNMENT_PREFIX}{event['id']}@{event['due']}"
-        minutes = max(5, 25 - focused.get(key, 0)) - reserved.get(key, 0)
+        minutes = max(0, event.get("assignment_minutes", 25) - focused.get(key, 0)) - reserved.get(key, 0)
         if minutes > 0:
             yield PlanTask(key, f"作业 · {event['name']}", minutes, 1, datetime.fromisoformat(event["due"]))
 
@@ -123,6 +123,16 @@ def fixed_constraints(store, day, sleep_plan, *, extra=()):
             "sleep_actual": "已记录睡眠", "sleep_plan": "受保护的作息睡眠",
         }.get(entry.kind, "已有安排")) for entry in entries]
     day_start = day_bounds(day)[0]
+    for event in events:
+        travel = timedelta(minutes=event.get("travel_minutes", 0))
+        if not travel or event.get("completed"):
+            continue
+        for index, occurrence in enumerate(event_occurrences(event, day_start, now_end + travel)):
+            if index >= MAX_DAY_ENTRIES_PER_EVENT:
+                raise ValueError("重复活动过密，无法可靠预留路程。")
+            departure = occurrence.start - travel
+            if departure < now_end and occurrence.start > day_start:
+                fixed.append(Constraint(f"前往 · {event['name']}", departure, occurrence.start, reason="活动路程"))
     for row in store.todos.rows():
         if not row["starts_at"] or not row["due_at"] or row["completed_at"]:
             continue
@@ -130,6 +140,27 @@ def fixed_constraints(store, day, sleep_plan, *, extra=()):
         if start < now_end and end > day_start:
             fixed.append(Constraint(row["title"], start, end, reason="已确认的备考时段"))
     return [*fixed, *extra]
+
+
+def evening_blocks(day, bedtime, routine):
+    """Intersect the evening routine with the requested calendar day."""
+    start, end = day_bounds(day)
+    for night in (day, day + timedelta(days=1)):
+        bed = datetime.combine(night, bedtime)
+        adjusted = next(((target, title) for _, target, _, title in routine
+                         if bed - timedelta(hours=12) <= target <= bed), None)
+        blocks = []
+        if adjusted:
+            target, title = adjusted
+            if target < bed:
+                blocks.append(PlanBlock("提前卧床", "rest", target, bed, reason=title))
+            bed = target
+        blocks.append(PlanBlock("睡前准备", "rest", bed - timedelta(hours=1), bed,
+                                reason="睡前一小时可调暗灯光，洗漱、阅读或安静放松（NHLBI）。"))
+        for block in blocks:
+            left, right = max(start, block.start), min(end, block.end)
+            if left < right:
+                yield PlanBlock(block.title, block.kind, left, right, reason=block.reason)
 
 
 def sleep_adjustments(store, day, wake_time, goal_minutes, prepare_minutes, commute_minutes, step_minutes, *, days=7):
@@ -141,15 +172,16 @@ def sleep_adjustments(store, day, wake_time, goal_minutes, prepare_minutes, comm
     entries, dense = schedule_range(store, first, last, events=events)
     if dense:
         return [], "重要事件中存在密集重复，无法可靠给出作息建议。"
-    lead = timedelta(minutes=prepare_minutes + commute_minutes)
+    travel = {row["id"]: row.get("travel_minutes") for row in events}
     required = {}
     reasons = {}
     for entry in entries:
         morning = entry.start.date()
-        if first <= entry.start < last and morning not in required:
-            desired = entry.start - lead
+        if first <= entry.start < last:
+            journey = travel.get(entry.id)
+            desired = entry.start - timedelta(minutes=prepare_minutes + (commute_minutes if journey is None else journey))
             normal = datetime.combine(morning, wake_time)
-            if desired < normal:
+            if desired < normal - timedelta(minutes=required.get(morning, 0)):
                 required[morning] = int((normal - desired).total_seconds() // 60)
                 reasons[morning] = entry.title
     shifts = {}
@@ -159,10 +191,22 @@ def sleep_adjustments(store, day, wake_time, goal_minutes, prepare_minutes, comm
             date_at = start_day - timedelta(days=offset)
             if ahead > shifts.get(date_at, (0, ""))[0]:
                 shifts[date_at] = ahead, reasons[start_day]
+    # Offer additional time in bed before a run of at least three early mornings.
+    reserve = set()
+    for morning in sorted(required):
+        if (required.get(morning - timedelta(days=1), 0) < 30
+                and all(required.get(morning + timedelta(days=i), 0) >= 30 for i in range(3))):
+            reserve.update(morning - timedelta(days=i) for i in range(0, 4)
+                           if morning - timedelta(days=i) > day)
     result = []
+    for morning in reserve:
+        shifts.setdefault(morning, (0, "连续早起前准备"))
     for date_at, (shift, title) in sorted(shifts.items()):
         wake = datetime.combine(date_at, wake_time) - timedelta(minutes=shift)
-        result.append((date_at, wake - timedelta(minutes=goal_minutes), wake, title))
+        extra = 30 if date_at in reserve else 0
+        if extra:
+            title += " · 睡眠储备（提前留出 30 分钟卧床机会）"
+        result.append((date_at, wake - timedelta(minutes=goal_minutes + extra), wake, title))
     short_runway = any(shift > (start - day).days * step_minutes for start, shift in required.items())
     note = "距部分安排较近，按当前每日提前量可能不足以渐进到位。可提前准备或调整通勤安排。" if short_runway else ""
     return result, note
