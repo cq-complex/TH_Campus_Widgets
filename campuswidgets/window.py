@@ -21,7 +21,7 @@ from .adaptive_dialog import PlanDialog
 from .adaptive_plan import ASSIGNMENT_PREFIX
 from .planning_context import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
-from .calendar_schedule import quota_entries, schedule_range
+from .calendar_schedule import course_entries, quota_entries, schedule_range
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
@@ -238,6 +238,14 @@ class RecordDialog(QDialog):
             self.location.setMaxLength(160)
             self.location.setPlaceholderText("选填，如教室、会场或线上会议")
             form.addRow("地点", self.location)
+            self.submission = QComboBox()
+            form.addRow("课堂交作业", self.submission)
+            self.load_submission_courses(self.record.get("submission_course_id"))
+            self.due.dateChanged.connect(lambda: self.load_submission_courses(self.submission.currentData()))
+            self.submission.activated.connect(self.apply_submission_course)
+            self.kind.currentIndexChanged.connect(
+                lambda: form.setRowVisible(self.submission, self.kind.currentData() == "assignment"))
+            form.setRowVisible(self.submission, self.kind.currentData() == "assignment")
             self.reminders = ReminderEditor(self.record.get("leads", [1800, 600]))
             form.addRow("提前提醒", self.reminders)
             self.delete_on_final = QCheckBox("到点或结束后自动删除")
@@ -270,6 +278,24 @@ class RecordDialog(QDialog):
         else:
             form.addRow(buttons)
 
+    def load_submission_courses(self, selected):
+        day = self.due.date().toPython()
+        self.submission_courses = {item.id: item for item in course_entries(self.store, day, self.store.timetable.terms())}
+        self.submission.clear()
+        self.submission.addItem("不关联（按截止日期选择当天课程）", None)
+        for item in self.submission_courses.values():
+            self.submission.addItem(f"{item.start:%H:%M}–{item.end:%H:%M} · {item.title} · {item.room}", item.id)
+        if selected == self.record.get("submission_course_id") and selected and selected not in self.submission_courses:
+            self.submission.addItem("原关联课程（当天无课）", selected)
+        self.submission.setCurrentIndex(max(0, self.submission.findData(selected)))
+
+    def apply_submission_course(self):
+        item = self.submission_courses.get(self.submission.currentData())
+        if item:
+            self.location.setText(item.room)
+            if not item.start <= self.due.dateTime().toPython().replace(tzinfo=None) <= item.end:
+                self.due.setTime(QTime(item.start.hour, item.start.minute))
+
     def update_countdown_availability(self):
         available = bool(self.reminders.values()) or self.event_options.interval.isChecked()
         self.countdown.setEnabled(available)
@@ -295,7 +321,12 @@ class RecordDialog(QDialog):
                           countdown=self.countdown.isEnabled() and self.countdown.isChecked(), location=self.location.text(),
                           allow_route=self.allow_route.isEnabled() and self.allow_route.isChecked())
             record["category_id"] = self.category.currentData()
+            record["submission_course_id"] = self.submission.currentData()
             self.event_options.update(record)
+            course = self.submission_courses.get(record["submission_course_id"])
+            if course and record["kind"] == "assignment" and not course.start <= datetime.fromisoformat(record["due"]) <= course.end:
+                message(self, "warning", "请检查交作业时间", "请选择课堂内的截止时间，或将课堂交作业设为不关联。")
+                return
             if record["due"] != self.record.get("due"):
                 record.pop("completed", None)
         try:

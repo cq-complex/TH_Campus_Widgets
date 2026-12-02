@@ -2,13 +2,16 @@ from calendar import monthrange
 from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
+KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
+         "school": "学校活动", "other": "其他"}
 REPEAT_MODES = {"daily": "每天", "weekdays": "每周指定星期", "weekly": "每周",
                 "weeks": "每隔 X 周", "monthly": "每月", "yearly": "每年", "custom": "自定义间隔"}
 INTERVAL_FIELDS = (("years", "年", 100), ("months", "月", 11), ("days", "日", 3660),
                    ("hours", "时", 23), ("minutes", "分", 59), ("seconds", "秒", 59))
 DATE_INTERVAL_FIELDS = INTERVAL_FIELDS[:3]
 COLOR_FIELDS = ("start_color_seconds", "end_color_seconds")
-OPTION_FIELDS = ("url", "allow_route", "end", *COLOR_FIELDS, "repeat", "repeat_anchor", "category_id", "planner_important")
+OPTION_FIELDS = ("url", "allow_route", "end", *COLOR_FIELDS, "repeat", "repeat_anchor", "category_id",
+                 "submission_course_id", "planner_important")
 
 
 class EventOptionError(ValueError):

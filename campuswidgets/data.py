@@ -10,15 +10,13 @@ from .adaptive_store import AdaptiveStore
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
 from .course_catalog import DEFAULT_COURSE_TYPE, checked_course_type, normalized_name
 from .event_options import (
-    COLOR_FIELDS, OPTION_FIELDS, EventOptionError, clean_repeat, countdown_day_target, next_occurrence, valid_link,
+    COLOR_FIELDS, KINDS, OPTION_FIELDS, EventOptionError, clean_repeat, countdown_day_target, next_occurrence, valid_link,
 )
 from .timetable import Timetable
 from .todo import TodoStore
 from .sleep_store import SleepStore
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-KINDS = {"quiz": "课程测验", "exam": "考试", "assignment": "作业截止", "personal": "个人活动",
-         "school": "学校活动", "other": "其他"}
 EXAM_KINDS = ("quiz", "exam")
 LEADS = {300: "5 分钟", 600: "10 分钟", 900: "15 分钟", 1800: "30 分钟",
          3600: "1 小时", 86400: "1 天", 172800: "2 天"}
@@ -81,6 +79,8 @@ def clean_record(group, record, version=2):
                      leads=sorted(set(leads), reverse=True))
         if kind in EXAM_KINDS and record.get("category_id"):
             event["category_id"] = str(UUID(str(record["category_id"])))
+        if kind == "assignment" and record.get("submission_course_id"):
+            event["submission_course_id"] = str(UUID(str(record["submission_course_id"])))
         location = record.get("location", "")
         if not isinstance(location, str) or len(location.strip()) > 160:
             raise ValueError

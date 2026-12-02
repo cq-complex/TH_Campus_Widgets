@@ -63,6 +63,20 @@ class AdaptivePlanTests(unittest.TestCase):
         self.assertTrue(all(block.minutes <= 15 for block in blocks if block.task_id == item))
         self.assertIn(12, [block.minutes for block in blocks if block.kind == "rest"])
 
+    def test_breakfast_delay_and_minimum_homework_gap(self):
+        options = PlanningOptions(wake_time=time(8, 30), breakfast_delay=25, personal_minutes=0)
+        blocks, _ = build_plan(self.day, self.now, options, "normal", [], [])
+        breakfast = next(block for block in blocks if block.title == "早餐")
+        self.assertEqual(breakfast.start, self.at(8, 55))
+        for gap in (29, 30):
+            due = self.now + timedelta(minutes=gap)
+            homework = PlanTask("assignment:test", "报告", 10, 1, due)
+            blocks, missing = build_plan(self.day, self.now, PlanningOptions(meals=False, personal_minutes=0),
+                                         "normal", [homework], [])
+            self.assertEqual(any(block.task_id for block in blocks), gap == 30)
+            if gap == 29:
+                self.assertIn("30 分钟", missing[0].reason)
+
     def test_sleep_strategy_uses_duration_and_fatigue_and_ignores_hrv_and_scores(self):
         self.assertEqual(options_from_history(self.store, self.day, 28800)[0], "normal")
         for offset in (1, 0):

@@ -1,9 +1,11 @@
 """Dated views of the existing timetable and events."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 
-from .event_options import next_occurrence
+from .event_options import KINDS, next_occurrence
+from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
+from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
 from .timetable import week_number
 
 MAX_DAY_ENTRIES_PER_EVENT = 250
@@ -19,6 +21,7 @@ class ScheduleEntry:
     detail: str = ""
     term_id: str | None = None
     attendance: str | None = None
+    room: str = ""
 
 
 def day_bounds(day):
@@ -42,7 +45,12 @@ def event_occurrences(event, start, end):
         if (finish > start if finish else occurrence >= start):
             if count > MAX_DAY_ENTRIES_PER_EVENT:
                 break
-            yield ScheduleEntry(event["id"], event["name"], "event", occurrence, finish, event.get("location", ""))
+            details = [KINDS.get(event.get("kind"), "事件")]
+            if event.get("location"):
+                details.append("地点 · " + event["location"])
+            if event.get("url"):
+                details.append("链接 · " + event["url"])
+            yield ScheduleEntry(event["id"], event["name"], "event", occurrence, finish, "\n".join(details))
             count += 1
         occurrence = next_occurrence(anchor, occurrence, rule) if rule else None
 
@@ -71,11 +79,23 @@ def schedule_range(store, start, end, *, terms=None, events=None, include_study=
                        if entry.start < end and entry.end > start)
         day += timedelta(days=1)
     dense = []
+    course_slots = {(item.id, item.start.date()): i for i, item in enumerate(entries) if item.kind == "course"}
     for event in events:
-        found = list(event_occurrences(event, start, end))
+        link = event.get("submission_course_id") if event.get("kind") == "assignment" else None
+        matches = [entries[i] for (key, _), i in course_slots.items() if key == link] if link else []
+        first = min([start, *(item.start for item in matches)])
+        last = max([end, *(item.end + timedelta(seconds=1) for item in matches)])
+        found = list(event_occurrences(event, first, last))
         if len(found) > MAX_DAY_ENTRIES_PER_EVENT:
             dense.append(event["name"])
-        entries.extend(found[:MAX_DAY_ENTRIES_PER_EVENT])
+        for submission in found[:MAX_DAY_ENTRIES_PER_EVENT]:
+            index = course_slots.get((link, submission.start.date()))
+            course = entries[index] if index is not None else None
+            if course and course.start <= submission.start <= (submission.end or submission.start) <= course.end:
+                entries[index] = replace(course, title=f"{course.title} · 交作业：{submission.title}",
+                                         detail=f"{course.detail}\n{submission.start:%H:%M} 交作业 · {submission.title}\n{submission.detail}")
+            elif submission.start < end and (submission.end > start if submission.end else submission.start >= start):
+                entries.append(submission)
     if include_study:
         for task in store.todos.rows():
             if task["starts_at"] and task["due_at"]:
@@ -121,8 +141,10 @@ def course_entries(store, day, terms):
         ScheduleEntry(row["id"], row["name"], "course",
                       datetime.combine(day, time.fromisoformat(row["start"])),
                       datetime.combine(day, time.fromisoformat(row["end"])),
-                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"),
-                      row.get("attendance"))
+                      f"教室 · {row.get('room') or '未填写'}\n教师 · {row.get('teacher') or '未填写'}\n"
+                      f"{ATTENDANCE[row.get('attendance', DEFAULT_ATTENDANCE)]} · "
+                      f"{COURSE_TYPES[row.get('course_type', DEFAULT_COURSE_TYPE)]}",
+                      row.get("term_id"), row.get("attendance"), row.get("room", ""))
         for row in courses
     ]
 

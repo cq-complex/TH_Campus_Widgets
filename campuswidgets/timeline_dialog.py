@@ -1,12 +1,13 @@
 import logging
 import sqlite3
+from html import escape
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QDate, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPen
 from PySide6.QtWidgets import (
     QComboBox, QDateEdit, QDialog, QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton,
-    QStyle, QVBoxLayout,
+    QStyle, QToolTip, QVBoxLayout,
 )
 
 from .calendar_schedule import day_bounds, timeline_lanes
@@ -74,6 +75,15 @@ class TimelineView(QGraphicsView):
                 self.activated.emit(entry)
                 return
         super().mouseDoubleClickEvent(event)
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            for item in self.items(event.pos()):
+                if item.toolTip():
+                    QToolTip.showText(event.globalPos(), item.toolTip(), self.viewport())
+                    return True
+            QToolTip.hideText()
+        return super().viewportEvent(event)
 
     def y(self, instant):
         return self.padding + (instant - self.start).total_seconds() / 3600 * self.hour_height
@@ -151,13 +161,28 @@ class TimelineView(QGraphicsView):
             finish = entry.end.strftime("%m-%d %H:%M" if entry.end.date() != entry.start.date() else "%H:%M") if interval else ""
             full = f"{start}–{finish}  {entry.title}" if interval else f"{start}  {entry.title}"
             source = "固定日程" if entry.kind in ("course", "event") else ""
-            tooltip = "\n".join(filter(None, (full, source, entry.detail)))
+            stamps = entry.start.strftime("%Y-%m-%d %H:%M")
+            if interval:
+                stamps += entry.end.strftime(" 至 %Y-%m-%d %H:%M")
+            tooltip = "<p>" + "<br>".join(escape(line) for line in
+                (entry.title, stamps, source, *entry.detail.splitlines()) if line) + "</p>"
             category = {"plan_auto": "〔建议〕", "plan_manual": "〔手动〕", "plan_actual": "〔实际〕"}.get(entry.kind, "")
+            course_detail = "  ".join(entry.detail.splitlines()[:3]) if not self.compact and entry.kind == "course" else ""
+            second_line = height >= metrics.lineSpacing() * 2 + 4
+            if course_detail and not second_line:
+                full += "  " + course_detail
             label = self.scene.addSimpleText(metrics.elidedText(category + (entry.title if self.compact else full), Qt.TextElideMode.ElideRight,
                                                                max(0, int(available - 8))), font)
             label.setBrush(text)
             label.setPos(x + 4, y + 2)
-            for item in (rect, label):
+            items = [rect, label]
+            if course_detail and second_line:
+                caption = self.scene.addSimpleText(metrics.elidedText(course_detail, Qt.TextElideMode.ElideRight,
+                                                                     max(0, int(available - 8))), font)
+                caption.setPos(x + 4, y + 2 + metrics.lineSpacing())
+                caption.setBrush(text)
+                items.append(caption)
+            for item in items:
                 item.setToolTip(tooltip)
                 item.setData(0, entry)
         self.now_line = self.scene.addLine(0, 0, 0, 0, QPen(QColor("#ef5350"), 2))

@@ -133,6 +133,28 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(len({lanes[key].column for key in (overnight["id"], course, point["id"])}), 3)
         self.assertIsNone(lanes[point["id"]].entry.end)
 
+    def test_class_submission_merges_only_on_actual_course_and_survives_export(self):
+        from campuswidgets.planning_context import fixed_constraints
+        course = self.course("算法", attendance="required")
+        due = self.now.replace(hour=9, minute=30)
+        assignment = self.event("习题一", due, kind="assignment", submission_course_id=course, location="Room 1")
+        self.event("习题二", due, kind="assignment", submission_course_id=course)
+        [entry], _ = schedule_range(self.store, due - timedelta(minutes=20), due - timedelta(minutes=10))
+        self.assertEqual(entry.id, course)
+        for fragment in ("习题一", "习题二", "Room 1", "Teacher", "必须到课"):
+            self.assertIn(fragment, entry.detail)
+        [fixed] = fixed_constraints(self.store, self.day, None)
+        self.assertIn("交作业：习题一", fixed.title)
+        path = self.path.with_suffix(".json")
+        self.store.export_json(path)
+        restored = Store(self.path.with_name("restore.sqlite3"))
+        self.addCleanup(restored.db.close)
+        restored.import_json(path)
+        self.assertEqual(restored.events(event_id=assignment["id"])[0]["submission_course_id"], course)
+        self.store.delete_term(self.term, self.now)
+        entries, _ = day_schedule(self.store, self.day)
+        self.assertEqual({item.title for item in entries}, {"习题一", "习题二"})
+
     def test_timeline_draws_known_quota_resets_in_the_correct_date_range(self):
         from campuswidgets.calendar_schedule import schedule_range
 

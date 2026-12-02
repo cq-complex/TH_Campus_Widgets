@@ -18,7 +18,9 @@ TH Campus Widgets 致力于将校园日程、学习管理、健康生活、兴�
 
 CampusWidgets 使用 Python 3 和 PySide6，支持 Windows 10（1809 或更新版本）及 Windows 11。课表、事件、待办和设置保存在本机。桌面助手和日常日程可离线使用。
 
-已构建的 Windows x64 程序位于 `dist/0.22.3/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
+已构建的 Windows x64 程序位于 `dist/0.22.4/CampusWidgets.exe`。可在「设置 → 窗口与启动 → 更新日志」直接查看历次更新，也可查阅 [CHANGELOG.md](CHANGELOG.md)。
+
+作业事件可在选好日期后关联当天的一节课，带入教室并在课上显示交作业事项。自适应规划的早餐默认在起床至少 15 分钟后安排，可自行调整。规划写作业需要至少 30 分钟连续空档，单段番茄钟仍可短于 30 分钟。将鼠标停在时间轴条目上可查看完整信息。
 
 ### 0.21 · 长夜好眠
 

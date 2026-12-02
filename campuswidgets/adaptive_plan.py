@@ -51,6 +51,8 @@ class PlanningOptions:
     study_budget: int = 240
     meals: bool = True
     personal_minutes: int = 30
+    wake_time: time = time(7)
+    breakfast_delay: int = 15
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,11 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
             if any(item.title == title and item.start.date() == day for item in occupied):
                 continue
             window = max(start, datetime.combine(day, first)), min(end, datetime.combine(day, last))
+            if title == "早餐":
+                ready = datetime.combine(day, options.wake_time) + timedelta(minutes=options.breakfast_delay)
+                window = max(window[0], ready), window[1]
+                if window[0] >= window[1] and start < datetime.combine(day, last):
+                    deficits.append(Unscheduled(title, 30, "起床准备后，早餐窗口没有足够时间"))
             if window[0] < window[1]:
                 place(title, "meal", 30, *window, "软偏好：在用餐窗口内优先保留首个连续 30 分钟。")
     if nap_window is not None and not any(item.title == "短睡眠" and item.start.date() == day for item in occupied):
@@ -154,6 +161,8 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
             selected = None
             for left, right in free_slots(start, cutoff, occupied):
                 capacity = int((right - left).total_seconds() // 60)
+                if task.id.startswith(ASSIGNMENT_PREFIX) and capacity < 30:
+                    continue
                 minutes = min(remaining, focus, budget, capacity) if task.splittable else remaining
                 if not min(5, remaining, budget) <= minutes <= min(budget, capacity):
                     continue
@@ -191,7 +200,8 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
             elif not task.splittable:
                 reason = "截止前无足够连续空闲，任务不可拆分"
             elif any(free_slots(start, cutoff, occupied)):
-                reason = "剩余空档太短"
+                reason = ("作业需要至少 30 分钟的连续空档" if task.id.startswith(ASSIGNMENT_PREFIX)
+                          else "剩余空档太短")
             else:
                 reason = "截止前的可用时段已被硬约束或生活偏好占用"
             deficits.append(Unscheduled(task.title, remaining, reason, task.priority))

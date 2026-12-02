@@ -1955,6 +1955,18 @@ def verify_planning_tools(app, window, store):
         raise RuntimeError("Bedtime table omitted the course details or attendance type")
     sleep_table.deleteLater()
 
+    submission = RecordDialog("events", None, store, window)
+    submission.due.setDateTime(QDateTime(date_control, QTime(13, 0)))
+    course_id = store.timetable.records(term)[0]["id"]
+    index = submission.submission.findData(course_id)
+    if index <= 0:
+        raise RuntimeError("The assignment editor did not offer the course on its due date")
+    submission.submission.setCurrentIndex(index)
+    submission.submission.activated.emit(index)
+    if submission.location.text() != "A" or submission.due.time() != QTime(9, 0):
+        raise RuntimeError("Choosing an in-class submission did not fill the classroom and class time")
+    submission.deleteLater()
+
     exam_editor = RecordDialog("events", None, store, window)
     exam_editor.name.setText("Planning smoke exam")
     exam_editor.kind.setCurrentIndex(exam_editor.kind.findData("exam"))

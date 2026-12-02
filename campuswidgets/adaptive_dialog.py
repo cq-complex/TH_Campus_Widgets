@@ -116,6 +116,9 @@ class PlanDialog(QDialog):
         bed, wake = owner.sleep_plan()
         default_open, default_close = (wake.isoformat(), bed.isoformat()) if bed and wake and wake < bed else ("08:00", "22:00")
         self.opens = clock_field(self.setting_time("opens", default_open))
+        self.wake_time = clock_field(self.setting_time("wake_time", owner.widgets.options.wake_time))
+        self.breakfast_delay = minute_field(self.setting_int("breakfast_delay", 15), upper=720)
+        self.breakfast_delay.setSuffix(" 分钟")
         self.closes = clock_field(self.setting_time("closes", default_close))
         self.focus_minutes = minute_field(self.setting_int("focus", owner.widgets.pomodoro.durations["focus"].value()), 5, 120)
         self.break_minutes = minute_field(self.setting_int("break", owner.widgets.pomodoro.durations["break"].value()), 1, 60)
@@ -132,6 +135,11 @@ class PlanDialog(QDialog):
                 row.addWidget(widget)
             config.addRow(label, row)
         config.addRow("个人时间（软偏好）", self.personal)
+        morning = QHBoxLayout()
+        morning.addWidget(self.wake_time)
+        morning.addWidget(QLabel("起床后等待"))
+        morning.addWidget(self.breakfast_delay)
+        config.addRow("起床与早餐", morning)
         config.addRow(self.recovery)
         plan.addLayout(config)
         self.replace = QCheckBox("保存时替换未锁定、尚未开始且允许重规划的建议")
@@ -184,7 +192,8 @@ class PlanDialog(QDialog):
         self.date.dateChanged.connect(self.load)
         for signal in (self.strategy.currentIndexChanged, self.opens.timeChanged, self.closes.timeChanged,
                        self.budget.valueChanged, self.focus_minutes.valueChanged, self.break_minutes.valueChanged,
-                       self.meals.toggled, self.recovery.toggled, self.personal.valueChanged, self.replace.toggled):
+                       self.meals.toggled, self.wake_time.timeChanged, self.breakfast_delay.valueChanged,
+                       self.recovery.toggled, self.personal.valueChanged, self.replace.toggled):
             signal.connect(self.invalidate)
         owner.widgets.pomodoro.changed.connect(self.refresh_actual)
         owner.todo.changed.connect(self.refresh_actual)
@@ -336,7 +345,8 @@ class PlanDialog(QDialog):
                 strategy = assessment.strategy
             options = PlanningOptions(self.opens.time().toPython(), self.closes.time().toPython(),
                                       self.focus_minutes.value(), self.break_minutes.value(), self.budget.value(),
-                                      self.meals.isChecked(), self.personal.value())
+                                      self.meals.isChecked(), self.personal.value(), self.wake_time.time().toPython(),
+                                      self.breakfast_delay.value())
             todo_reserved = {key: reserved[key] + focused.get(key, 0) for key in reserved.keys() | focused.keys()}
             tasks = [*planning_tasks(self.store.todos.rows(), todo_reserved),
                      *assignment_tasks(self.store.events(), focused, reserved)]
@@ -383,6 +393,7 @@ class PlanDialog(QDialog):
         for key, value in (("opens", self.opens.time().toString("HH:mm")), ("closes", self.closes.time().toString("HH:mm")),
                            ("focus", self.focus_minutes.value()), ("break", self.break_minutes.value()),
                            ("budget", self.budget.value()), ("meals", self.meals.isChecked()),
+                           ("wake_time", self.wake_time.time().toString("HH:mm")), ("breakfast_delay", self.breakfast_delay.value()),
                            ("recovery_advice", self.recovery.isChecked()),
                            ("personal", self.personal.value())):
             self.owner.settings.setValue(f"planner/{key}", value)
