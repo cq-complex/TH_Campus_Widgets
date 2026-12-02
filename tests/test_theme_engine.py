@@ -44,6 +44,8 @@ class ThemeEngineTests(unittest.TestCase):
             self.assertNotEqual(themes.ENGINE.avatar_path(first).read_bytes(),
                                 themes.ENGINE.avatar_path(second).read_bytes())
         self.assertIn("sleep", themes.ENGINE.theme("exusiai").pets["exusiai_the_new_covenant"])
+        self.assertEqual(themes.PRESETS["morpheus"][1:], ("light_cyan", "morpheus"))
+        self.assertEqual(themes.PRESETS["dorothy"][1:], ("yellow", "dorothy"))
 
     def test_every_legacy_theme_preserves_rendered_text(self):
         fixture = Path(__file__).parent / "fixtures" / "theme_0161.json"

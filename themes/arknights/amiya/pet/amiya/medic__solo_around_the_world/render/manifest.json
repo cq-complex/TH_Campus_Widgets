@@ -40,7 +40,8 @@
     },
     "special": {
       "source_sha256": "1d522688b0f5fe23d987dbc9944e2a3fbd109c6324073a15806f41b4900da131",
-      "cache_sha256": "0eefdbe239f376a5e0c699ddab7c4e953224c5d8b918b9966a6e6346d4702148"
+      "cache_sha256": "295c51c6463b9d9a625f5032290e250a31121c54d803151eb5eccb349fc54c10",
+      "color_quality": 92
     }
   }
 }

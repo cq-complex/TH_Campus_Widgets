@@ -54,7 +54,7 @@ def scan(ffmpeg, path):
     return boxes
 
 
-def build(skin, ffmpeg, *, anchor_source=None):
+def build(skin, ffmpeg, *, anchor_source=None, special_quality=COLOR_QUALITY):
     sources = {key: skin / f"{key}.webm" for key in ACTIONS if (skin / f"{key}.webm").is_file()}
     if not sources or ("relax" not in sources and anchor_source is None):
         raise ValueError(f"Missing local animations or relax anchor reference: {skin}")
@@ -80,16 +80,19 @@ def build(skin, ffmpeg, *, anchor_source=None):
              "clips": {}}
     for key, path in sources.items():
         target = render / f"{key}.webp"
+        quality = special_quality if key == "special" else COLOR_QUALITY
         filters = (
             f"fps={FPS},scale={SIZE}:{SIZE}:flags=lanczos,format=rgba,"
             f"pad=iw:ih*3:0:{SIZE + offsets[key]}:color=black@0,"
             f"crop={width}:{height}:{SIZE // 2 - half}:{SIZE + top}:exact=1,setsar=1"
         )
         subprocess.run(decode(ffmpeg, path) + [
-            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "0", "-quality", str(COLOR_QUALITY),
+            "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "0", "-quality", str(quality),
             "-compression_level", str(COMPRESSION_LEVEL), "-pix_fmt", "bgra", "-loop", "1", str(target),
         ], check=True)
         index["clips"][key] = {"source_sha256": asset_hash(path), "cache_sha256": asset_hash(target)}
+        if quality != COLOR_QUALITY:
+            index["clips"][key]["color_quality"] = quality
     (render / "manifest.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
     print(f"{skin.name}: {width}x{height}, floor {foot - top}, {len(sources)} animations")
 
@@ -99,9 +102,12 @@ def main():
     parser.add_argument("skins", nargs="+", type=Path)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--anchor-source", type=Path, help="Fallback relax.webm for folders with only some actions")
+    parser.add_argument("--special-quality", type=int, default=COLOR_QUALITY, metavar="0–100")
     args = parser.parse_args()
+    if not 0 <= args.special_quality <= 100:
+        parser.error("--special-quality must be between 0 and 100")
     for skin in args.skins:
-        build(skin, args.ffmpeg, anchor_source=args.anchor_source)
+        build(skin, args.ffmpeg, anchor_source=args.anchor_source, special_quality=args.special_quality)
 
 
 if __name__ == "__main__":

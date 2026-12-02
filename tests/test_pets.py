@@ -31,7 +31,7 @@ class DesktopPetTests(unittest.TestCase):
         expected = {self.EXUSIAI + "base": (310, 50, False), self.EXUSIAI + "the_legend_seeker": (485, 30, True),
                     self.SUMMER: (323, 30, True), self.MELLOW: (343, 50, False),
                     self.AMIYA + "base": (362, 50, False), self.AMIYA + "base_guard": (362, 50, False),
-                    self.AMIYA + "medic__solo_around_the_world": (610, 50, True)}
+                    self.AMIYA + "medic__solo_around_the_world": (752, 50, True)}
         self.assertEqual(set(skins), set(expected))
         self.assertEqual(skins[self.EXUSIAI + "base"].label, "新约能天使 · 默认服装")
         self.assertEqual(skins[self.EXUSIAI + "the_legend_seeker"].label, "新约能天使 · 寻翼之歌")
@@ -51,7 +51,7 @@ class DesktopPetTests(unittest.TestCase):
                     self.assertTrue(reader.supportsAnimation())
                     self.assertGreater(reader.imageCount(), 1)
                     first = reader.read()
-                    self.assertEqual((first.width(), first.height()), skin.size)
+                    self.assertEqual((first.width(), first.height()), skin.native_sizes[action])
                     self.assertTrue(first.hasAlphaChannel())
                     self.assertEqual(first.pixelColor(0, 0).alpha(), 0)
                     self.assertGreater(reader.nextImageDelay(), 0)
@@ -170,6 +170,10 @@ class DesktopPetTests(unittest.TestCase):
         self.assertEqual(solo.lines, read_pet_lines(solo.sound.with_name("dialogue.json"), strict=True))
         self.assertNotEqual(caster.line("interact"), guard.line("interact"))
         self.assertNotEqual(guard.line("interact"), solo.line("interact"))
+        x, y, width, height = solo.frames["relax"]
+        self.assertEqual((x - solo.anchor[0], y - solo.anchor[1], width, height), (-497, -712, 994, 731))
+        x, y, width, height = solo.frames["special"]
+        self.assertEqual((x - solo.anchor[0], y - solo.anchor[1], width, height), (-481, -854, 1193, 877))
 
     def test_partial_promotion_assets_prefer_local_then_promotion_then_caster(self):
         promotions = {"guard": "base_guard", "medic": "base_medic"}

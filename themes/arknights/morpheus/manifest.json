@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "morpheus",
+  "game": "arknights",
+  "name": "莫菲丝",
+  "tone_name": "莫菲丝",
+  "accent": "light_cyan",
+  "avatar": "avatar.png"
+}

@@ -158,16 +158,18 @@ def read_animation_cache(folder, *, strict, verify_sources):
         return None
 
 
-def animation_layout(caches):
+def animation_layout(caches, special_transform=(1, 0, 0)):
     if not caches:
         return (160, 160), (80, 160), 1.0, {}
     ratio = max(cache.pixel_ratio for cache in caches.values())
     extents = {}
     for action, cache in caches.items():
-        scale = ratio / cache.pixel_ratio
+        zoom, dx, dy = special_transform if action == "special" else (1, 0, 0)
+        density = ratio / cache.pixel_ratio
+        scale = density * zoom
         x, y = (round(value * scale) for value in cache.anchor)
         width, height = (round(value * scale) for value in cache.size)
-        extents[action] = (-x, -y, width, height)
+        extents[action] = (round(dx * density) - x, round(dy * density) - y, width, height)
     half = max(max(-x, x + width) for x, _, width, _ in extents.values())
     top = min(y for _, y, _, _ in extents.values())
     bottom = max(y + height for _, y, _, height in extents.values())
@@ -213,7 +215,15 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         if strict:
             raise ValueError(f"Missing relax animation: {key}")
         logging.warning("Missing relax animation: %s", key)
-    size, anchor, pixel_ratio, frames = animation_layout(caches)
+    owner_metadata = (skin_metadata or {}).get(owners.get("special"))
+    transform = owner_metadata.get("special_transform", [1, 0, 0]) if isinstance(owner_metadata, dict) else [1, 0, 0]
+    if (not isinstance(transform, list) or len(transform) != 3 or type(transform[0]) not in (int, float)
+            or not 0.5 <= transform[0] <= 1.5 or any(type(value) is not int or abs(value) > 250 for value in transform[1:])):
+        if strict:
+            raise ValueError(f"Invalid companion special action transform: {key}")
+        logging.warning("Ignoring invalid companion special action transform: %s", key)
+        transform = [1, 0, 0]
+    size, anchor, pixel_ratio, frames = animation_layout(caches, transform)
 
     voice_folders = tuple(folder_by_skin.values())
     sound = None
