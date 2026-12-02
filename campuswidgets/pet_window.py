@@ -233,11 +233,12 @@ class DesktopPet(QWidget):
         self.position = max(low, min(high, self.position))
         half = self.width() / 2
         platforms = self.visible_platforms(screen, contact, floor)
+        bounds = dict(left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor)
         if self.throw_velocity is not None:
             advance = self.shimeji.advance if self.options.shimeji_motion else projectile_step
             x, self.level, vx, vy, landed = advance(
                 self.position + half, self.level, *self.throw_velocity, elapsed, platforms,
-                left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor,
+                **bounds,
             )
             self.position = x - half
             self.throw_velocity = None if landed else (vx, vy)
@@ -250,7 +251,7 @@ class DesktopPet(QWidget):
             if self.options.shimeji_motion and self.level < floor:
                 _, self.level, _, self.fall_speed, _ = self.shimeji.advance(
                     self.position + half, self.level, 0, self.fall_speed, elapsed, platforms,
-                    left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor,
+                    **bounds,
                 )
             else:
                 self.level, self.fall_speed = fall_step(self.level, self.fall_speed, self.position + half, elapsed,
@@ -260,7 +261,12 @@ class DesktopPet(QWidget):
             if proposed.intersects(obstacle):
                 self.level = safe_floor
                 self.position = max(floor_low, min(floor_high, self.position))
-        x, y = round(self.position), round(self.level) - contact
+        draw_x, draw_y = self.position, self.level
+        if self.options.shimeji_motion and (self.throw_velocity is not None or self.level < floor):
+            velocity = self.throw_velocity or (0, self.fall_speed)
+            draw_x, draw_y = self.shimeji.display_position(draw_x + half, draw_y, *velocity, platforms, **bounds)
+            draw_x -= half
+        x, y = round(draw_x), round(draw_y) - contact
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
         blocked = obstacle is not None and QRect(x, y, self.width(), self.height()).intersects(obstacle)

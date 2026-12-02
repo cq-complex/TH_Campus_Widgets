@@ -38,11 +38,17 @@ class DesktopPetTests(unittest.TestCase):
         bounds = dict(left=0, right=500, ceiling=0, floor=300)
         self.assertEqual(motion.advance(100, 100, 400, -200, 0.02, (), **bounds),
                          (100, 100, 400, -200, False))
+        dx, dy = motion.display_position(100, 100, 400, -200, (), **bounds)
+        self.assertAlmostEqual(dx, 107.6)
+        self.assertAlmostEqual(dy, 97.4)
         x, y, vx, vy, landed = motion.advance(100, 100, 400, -200, 0.02, (), **bounds)
         self.assertAlmostEqual(x, 115.2)
         self.assertAlmostEqual(y, 94.8)
         self.assertEqual((vx, vy, landed), (380, -130, False))
         edge = Platform(80, 120, 150)
+        motion.advance(100, 148, 0, 250, 0.02, (edge,), **bounds)
+        self.assertEqual(motion.display_position(100, 148, 0, 250, (edge,), **bounds), (100, 150))
+        motion.remainder = 0.0
         self.assertEqual(motion.advance(100, 100, 0, 0, 0.04, (edge,), **bounds),
                          (100, 102, 0, 50, False))
         self.assertEqual(motion.advance(100, 148, 0, 250, 0.04, (edge,), **bounds),

@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from .adaptive_plan import ASSIGNMENT_PREFIX
 from .adaptive_store import AdaptiveStore
 from .attendance import DEFAULT_ATTENDANCE, attendance_fields, checked_attendance
 from .course_catalog import DEFAULT_COURSE_TYPE, checked_course_type, normalized_name
@@ -232,7 +233,18 @@ class Store:
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
         self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
-        self.adaptive = AdaptiveStore(self.db, self._write_transaction)
+        self.adaptive = AdaptiveStore(self.db, self._write_transaction, self.planning_task)
+
+    def planning_task(self, key):
+        if not key.startswith(ASSIGNMENT_PREFIX):
+            return self.todos.get(key)
+        event_id, _, due = key.removeprefix(ASSIGNMENT_PREFIX).partition("@")
+        events = self.events(event_id=event_id)
+        if not events or events[0]["kind"] != "assignment" or events[0]["due"] != due:
+            return None
+        event = events[0]
+        return dict(id=key, title=event["name"], deadline_at=due, due_at=None,
+                    completed_at=due if event.get("completed") else None)
 
     def claim_wake_greeting(self, day):
         with self.db:

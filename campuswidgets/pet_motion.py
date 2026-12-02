@@ -47,24 +47,35 @@ class ShimejiMotion:
         edges = sorted((*platforms, Platform(left, right + 1, floor)), key=lambda edge: edge.y)
         while self.remainder + 1e-9 >= SHIMEJI_TICK:
             self.remainder = max(0.0, self.remainder - SHIMEJI_TICK)
-            vx *= 0.95
-            vy = 0.9 * vy + 2 / SHIMEJI_TICK
-            dx, dy = vx * SHIMEJI_TICK, vy * SHIMEJI_TICK
-            landing = landing_point(x, y, dx, dy, edges, left, right)
-            if landing is not None:
+            x, y, vx, vy, landed = self.step(x, y, vx, vy, SHIMEJI_TICK, edges, left, right, ceiling, floor)
+            if landed:
                 self.remainder = 0.0
-                return *landing, 0.0, 0.0, True
-            next_x = x + dx
-            x = max(left, min(right, next_x))
-            if x != next_x:
-                vx = 0.0
-            y = max(min(ceiling, floor), y + dy)
-            if y > floor or y == floor and vy >= 0:
-                self.remainder = 0.0
-                return x, floor, 0.0, 0.0, True
-            if dy < 0 and y == min(ceiling, floor):
-                vy = 0.0
+                return x, y, vx, vy, True
         return x, y, vx, vy, False
+
+    def display_position(self, x, y, vx, vy, platforms, *, left, right, ceiling, floor):
+        """Draw between fixed ticks without advancing the simulation or crossing a surface."""
+        if not self.remainder:
+            return x, y
+        edges = sorted((*platforms, Platform(left, right + 1, floor)), key=lambda edge: edge.y)
+        result = self.step(x, y, vx, vy, self.remainder, edges, left, right, ceiling, floor)
+        return result[:2]
+
+    @staticmethod
+    def step(x, y, vx, vy, elapsed, edges, left, right, ceiling, floor):
+        vx *= 0.95
+        vy = 0.9 * vy + 2 / SHIMEJI_TICK
+        dx, dy = vx * elapsed, vy * elapsed
+        landing = landing_point(x, y, dx, dy, edges, left, right)
+        if landing is not None:
+            return *landing, 0.0, 0.0, True
+        next_x = x + dx
+        x = max(left, min(right, next_x))
+        ceiling = min(ceiling, floor)
+        y = max(ceiling, y + dy)
+        if y > floor or y == floor and vy >= 0:
+            return x, floor, 0.0, 0.0, True
+        return x, y, vx if x == next_x else 0.0, vy if dy >= 0 or y > ceiling else 0.0, False
 
 
 class DragMotion:

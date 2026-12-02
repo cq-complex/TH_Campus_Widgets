@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 
 STRATEGIES = {"normal": "常规安排", "lighter": "适度减负", "recovery": "优先恢复"}
 BLOCK_KINDS = {"study": "学习", "review": "复习", "meal": "用餐", "rest": "休息", "other": "生活"}
+ASSIGNMENT_PREFIX = "assignment:"
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,7 @@ def free_slots(start, end, constraints):
         yield cursor, end
 
 
-def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=()):
+def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(), nap_window=None):
     """Schedule typed tasks around hard constraints and honor soft intervals by default."""
     if options.closes <= options.opens:
         raise ValueError("可用时间结束须晚于开始。")
@@ -129,17 +130,25 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
         else:
             deficits.append(Unscheduled(candidate.title, candidate.minutes, "建议时段超出可用时间或与已占用时段冲突"))
     if options.meals:
-        for title, first, last in (("午餐", time(11, 30), time(14)), ("晚餐", time(17, 15), time(20))):
+        for title, first, last in (("早餐", time(6), time(10)), ("午餐", time(11, 30), time(14)),
+                                   ("晚餐", time(17, 15), time(20))):
+            if any(item.title == title and item.start.date() == day for item in occupied):
+                continue
             window = max(start, datetime.combine(day, first)), min(end, datetime.combine(day, last))
             if window[0] < window[1]:
                 place(title, "meal", 30, *window, "软偏好：在用餐窗口内优先保留首个连续 30 分钟。")
+    if nap_window is not None and not any(item.title == "短睡眠" and item.start.date() == day for item in occupied):
+        first, last = nap_window
+        place("短睡眠", "rest", 20, max(start, first), min(end, last),
+              "近期睡眠不足时可选的早下午短睡，保留原有课程和夜间睡眠时段。")
     if options.personal_minutes:
         place("个人时间", "other", options.personal_minutes, start, end,
               "软偏好：优先保留可用于兴趣、社交、运动或休息的连续时段。")
 
     priority_labels = ("低", "普通", "高")
     for task in sorted(tasks, key=lambda item: (item.deadline or datetime.max, -item.priority, item.title, item.id)):
-        cutoff = min(end, task.deadline) if task.deadline else end
+        overdue_assignment = task.deadline and task.deadline <= now and task.id.startswith(ASSIGNMENT_PREFIX)
+        cutoff = min(end, task.deadline) if task.deadline and not overdue_assignment else end
         remaining = task.minutes
         while remaining > 0 and budget > 0:
             selected = None
@@ -155,6 +164,8 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
             left, minutes = selected
             finish = left + timedelta(minutes=minutes)
             cutoff_label = f"{task.deadline:%m-%d %H:%M}" if task.deadline else "未设截止"
+            if overdue_assignment:
+                cutoff_label += " 已逾期，安排补做"
             allocation = "可拆分，单段目标上限" + str(focus) + "分钟" if task.splittable else "任务须连续完成"
             reason = (f"优先级{priority_labels[task.priority]} · {cutoff_label}。按截止时间和优先级排序后，"
                       f"选择可用的最早时段，避开保护与偏好时段。{allocation}。")
@@ -171,7 +182,7 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
                 occupied.append(rest)
                 blocks.append(rest)
         if remaining:
-            if task.deadline and task.deadline <= start:
+            if task.deadline and task.deadline <= start and not overdue_assignment:
                 reason = "截止时间早于可用时段"
             elif cutoff <= start:
                 reason = "当天已无剩余可用时间"

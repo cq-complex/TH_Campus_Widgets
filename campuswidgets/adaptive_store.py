@@ -4,13 +4,14 @@ from datetime import datetime, timedelta
 import json
 from uuid import uuid4
 
-from .adaptive_plan import BLOCK_KINDS, Constraint, overlapping
+from .adaptive_plan import ASSIGNMENT_PREFIX, BLOCK_KINDS, Constraint, overlapping
 from .calendar_schedule import ScheduleEntry, day_bounds
 
 class AdaptiveStore:
-    def __init__(self, db, transaction):
+    def __init__(self, db, transaction, resolve_task):
         self.db = db
         self.transaction = transaction
+        self.resolve_task = resolve_task
         self.active_focus_id = None
         db.executescript("""
             CREATE TABLE IF NOT EXISTS adaptive_blocks (
@@ -49,11 +50,13 @@ class AdaptiveStore:
         if row["locked"] or row["completed_at"] or datetime.fromisoformat(row["start"]) <= now:
             return True
         key = row["id"]
+        task = self.resolve_task(row["task_id"]) if row["task_id"] else None
+        if task and task["completed_at"]:
+            return True
         return key == self.active_focus_id or bool(self.db.execute("""
             SELECT EXISTS(SELECT 1 FROM adaptive_focus WHERE block_id = ?)
                 OR EXISTS(SELECT 1 FROM adaptive_pause WHERE block_id = ?)
-                OR EXISTS(SELECT 1 FROM todos WHERE id = ? AND completed_at IS NOT NULL)
-        """, (key, key, row["task_id"])).fetchone()[0])
+        """, (key, key)).fetchone()[0])
 
     def replannable(self, row, now):
         if row["origin"] != "auto" or self.protected(row, now):
@@ -72,18 +75,20 @@ class AdaptiveStore:
             VALUES (:id, :day, :title, :kind, :start, :end, :task_id, :origin, :locked, :completed_at, :reason)
         """, {"reason": ""} | row)
 
-    def _serialize(self, day, block, *, origin="auto", key=None):
+    def _serialize(self, day, block, now, *, origin="auto", key=None):
         start, end = day_bounds(day)
         if not start <= block.start < block.end <= end or block.kind not in BLOCK_KINDS or not block.title.strip():
             raise ValueError("安排需要名称、有效类型，且起止时间须位于同一天并按先后排列。")
         if block.task_id:
-            task = self.db.execute("SELECT deadline_at, due_at, completed_at FROM todos WHERE id = ?",
-                                   (block.task_id,)).fetchone()
+            task = self.resolve_task(block.task_id)
             if not task or task["completed_at"]:
-                raise ValueError("关联待办已完成或已移除，请重新生成。")
+                raise ValueError("关联的作业或待办已完成、改期或移除，请重新生成。")
             due = task["deadline_at"] or task["due_at"]
-            if due and block.end > datetime.fromisoformat(due):
-                raise ValueError("安排超出关联待办的截止时间，请调整或重新生成。")
+            if due:
+                deadline = datetime.fromisoformat(due)
+                overdue = block.task_id.startswith(ASSIGNMENT_PREFIX) and deadline <= now
+                if block.end > deadline and not overdue:
+                    raise ValueError("安排超出关联任务的截止时间，请调整或重新生成。")
         return dict(id=key or str(uuid4()), day=day.isoformat(), title=block.title.strip()[:200],
                     kind=block.kind, start=block.start.isoformat(), end=block.end.isoformat(),
                     task_id=block.task_id, origin=origin, locked=0, completed_at=None, reason=block.reason[:500])
@@ -116,7 +121,7 @@ class AdaptiveStore:
                 raise ValueError("请至少勾选一项要保存的建议。")
             if any(block.start < now.replace(second=0, microsecond=0) for block in blocks):
                 raise ValueError("建议的开始时间已过去，请重新生成。")
-            added = [self._serialize(day, block) for block in blocks]
+            added = [self._serialize(day, block, now) for block in blocks]
             self._check(added, (row for row in current if row["id"] not in replace_ids), constraints(), allowed_soft)
             self._write(day, added, removed)
 
@@ -127,7 +132,7 @@ class AdaptiveStore:
                 raise ValueError("锁定、已开始或已完成的安排不能移动。")
             if block.start < now.replace(second=0, microsecond=0):
                 raise ValueError("请为手动安排选择尚未过去的时间。")
-            row = self._serialize(day, block, origin="manual", key=key)
+            row = self._serialize(day, block, now, origin="manual", key=key)
             self._check([row], (item for item in self.rows(day) if item["id"] != key), constraints(), allowed_soft)
             self._write(day, [row], [old] if old else [])
 
@@ -170,6 +175,16 @@ class AdaptiveStore:
               ON adaptive_blocks.id = adaptive_focus.block_id WHERE task_id IS NOT NULL GROUP BY task_id
         """)}
 
+    def pending_assignment_blocks(self, day):
+        return [row for row in self.rows(day) if row["task_id"] and row["task_id"].startswith(ASSIGNMENT_PREFIX)
+                and not row["completed_at"] and self.task_is_open(row)]
+
+    def task_is_open(self, row):
+        if not row["task_id"]:
+            return True
+        task = self.resolve_task(row["task_id"])
+        return bool(task and not task["completed_at"])
+
     def timeline(self, start, end):
         parameters = start.isoformat(), end.isoformat()
         for row in self.db.execute("SELECT * FROM adaptive_blocks WHERE end > ? AND start < ?", parameters):
@@ -194,13 +209,12 @@ class AdaptiveStore:
         stamp = now.isoformat()
         recent = (now - timedelta(minutes=3)).isoformat()
         rows = self.db.execute("""
-            SELECT b.* FROM adaptive_blocks b LEFT JOIN todos t ON b.task_id = t.id
+            SELECT b.* FROM adaptive_blocks b
                 WHERE start > ? AND start <= ? AND end > ? AND b.completed_at IS NULL
-                  AND t.completed_at IS NULL AND (b.task_id IS NULL OR t.id IS NOT NULL)
                 ORDER BY b.start
         """, (recent, stamp, stamp)).fetchall()
         with self.db:
-            return [dict(row) for row in rows if self.db.execute(
+            return [dict(row) for row in rows if self.task_is_open(row) and self.db.execute(
                 "INSERT OR IGNORE INTO adaptive_notices VALUES (?)", (row["id"],)).rowcount]
 
     def claim_day(self, day):

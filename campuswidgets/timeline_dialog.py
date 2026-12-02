@@ -59,7 +59,7 @@ class TimelineView(QGraphicsView):
     def position_now(self, now):
         if not self.start <= now < self.end:
             return
-        fraction = 0.28 if self.now_position == "upper" else 0.5
+        fraction = 0.18 if self.now_position == "upper" else 0.5
         bar = self.verticalScrollBar()
         bar.setValue(round(self.y(now) - self.viewport().height() * fraction))
 

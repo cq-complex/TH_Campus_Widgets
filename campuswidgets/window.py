@@ -18,6 +18,7 @@ from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .adaptive_dialog import PlanDialog
+from .adaptive_plan import ASSIGNMENT_PREFIX
 from .planning_context import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .calendar_schedule import quota_entries, schedule_range
@@ -553,6 +554,10 @@ class CampusWindow(QWidget):
         self.copy_button = QPushButton("复制课程")
         self.copy_button.clicked.connect(lambda: self.edit(copy=True))
         footer.addWidget(self.copy_button)
+        self.assignment_done = QPushButton("标记作业完成", enabled=False)
+        self.assignment_done.clicked.connect(self.complete_selected_assignment)
+        self.tables["events"].itemSelectionChanged.connect(self.update_assignment_done)
+        footer.addWidget(self.assignment_done)
         footer.addStretch()
         self.grip = QSizeGrip(self)
         self.grip.setToolTip("拖动以调整大小")
@@ -674,6 +679,7 @@ class CampusWindow(QWidget):
     def switch(self, index):
         self.pages.setCurrentIndex(index)
         self.copy_button.setVisible(index == 0)
+        self.assignment_done.setVisible(index == 1)
         for button in self.record_buttons:
             button.setVisible(index < 2)
         if index == 2:
@@ -1279,10 +1285,10 @@ class CampusWindow(QWidget):
         if not row or row["completed_at"] or row["kind"] not in ("study", "review"):
             message(self, "information", "开始专注", "请选择尚未完成的学习或复习安排。")
             return False
-        task = self.store.todos.get(row["task_id"]) if row["task_id"] else None
-        if task and task["completed_at"]:
-            message(self, "information", "开始专注", "关联待办已经完成。")
+        if not self.store.adaptive.task_is_open(row):
+            message(self, "information", "开始专注", "关联任务已完成、改期或移除。")
             return False
+        task = self.store.todos.get(row["task_id"]) if row["task_id"] else None
         length = datetime.fromisoformat(row["end"]) - datetime.fromisoformat(row["start"])
         minutes = max(1, ceil((length.total_seconds() - self.store.adaptive.focus(key) / 1000) / 60))
         pomodoro = self.widgets.pomodoro
@@ -1322,7 +1328,7 @@ class CampusWindow(QWidget):
         self.adaptive_last_check = second
         try:
             future = [row for row in self.store.adaptive.rows(now.date()) if not row["completed_at"]
-                      and datetime.fromisoformat(row["end"]) > now]
+                      and datetime.fromisoformat(row["end"]) > now and self.store.adaptive.task_is_open(row)]
             if future and self.store.adaptive.claim_day(now.date()):
                 self.adaptive_notice("today", count=len(future))
             for row in self.store.adaptive.notices(now):
@@ -1428,17 +1434,22 @@ class CampusWindow(QWidget):
         if pomodoro.update_clock() or pomodoro.session.phase != "focus":
             return
         if pomodoro.plan_block_id:
-            message(self, "information", "关联备考待办", "当前番茄钟由自适应日程启动，专注记录会归到所选安排。")
+            message(self, "information", "关联专注任务", "当前番茄钟已关联日程安排，专注记录会归到所选安排。")
             return
         session = pomodoro.session
-        dialog = StudyLinkDialog(self.store.todos.rows(), pomodoro.study_task_id, pomodoro.complete_study_task, self)
+        dialog = StudyLinkDialog(self.store.todos.rows(), pomodoro.study_task_id, pomodoro.complete_study_task, self,
+                                 assignments=self.store.adaptive.pending_assignment_blocks(date.today()))
         self.pomodoro_link_dialog = dialog
         try:
             if self.exec_dialog(dialog) and not self.exiting:
-                if session is not pomodoro.session or not pomodoro.set_study_link(
-                    dialog.tasks.currentData(), dialog.auto_complete.isChecked()
-                ):
-                    message(self, "information", "关联备考待办", "专注阶段已结束，或所选待办已完成或移除。")
+                selected = dialog.tasks.currentData()
+                if session is pomodoro.session:
+                    if selected and selected.startswith(ASSIGNMENT_PREFIX):
+                        if pomodoro.set_assignment_plan_link(selected.removeprefix(ASSIGNMENT_PREFIX)):
+                            return
+                    elif pomodoro.set_study_link(selected, dialog.auto_complete.isChecked()):
+                        return
+                message(self, "information", "关联专注任务", "专注阶段已结束，或关联任务已完成、改期或移除。")
         finally:
             self.pomodoro_link_dialog = None
             dialog.deleteLater()
@@ -1844,6 +1855,23 @@ class CampusWindow(QWidget):
     def selected(self, group):
         rows = self.tables[group].selectionModel().selectedRows()
         return self.rows[group][rows[0].row()] if rows else None
+
+    def update_assignment_done(self):
+        row = self.selected("events")
+        self.assignment_done.setEnabled(bool(row and row["kind"] == "assignment" and not row.get("completed")))
+
+    def complete_selected_assignment(self):
+        row = self.selected("events")
+        if not row or row["kind"] != "assignment" or row.get("completed"):
+            return
+        consequence = (" 下一个周期会继续保留。" if row.get("repeat") else
+                       " 此事件将移到回收站。" if row.get("delete_on_final") else "")
+        dialog = QMessageBox(QMessageBox.Icon.Question, "标记作业完成", f"确认「{row['name']}」已完成？{consequence}",
+                             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        if self.exec_dialog(dialog) == QMessageBox.StandardButton.Yes:
+            self.complete_countdown(row["id"], row["due"])
 
     def edit(self, add=False, copy=False):
         record = None if add else self.selected(self.group)

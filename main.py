@@ -1791,7 +1791,8 @@ def verify_adaptive_planner(app, window, store):
     try:
         dialog.budget.setValue(30)
         dialog.meals.setChecked(False)
-        dialog.generate()
+        with patch.object(store, "events", return_value=[]):
+            dialog.generate()
         if not dialog.previews or store.adaptive.rows(day):
             raise RuntimeError("Adaptive preview did not remain unsaved")
         accepted = False
@@ -1814,7 +1815,7 @@ def verify_adaptive_planner(app, window, store):
         dialog.undo()
         if store.adaptive.rows(day):
             raise RuntimeError("Adaptive undo did not remove the confirmed preview")
-        from campuswidgets.adaptive_plan import PlanBlock
+        from campuswidgets.adaptive_plan import ASSIGNMENT_PREFIX, PlanBlock
         beginning = datetime.combine(day, QTime(10, 0).toPython())
         store.adaptive.accept(day, [PlanBlock("专注验证", "study", beginning, beginning + timedelta(minutes=15), task)],
                               datetime.now(), lambda: [])
@@ -1827,6 +1828,41 @@ def verify_adaptive_planner(app, window, store):
         if store.pomodoro_plan_block() != linked["id"]:
             raise RuntimeError("Paused Pomodoro did not retain the adaptive plan link")
         pomodoro.reset()
+        # Use a dated homework reference from the existing Events model in both directions.
+        today = datetime.now().date()
+        from campuswidgets.planning_context import assignment_tasks
+        due = datetime.combine(today + timedelta(days=1), QTime(10, 0).toPython())
+        event_id = "e16c3498-3f7b-4d12-a9c5-9b38430c5280"
+        store.save("events", dict(id=event_id, name="作业专注验证", kind="assignment", due=due.isoformat(), leads=[]))
+        [homework] = assignment_tasks(store.events(event_id=event_id), {}, {})
+        from campuswidgets.study_plan_dialog import StudyLinkDialog
+        # A remaining planned block can still be used to log focus even when its planned time has elapsed.
+        morning = datetime.combine(today, QTime(10, 0).toPython())
+        store.adaptive.accept(today, [PlanBlock(homework.title, "study", morning, morning + timedelta(minutes=15),
+                                               homework.id)], morning - timedelta(minutes=1), lambda: [])
+        [homework_block] = store.adaptive.pending_assignment_blocks(today)
+        if not window.start_adaptive_focus(homework_block["id"]) or pomodoro.study_task_title != homework.title:
+            raise RuntimeError("A saved assignment could not start a linked focus session")
+        pomodoro.reset()
+
+        def choose_assignment(link):
+            if isinstance(link, StudyLinkDialog):
+                link.tasks.setCurrentIndex(link.tasks.findData(ASSIGNMENT_PREFIX + homework_block["id"]))
+                if not link.auto_complete.isEnabled() and link.tasks.currentIndex() > 0:
+                    link.accept()
+                    return True
+            return False
+
+        with patch.object(window, "exec_dialog", side_effect=choose_assignment):
+            window.edit_pomodoro_study_link()
+        if pomodoro.plan_block_id != homework_block["id"] or pomodoro.state() != "start":
+            raise RuntimeError("A manual focus session could not link to today's assignment")
+        pomodoro.toggle()
+        pomodoro.toggle()
+        if store.pomodoro_plan_block() != homework_block["id"]:
+            raise RuntimeError("The paused focus lost its assignment link")
+        pomodoro.reset()
+        store.complete_countdown(event_id, due.isoformat())
         if window.window_order is not None:
             overlay = window.countdown_overlay
             overlay.minimize()
@@ -2041,7 +2077,7 @@ def verify_planning_tools(app, window, store):
             raise RuntimeError("Desktop timeline did not include the quota reset")
         mini.set_now_position("upper")
         upper = mini.mapFromScene(0, mini.y(simulated_midnight)).y()
-        if abs(upper - mini.viewport().height() * 0.28) > 2:
+        if abs(upper - mini.viewport().height() * 0.18) > 2:
             raise RuntimeError("The desktop timeline could not place the red line above center")
         bar = mini.verticalScrollBar()
         bar.triggerAction(bar.SliderAction.SliderSingleStepAdd)

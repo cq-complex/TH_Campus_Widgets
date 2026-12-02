@@ -1,9 +1,10 @@
 """Adapt existing CampusWidgets data to the independent planning rules."""
 
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
 
-from .adaptive_plan import Constraint, PlanTask
-from .calendar_schedule import day_bounds, day_schedule, schedule_range
+from .adaptive_plan import ASSIGNMENT_PREFIX, Constraint, PlanTask
+from .calendar_schedule import course_entries, day_bounds, day_schedule, schedule_range
 from .sleep_analysis import sleep_summary
 
 POINT_MINUTES = {"exam": 90, "quiz": 30}
@@ -25,7 +26,26 @@ def planning_tasks(rows, reserved):
                            "review" if row["exam_id"] else "study")
 
 
-def options_from_history(store, day, target):
+def assignment_tasks(events, focused, reserved):
+    for event in events:
+        if event["kind"] != "assignment" or event.get("completed"):
+            continue
+        key = f"{ASSIGNMENT_PREFIX}{event['id']}@{event['due']}"
+        minutes = max(5, 25 - focused.get(key, 0)) - reserved.get(key, 0)
+        if minutes > 0:
+            yield PlanTask(key, f"作业 · {event['name']}", minutes, 1, datetime.fromisoformat(event["due"]))
+
+
+@dataclass(frozen=True)
+class SleepPlanning:
+    strategy: str
+    reason: str
+    shortfall: int = 0
+    severe: bool = False
+    nap_minutes: int = 0
+
+
+def sleep_planning(store, day, target):
     first = day - timedelta(days=3)
     records = store.sleep.records(first=first, last=day)
     summary = sleep_summary(records, {}, first, day, target)
@@ -33,7 +53,7 @@ def options_from_history(store, day, target):
     days = [summary["daily"].get((day - timedelta(days=i)).isoformat(), {}) for i in range(4)]
     latest = days[0]
     if "start" not in latest:
-        return "normal", "昨夜主睡眠记录不足，可按普通日程生成。"
+        return SleepPlanning("normal", "昨夜主睡眠记录不足，可按普通日程生成。")
     prior = [row["daily_sleep_seconds"] for row in days[1:] if "start" in row]
     gap = target - latest["daily_sleep_seconds"]
     fatigue = latest.get("fatigue")
@@ -53,7 +73,41 @@ def options_from_history(store, day, target):
         mode = "lighter"
     else:
         mode = "normal"
-    return mode, "；".join(reasons) + "。这是可调整的日程建议。"
+    severe = gap >= 3 * 3600 or (gap >= 2 * 3600 and (recent_short >= 1 or (fatigue or 0) >= 7))
+    return SleepPlanning(mode, "；".join(reasons) + "。这是可调整的日程建议。", gap, severe,
+                         latest.get("nap_seconds", 0) // 60)
+
+
+def options_from_history(store, day, target):
+    assessment = sleep_planning(store, day, target)
+    return assessment.strategy, assessment.reason
+
+
+def recovery_advice(store, day, now, assessment, bedtime):
+    if day < now.date() or assessment.shortfall < 3600:
+        return "", None
+    early = [entry for entry in course_entries(store, day, store.timetable.terms())
+             if entry.start > now and entry.start.time() < time(10)]
+    optional = [entry for entry in early if entry.attendance == "optional"]
+    recommended = [entry for entry in early if entry.attendance in ("recommended", None)]
+    candidates = optional or (recommended if assessment.severe else [])
+    candidate = min(candidates, key=lambda entry: entry.start, default=None)
+    note = ""
+    if candidate is not None:
+        check = ("可能签到，只有确认当天无签到、测验或其他必要安排后，才考虑请假或补学。"
+                 if candidate not in optional else "如已确认无需到场，可考虑休息，并补看课程内容。")
+        note = f"{candidate.start:%H:%M}「{candidate.title}」{check}课表和该时段仍保留。"
+    if not note and any(entry.attendance == "required" for entry in early):
+        note = "早晨的必须到课课程继续保留，可考虑课后找合适空档短睡。"
+    first = datetime.combine(day, time(12, 30))
+    last = datetime.combine(day, time(15))
+    # Keep early-afternoon naps well away from planned nighttime sleep.
+    night = datetime.combine(day, bedtime)
+    if bedtime < time(6):
+        night += timedelta(days=1)
+    last = min(last, night - timedelta(hours=6))
+    window = (first, last) if assessment.nap_minutes < 20 and last - max(first, now) >= timedelta(minutes=20) else None
+    return note, window
 
 
 def fixed_constraints(store, day, sleep_plan, *, extra=()):

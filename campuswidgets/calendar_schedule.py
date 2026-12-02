@@ -18,6 +18,7 @@ class ScheduleEntry:
     end: datetime | None
     detail: str = ""
     term_id: str | None = None
+    attendance: str | None = None
 
 
 def day_bounds(day):
@@ -120,7 +121,8 @@ def course_entries(store, day, terms):
         ScheduleEntry(row["id"], row["name"], "course",
                       datetime.combine(day, time.fromisoformat(row["start"])),
                       datetime.combine(day, time.fromisoformat(row["end"])),
-                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"))
+                      " · ".join(filter(None, (row.get("room"), row.get("teacher")))), row.get("term_id"),
+                      row.get("attendance"))
         for row in courses
     ]
 

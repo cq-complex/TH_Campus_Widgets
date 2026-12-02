@@ -170,6 +170,8 @@ class PomodoroPanel(QGroupBox):
                     task = store.todos.get(linked["study_task_id"])
                     if task:
                         self.bind_study_task(task, bool(linked["auto_complete"]))
+                elif self.plan_block_id:
+                    self.bind_study_task()
         except sqlite3.Error:
             logging.exception("Could not restore the paused Pomodoro")
             saved = None
@@ -208,7 +210,7 @@ class PomodoroPanel(QGroupBox):
         self.study_label = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="muted")
         self.study_button = QPushButton("查看备考待办", autoDefault=False)
         self.study_button.clicked.connect(lambda: self.study_requested.emit(self.study_task_id) if self.study_task_id else None)
-        self.study_link_button = QPushButton("关联备考待办…", autoDefault=False)
+        self.study_link_button = QPushButton("关联任务…", autoDefault=False)
         self.study_link_button.clicked.connect(self.study_link_requested)
         study_row = QHBoxLayout()
         study_row.addWidget(self.study_label, 1)
@@ -282,7 +284,8 @@ class PomodoroPanel(QGroupBox):
 
     def bind_study_task(self, task=None, auto_complete=False):
         self.study_task_id = task["id"] if task else None
-        self.study_task_title = task["title"] if task else ""
+        block = self.store.adaptive.get(self.plan_block_id) if self.plan_block_id and not task else None
+        self.study_task_title = task["title"] if task else block["title"] if block else ""
         self.complete_study_task = bool(task and auto_complete)
 
     def set_study_link(self, key, auto_complete):
@@ -307,6 +310,25 @@ class PomodoroPanel(QGroupBox):
         self.store.adaptive.active_focus_id = plan_block_id
         self.bind_study_task(task, auto_complete)
         self.toggle()
+        return True
+
+    def set_assignment_plan_link(self, key):
+        now = monotonic()
+        if self.update_clock(now) or self.session.phase != "focus" or self.plan_block_id:
+            return False
+        if not any(block["id"] == key for block in self.store.adaptive.pending_assignment_blocks(
+                datetime.fromtimestamp(wall_clock()).date())):
+            return False
+        if self.segment is not None:
+            segment_start, wall_start = self.segment
+            self.finish_segment(now)
+            self.segment = now, wall_start + (now - segment_start)
+        self.plan_block_id = key
+        self.store.adaptive.active_focus_id = key
+        self.bind_study_task()
+        self.save_progress()
+        self.update_clock()
+        self.changed.emit()
         return True
 
     def toggle(self):
@@ -507,10 +529,10 @@ class PomodoroPanel(QGroupBox):
                                text(self.tone, "pomodoro.paused") if state == "resume" else "")
         self.end_clock.setVisible(bool(self.end_clock.text()))
         self.study_label.setText(self.study_task_title)
-        self.study_label.setVisible(bool(self.study_task_id))
+        self.study_label.setVisible(bool(self.study_task_title))
         self.study_button.setVisible(bool(self.study_task_id))
         self.study_link_button.setVisible(self.session.phase == "focus")
-        self.study_link_button.setText("更改关联…" if self.study_task_id else "关联备考待办…")
+        self.study_link_button.setText("更改关联…" if self.study_task_title else "关联任务…")
         self.toggle_button.setText(text(self.tone, f"pomodoro.{state}"))
         for control in self.durations.values():
             control.setEnabled(state == "start")

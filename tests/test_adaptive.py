@@ -6,7 +6,10 @@ from pathlib import Path
 from campuswidgets.adaptive_plan import (
     Constraint, PlanBlock, PlanTask, PlanningOptions, build_plan, overlapping,
 )
-from campuswidgets.planning_context import fixed_constraints, options_from_history, planning_tasks, sleep_adjustments
+from campuswidgets.planning_context import (
+    SleepPlanning, assignment_tasks, fixed_constraints, options_from_history, planning_tasks, recovery_advice,
+    sleep_adjustments,
+)
 from campuswidgets.data import Store
 from campuswidgets.theme_engine import ENGINE
 from campuswidgets.window_order import covers_monitor, fullscreen_mode
@@ -38,11 +41,12 @@ class AdaptivePlanTests(unittest.TestCase):
         settings = PlanningOptions(time(8), time(20), 25, 5, 90, True, 0)
         blocks, missing = build_plan(self.day, self.now, settings, "normal", source, fixed)
         study = [block for block in blocks if block.task_id]
-        self.assertEqual((study[0].task_id, study[0].minutes), (first, 45))
+        [continuous] = [block for block in study if block.task_id == first]
+        self.assertEqual((continuous.start, continuous.minutes), (self.at(9, 30), 45))
         self.assertEqual({block.task_id for block in study}, {first, second})
         self.assertEqual(sum(block.minutes for block in study), 90)
         self.assertTrue(all(block.end <= self.at(11) for block in study))
-        self.assertEqual(sum(block.kind == "meal" for block in blocks), 2)
+        self.assertEqual([block.title for block in blocks if block.kind == "meal"], ["早餐", "午餐", "晚餐"])
         self.assertTrue(any(block.kind == "rest" for block in blocks))
         self.assertTrue(any(item.title == "已过期" and "截止" in item.reason for item in missing))
         self.assertTrue(all(not overlapping(block.start, block.end, fixed[0].start, fixed[0].end) for block in blocks))
@@ -67,6 +71,55 @@ class AdaptivePlanTests(unittest.TestCase):
                                        end=f"{day}T04:00:00", fatigue=8, average_hrv_ms=200))
             self.store.sleep.save_rating(day.isoformat(), {"sleep_score": 100})
         self.assertEqual(options_from_history(self.store, self.day, 28800)[0], "recovery")
+
+    def test_assignment_preview_respects_due_and_completion_and_retains_overdue_work(self):
+        key = "a2643dab-6981-460a-ae49-f18677a2eddf"
+        due = self.at(9).isoformat()
+        self.store.save("events", dict(id=key, kind="assignment", name="报告", due=due, leads=[]))
+        [task] = assignment_tasks(self.store.events(), {}, {})
+        options = PlanningOptions(meals=False, personal_minutes=0)
+        blocks, _ = build_plan(self.day, self.now, options, "normal", [task], ())
+        [work] = [block for block in blocks if block.task_id]
+        self.assertLessEqual(work.end, self.at(9))
+        self.store.adaptive.accept(self.day, [work], self.now, lambda: [])
+        [saved] = self.store.adaptive.pending_assignment_blocks(self.day)
+        self.assertEqual(saved["task_id"], task.id)
+        later = self.at(10)
+        late_blocks, _ = build_plan(self.day, later, options, "normal", [task], ())
+        [late] = [block for block in late_blocks if block.task_id]
+        self.assertIn("补做", late.reason)
+        self.store.adaptive.accept(self.day, [late], later, lambda: [])
+        self.store.complete_countdown(key, due, now=later)
+        self.assertFalse(self.store.adaptive.pending_assignment_blocks(self.day))
+        self.assertFalse(list(assignment_tasks(self.store.events(), {}, {})))
+        with self.assertRaises(ValueError):
+            self.store.adaptive.accept(self.day, [late], later, lambda: [])
+
+    def test_recovery_advice_is_conservative_and_the_nap_respects_other_commitments(self):
+        for label, hour, kind in (("签到课", 8, "required"), ("可能签到课", 9, "recommended")):
+            self.store.save("courses", dict(name=label, weekday=self.day.weekday(), start=f"{hour:02d}:15",
+                                            end=f"{hour:02d}:55", room="", attendance=kind))
+        moderate = SleepPlanning("lighter", "", 3600)
+        severe = SleepPlanning("recovery", "", 10800, True)
+        note, _ = recovery_advice(self.store, self.day, self.now, moderate, time(23))
+        self.assertNotIn("可能签到课", note)
+        note, window = recovery_advice(self.store, self.day, self.now, severe, time(23))
+        self.assertIn("「可能签到课」", note)
+        self.assertIn("确认", note)
+        self.store.save("courses", dict(name="选听课", weekday=self.day.weekday(), start="09:00",
+                                        end="09:45", room="", attendance="optional"))
+        note, _ = recovery_advice(self.store, self.day, self.now, severe, time(23))
+        self.assertIn("「选听课」", note)
+        self.assertNotIn("「可能签到课」", note)
+        fixed = fixed_constraints(self.store, self.day, (time(23), time(7)))
+        self.assertTrue(all(block.hard for block in fixed))
+        fixed.append(Constraint("复习会", self.at(12), self.at(14)))
+        blocks, _ = build_plan(self.day, self.now, PlanningOptions(personal_minutes=0), "recovery", [], fixed,
+                               nap_window=window)
+        [nap] = [block for block in blocks if block.title == "短睡眠"]
+        self.assertEqual((nap.start, nap.minutes), (self.at(14), 20))
+        _, too_late = recovery_advice(self.store, self.day, self.now, severe, time(18))
+        self.assertIsNone(too_late)
 
     def test_partial_accept_recheck_and_undo_keep_protected_rows(self):
         key = self.task("待办", 60)

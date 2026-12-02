@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from .adaptive_plan import (
     BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, strategy_limits,
 )
-from .planning_context import options_from_history, planning_tasks, sleep_adjustments
+from .planning_context import assignment_tasks, planning_tasks, recovery_advice, sleep_adjustments, sleep_planning
 from .interface_copy import exec_window_dialog, message
 
 
@@ -120,7 +120,9 @@ class PlanDialog(QDialog):
         self.focus_minutes = minute_field(self.setting_int("focus", owner.widgets.pomodoro.durations["focus"].value()), 5, 120)
         self.break_minutes = minute_field(self.setting_int("break", owner.widgets.pomodoro.durations["break"].value()), 1, 60)
         self.budget = minute_field(self.setting_int("budget", 240))
-        self.meals = QCheckBox("预留午餐和晚餐", checked=owner.settings.value("planner/meals", True, type=bool))
+        self.meals = QCheckBox("预留三餐", checked=owner.settings.value("planner/meals", True, type=bool))
+        self.recovery = QCheckBox("睡眠不足时提供到课与短睡建议",
+                                  checked=owner.settings.value("planner/recovery_advice", True, type=bool))
         self.personal = minute_field(self.setting_int("personal", 30), upper=180)
         self.personal.setToolTip("为兴趣、社交、运动、娱乐或休息预留。0 表示由自己安排。")
         for label, controls in (("可用时段", (self.opens, self.closes)), ("专注与休息时长", (self.focus_minutes, self.break_minutes)),
@@ -130,6 +132,7 @@ class PlanDialog(QDialog):
                 row.addWidget(widget)
             config.addRow(label, row)
         config.addRow("个人时间（软偏好）", self.personal)
+        config.addRow(self.recovery)
         plan.addLayout(config)
         self.replace = QCheckBox("保存时替换未锁定、尚未开始且允许重规划的建议")
         plan.addWidget(self.replace)
@@ -181,7 +184,7 @@ class PlanDialog(QDialog):
         self.date.dateChanged.connect(self.load)
         for signal in (self.strategy.currentIndexChanged, self.opens.timeChanged, self.closes.timeChanged,
                        self.budget.valueChanged, self.focus_minutes.valueChanged, self.break_minutes.valueChanged,
-                       self.meals.toggled, self.personal.valueChanged, self.replace.toggled):
+                       self.meals.toggled, self.recovery.toggled, self.personal.valueChanged, self.replace.toggled):
             signal.connect(self.invalidate)
         owner.widgets.pomodoro.changed.connect(self.refresh_actual)
         owner.todo.changed.connect(self.refresh_actual)
@@ -247,7 +250,6 @@ class PlanDialog(QDialog):
         rows.extend((block.start, block) for block in self.fixed)
         rows.extend((block.start, (index, block, checked)) for index, (block, checked) in enumerate(self.previews))
         self.table.setRowCount(len(rows))
-        tasks = {row["id"]: row for row in self.store.todos.rows()}
         focus_total = completed_blocks = planned_minutes = 0
         planned_tasks = {row["task_id"] for row in self.saved if row["task_id"]}
         for index, (_, row) in enumerate(sorted(rows, key=lambda item: item[0])):
@@ -294,8 +296,8 @@ class PlanDialog(QDialog):
                 if col == 2:
                     item.setData(Qt.ItemDataRole.UserRole, row_id)
                 self.table.setItem(index, col, item)
-        done = sum(bool(tasks.get(task, {}).get("completed_at")) for task in planned_tasks)
-        self.stats.setText(f"已完成安排 {completed_blocks}/{len(self.saved)} · 关联待办完成 {done}/{len(planned_tasks)} · "
+        done = sum(bool(item and item["completed_at"]) for item in map(self.store.planning_task, planned_tasks))
+        self.stats.setText(f"已完成安排 {completed_blocks}/{len(self.saved)} · 关联任务完成 {done}/{len(planned_tasks)} · "
                            f"计划学习 {planned_minutes} 分钟 · 已记录专注 {focus_total//60} 分 {focus_total%60:02d} 秒")
         self.select_key(key)
 
@@ -321,31 +323,43 @@ class PlanDialog(QDialog):
             retained = [row for row in self.saved if row["id"] not in self.replace_ids]
             self.fixed = self.constraints()
             busy = self.fixed + [self.plans.as_constraint(row) for row in retained]
-            reserved = defaultdict(int, self.plans.task_focus_minutes())
+            focused = self.plans.task_focus_minutes()
+            reserved = defaultdict(int)
             for row in retained:
-                if row["task_id"]:
+                if row["task_id"] and not row["completed_at"]:
                     block = self.plans.as_constraint(row)
                     allocated = int((block.end - block.start).total_seconds() // 60)
                     reserved[row["task_id"]] += max(0, allocated - self.plans.focus(row["id"]) // 60_000)
-            suggested, reason = options_from_history(self.store, day, self.owner.sleep_page.target()*60)
+            assessment = sleep_planning(self.store, day, self.owner.sleep_page.target()*60)
             strategy = self.strategy.currentData()
             if strategy == "auto":
-                strategy = suggested
+                strategy = assessment.strategy
             options = PlanningOptions(self.opens.time().toPython(), self.closes.time().toPython(),
                                       self.focus_minutes.value(), self.break_minutes.value(), self.budget.value(),
                                       self.meals.isChecked(), self.personal.value())
-            tasks = planning_tasks(self.store.todos.rows(), reserved)
+            todo_reserved = {key: reserved[key] + focused.get(key, 0) for key in reserved.keys() | focused.keys()}
+            tasks = [*planning_tasks(self.store.todos.rows(), todo_reserved),
+                     *assignment_tasks(self.store.events(), focused, reserved)]
+            note, nap_window = "", None
+            if self.recovery.isChecked():
+                bedtime = time.fromisoformat(self.owner.widgets.options.bedtime)
+                note, nap_window = recovery_advice(self.store, day, now, assessment, bedtime)
             blocks, deficits = build_plan(day, now, options, strategy, tasks, busy,
-                                          suggestions=self.owner.planning_suggestions(day))
+                                          suggestions=self.owner.planning_suggestions(day), nap_window=nap_window)
             conflicts = [(left, right) for left, right in hard_conflicts(busy)
                          if {left.reason, right.reason} != {"已记录睡眠", "受保护的作息睡眠"}]
             budget, focus, rest = strategy_limits(options, strategy)
             self.feedback.setText(f"{STRATEGIES[strategy]} · {len(blocks)} 项建议 · {len(deficits)} 项未完全安排"
                                   + (f" · {len(conflicts)} 组已有硬约束冲突" if conflicts else "")
+                                  + (" · 有到课建议" if note else "")
                                   + "。详情见「依据与未安排」。")
             explanation = [f"采用{STRATEGIES[strategy]}。学习预算 {budget} 分钟，可拆任务每段最多建议 {focus} 分钟，优先保留 {rest} 分钟休息。",
-                           reason, "", "硬约束：课程、考试、用户锁定时段、已确认安排与睡眠。",
+                           assessment.reason, "", "硬约束：课程、考试、用户锁定时段、已确认安排与睡眠。",
                            "软约束（偏好）：用餐、个人时间、专注后休息和可调整的时段偏好。"]
+            if note:
+                explanation.extend(("", "到课建议", note))
+            if self.recovery.isChecked() and assessment.shortfall >= 3600 and nap_window is None:
+                explanation.append("当前没有适合的短睡窗口，或当日已记录至少 20 分钟短睡。")
             if conflicts:
                 explanation.extend(("", "已有硬约束之间的冲突（仍全部保留）",
                                     *(f"• {left.title} / {right.title}" for left, right in conflicts)))
@@ -369,6 +383,7 @@ class PlanDialog(QDialog):
         for key, value in (("opens", self.opens.time().toString("HH:mm")), ("closes", self.closes.time().toString("HH:mm")),
                            ("focus", self.focus_minutes.value()), ("break", self.break_minutes.value()),
                            ("budget", self.budget.value()), ("meals", self.meals.isChecked()),
+                           ("recovery_advice", self.recovery.isChecked()),
                            ("personal", self.personal.value())):
             self.owner.settings.setValue(f"planner/{key}", value)
 

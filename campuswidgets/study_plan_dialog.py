@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from .adaptive_plan import ASSIGNMENT_PREFIX
 from .data import EXAM_KINDS, KINDS, WEEKDAYS
 from .interface_copy import confirm
 from .study_plan import calculate_review, save_review
@@ -34,14 +35,14 @@ def set_rows(table, records):
 
 
 class StudyLinkDialog(QDialog):
-    def __init__(self, rows, selected, auto_complete, parent):
+    def __init__(self, rows, selected, auto_complete, parent, *, assignments=()):
         super().__init__(parent)
-        self.setWindowTitle("关联备考待办")
+        self.setWindowTitle("关联专注任务")
         form = QFormLayout(self)
         self.tasks = QComboBox()
         self.tasks.setMinimumContentsLength(22)
         self.tasks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.tasks.addItem("不关联待办", None)
+        self.tasks.addItem("不关联任务", None)
         names = {row["id"]: row["title"] for row in rows if row["study_scope"]}
         for task in sorted((row for row in rows if row["starts_at"] and not row["completed_at"]),
                            key=lambda row: (row["starts_at"], row["title"])):
@@ -49,13 +50,17 @@ class StudyLinkDialog(QDialog):
             label = " · ".join(filter(None, (stamp, names.get(task["parent_id"]), task["title"])))
             self.tasks.addItem(label, task["id"])
             self.tasks.setItemData(self.tasks.count() - 1, label, Qt.ItemDataRole.ToolTipRole)
+        for block in assignments:
+            label = f"{block['start'][11:16]} · {block['title']}"
+            self.tasks.addItem(label, ASSIGNMENT_PREFIX + block["id"])
+            self.tasks.setItemData(self.tasks.count() - 1, label, Qt.ItemDataRole.ToolTipRole)
         self.tasks.setCurrentIndex(max(0, self.tasks.findData(selected)))
-        form.addRow("备考待办", self.tasks)
+        form.addRow("备考待办或今日作业安排", self.tasks)
         if self.tasks.count() == 1:
-            form.addRow(QLabel("暂无未完成的备考时段。"))
+            form.addRow(QLabel("暂无可关联的备考时段或已保存的今日作业安排。"))
         self.auto_complete = QCheckBox("专注自然结束后自动勾选此待办", checked=auto_complete if selected else True)
-        self.auto_complete.setEnabled(bool(self.tasks.currentData()))
-        self.tasks.currentIndexChanged.connect(lambda: self.auto_complete.setEnabled(bool(self.tasks.currentData())))
+        self.update_auto_complete()
+        self.tasks.currentIndexChanged.connect(self.update_auto_complete)
         form.addRow(self.auto_complete)
         actions = QHBoxLayout()
         actions.addStretch()
@@ -66,6 +71,10 @@ class StudyLinkDialog(QDialog):
         actions.addWidget(save)
         actions.addWidget(cancel)
         form.addRow(actions)
+
+    def update_auto_complete(self):
+        key = self.tasks.currentData()
+        self.auto_complete.setEnabled(bool(key and not key.startswith(ASSIGNMENT_PREFIX)))
 
 
 class StudyPlanDialog(QDialog):
