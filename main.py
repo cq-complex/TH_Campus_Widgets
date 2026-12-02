@@ -1818,15 +1818,37 @@ def verify_adaptive_planner(app, window, store):
         if window.window_order is not None:
             overlay = window.countdown_overlay
             overlay.minimize()
-            with patch.object(window.window_order, "foreground_fullscreen", return_value=True):
+            from campuswidgets.window_order import FullscreenWindow
+            fullscreen = FullscreenWindow(1, "borderless")
+            with (patch.object(window.window_order, "foreground_fullscreen", return_value=fullscreen),
+                  patch.object(window.window_order, "on_monitor", return_value=True),
+                  patch.object(window, "show_reminder_popup") as popup):
                 window.check_fullscreen()
                 app.processEvents()
                 if not all(widget.fullscreen_hidden for widget in (overlay, window.desktop_pet)) or overlay.isVisible():
                     raise RuntimeError("Fullscreen did not suppress both surfaces")
-            with patch.object(window.window_order, "foreground_fullscreen", return_value=False):
+                window.notify("全屏", "应静音")
+                if popup.called or not window.fullscreen_silent:
+                    raise RuntimeError("Fullscreen did not observe the quiet notification setting")
+                window.check_adaptive_notices(beginning, beginning)
+                window.update_countdowns(beginning, force=True)
+                if window.last_countdown_update != beginning:
+                    raise RuntimeError("Fullscreen incorrectly paused countdown updates")
+            with (patch.object(window.window_order, "foreground_fullscreen", return_value=None),
+                  patch.object(window, "notify") as delivered):
                 window.check_fullscreen()
+                window.check_adaptive_notices(beginning + timedelta(seconds=1), beginning + timedelta(seconds=1))
+                if delivered.called:
+                    raise RuntimeError("Outdated fullscreen planner reminders were played on exit")
                 if any(widget.fullscreen_hidden for widget in (overlay, window.desktop_pet)) or not overlay.minimized:
                     raise RuntimeError("Exiting fullscreen lost the user's minimized state")
+            with (patch.object(window.window_order, "foreground_fullscreen", return_value=fullscreen),
+                  patch.object(window.window_order, "on_monitor", side_effect=lambda handle, monitor: handle == int(overlay.winId()))):
+                window.check_fullscreen()
+                if not overlay.fullscreen_hidden or window.desktop_pet.fullscreen_hidden:
+                    raise RuntimeError("Fullscreen hiding ignored the surface's monitor")
+            with patch.object(window.window_order, "foreground_fullscreen", return_value=None):
+                window.check_fullscreen()
             overlay.reveal()
     finally:
         dialog.close()

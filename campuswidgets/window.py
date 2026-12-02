@@ -18,7 +18,7 @@ from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
 from .adaptive_dialog import PlanDialog
-from .adaptive_plan import fixed_constraints
+from .planning_context import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .calendar_schedule import quota_entries, schedule_range
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
@@ -630,9 +630,12 @@ class CampusWindow(QWidget):
         self.timer.timeout.connect(self.tick)
         self.timer.start()
         self.window_order = WindowsWindowOrder() if QApplication.platformName() == "windows" else None
-        self.fullscreen_hidden = False
+        self.fullscreen_silent = False
         self.fullscreen_action = self.toggle_action(
             "全屏时自动隐藏部件", settings.value("hide_widgets_fullscreen", True, type=bool), self.set_fullscreen_hiding
+        )
+        self.fullscreen_silent_action = self.toggle_action(
+            "全屏时静音提醒", settings.value("quiet_widgets_fullscreen", True, type=bool), self.set_fullscreen_silence
         )
         self.adaptive_reminder_action = self.toggle_action(
             "自适应日程提醒", settings.value("planner/reminders", True, type=bool), self.set_adaptive_reminders
@@ -717,7 +720,7 @@ class CampusWindow(QWidget):
     def show_tray_quota_result(self):
         if self.quota_tray_pending and not self.widgets.reader.pending:
             self.quota_tray_pending = False
-            if self.tray.isVisible():
+            if self.tray.isVisible() and not self.fullscreen_silent:
                 self.tray.showMessage("Codex 额度", self.widgets.quota_result())
 
     def check_quota_pet_sample(self):
@@ -834,13 +837,23 @@ class CampusWindow(QWidget):
         self.settings.setValue("hide_widgets_fullscreen", enabled)
         self.check_fullscreen()
 
+    def set_fullscreen_silence(self, enabled):
+        self.settings.setValue("quiet_widgets_fullscreen", enabled)
+        self.check_fullscreen()
+
     def check_fullscreen(self):
-        hidden = bool(self.fullscreen_action.isChecked() and self.window_order
-                      and self.window_order.foreground_fullscreen())
-        if hidden != self.fullscreen_hidden:
-            self.fullscreen_hidden = hidden
-            self.countdown_overlay.set_fullscreen_hidden(hidden)
-            self.desktop_pet.set_fullscreen_hidden(hidden)
+        hide = self.fullscreen_action.isChecked()
+        quiet = self.fullscreen_silent_action.isChecked()
+        fullscreen = self.window_order.foreground_fullscreen() if self.window_order and (hide or quiet) else None
+        silent = bool(fullscreen and quiet)
+        if silent != self.fullscreen_silent:
+            self.fullscreen_silent = silent
+            self.desktop_pet.set_fullscreen_silent(silent)
+            if silent and self.reminder_popup is not None:
+                self.reminder_popup.hide()
+        for widget in (self.countdown_overlay, self.desktop_pet):
+            hidden = bool(fullscreen and hide and self.window_order.on_monitor(int(widget.winId()), fullscreen.monitor))
+            widget.set_fullscreen_hidden(hidden)
 
     def set_adaptive_reminders(self, enabled):
         self.settings.setValue("planner/reminders", enabled)
@@ -1223,7 +1236,9 @@ class CampusWindow(QWidget):
         return sorted(entries, key=lambda row: (row.start, row.end or row.start, row.id)), dense
 
     def planning_constraints(self, day):
-        return fixed_constraints(self.store, day, self.sleep_plan(),
+        options = self.widgets.options
+        protected_sleep = time.fromisoformat(options.bedtime), time.fromisoformat(options.wake_time)
+        return fixed_constraints(self.store, day, protected_sleep,
                                  extra=(item for provider in self.planning_constraint_providers for item in provider(day)))
 
     def planning_suggestions(self, day):
@@ -1288,14 +1303,13 @@ class CampusWindow(QWidget):
         return False
 
     def adaptive_notice(self, cue, **values):
-        if self.adaptive_reminder_action.isChecked() and not self.fullscreen_hidden:
+        if self.adaptive_reminder_action.isChecked() and not self.fullscreen_silent:
             text = self.copy_text(f"plan.{cue}", **values)
             self.desktop_pet.speak_line(text)
             self.notify("自适应日程", text)
 
     def check_adaptive_notices(self, now, second):
-        if (self.adaptive_last_check == second or not self.adaptive_reminder_action.isChecked()
-                or self.fullscreen_hidden):
+        if self.adaptive_last_check == second or not self.adaptive_reminder_action.isChecked():
             return
         self.adaptive_last_check = second
         try:
@@ -2098,6 +2112,8 @@ class CampusWindow(QWidget):
             overlay.raise_()
 
     def notify(self, title, message, page=1):
+        if self.fullscreen_silent:
+            return
         self.notification_page = page
         tray_available = self.tray.isVisible() and self.tray.isSystemTrayAvailable() and self.tray.supportsMessages()
         if tray_available:
@@ -2107,7 +2123,7 @@ class CampusWindow(QWidget):
             self.show_reminder_popup(title, message)
 
     def show_reminder_popup(self, title, message):
-        if self.exiting:
+        if self.exiting or self.fullscreen_silent:
             return
         if self.reminder_popup is None:
             self.reminder_popup = QMessageBox()

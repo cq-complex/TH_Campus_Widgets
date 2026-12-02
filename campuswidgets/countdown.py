@@ -675,6 +675,8 @@ class CountdownOverlay(QWidget):
         self.drag_offset = None
         self.minimized = False
         self.fullscreen_hidden = False
+        self.fullscreen_was_visible = False
+        self.fullscreen_deferred_ids = set()
         self.events = []
         self.now = datetime.now()
         self.order = []
@@ -779,6 +781,9 @@ class CountdownOverlay(QWidget):
         self.geometry_changed.emit()
 
     def update_events(self, events, now):
+        if not self.fullscreen_hidden and self.fullscreen_deferred_ids:
+            if not events or any(event["id"] not in self.fullscreen_deferred_ids for event in events):
+                self.fullscreen_deferred_ids.clear()
         was_active = bool(self.events)
         anchor = self.events[self.range_start]["id"] if 0 < self.range_start < len(self.events) else None
         old_pomodoro = next((event for event in self.events if event["id"] == POMODORO_CARD_ID), None)
@@ -792,7 +797,8 @@ class CountdownOverlay(QWidget):
         if was_active != bool(events):
             self.availability_changed.emit(bool(events))
         if not events:
-            self.minimized = False
+            if was_active and not self.fullscreen_hidden:
+                self.minimized = False
             self.range_start = 0
         entries = [(event["id"], event.get("selector_name", event["name"])) for event in self.events]
         if entries != [(self.selector.itemData(i), self.selector.itemText(i)) for i in range(self.selector.count())]:
@@ -831,6 +837,7 @@ class CountdownOverlay(QWidget):
         self.hide()
 
     def reveal(self):
+        self.fullscreen_deferred_ids.clear()
         self.minimized = False
         self.render()
 
@@ -864,11 +871,15 @@ class CountdownOverlay(QWidget):
             return
         self.fullscreen_hidden = hidden
         if hidden:
+            self.fullscreen_was_visible = self.isVisible()
+            self.drag_offset = None
             self.selector.hidePopup()
+        elif not self.fullscreen_was_visible and not self.minimized:
+            self.fullscreen_deferred_ids = {event["id"] for event in self.events}
         self.render()
 
     def render(self):
-        if not self.events or self.minimized or self.fullscreen_hidden:
+        if not self.events or self.minimized or self.fullscreen_hidden or self.fullscreen_deferred_ids:
             self.hide()
             return
         position = self.custom_anchor if isinstance(self.custom_anchor, QPoint) else self.legacy_position

@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
 )
 
 from .adaptive_plan import (
-    BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, options_from_history,
-    overlapping, sleep_adjustments,
+    BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, strategy_limits,
 )
+from .planning_context import options_from_history, planning_tasks, sleep_adjustments
 from .interface_copy import exec_window_dialog, message
 
 
@@ -84,6 +84,7 @@ class PlanDialog(QDialog):
         self.saved = []
         self.fixed = []
         self.generation_day = None
+        self.explanation_summary = []
         self.setWindowTitle("自适应日程规划")
         screen = owner.screen().availableGeometry()
         self.resize(min(800, screen.width() - 32), min(650, screen.height() - 32))
@@ -120,12 +121,15 @@ class PlanDialog(QDialog):
         self.break_minutes = minute_field(self.setting_int("break", owner.widgets.pomodoro.durations["break"].value()), 1, 60)
         self.budget = minute_field(self.setting_int("budget", 240))
         self.meals = QCheckBox("预留午餐和晚餐", checked=owner.settings.value("planner/meals", True, type=bool))
+        self.personal = minute_field(self.setting_int("personal", 30), upper=180)
+        self.personal.setToolTip("为兴趣、社交、运动、娱乐或休息预留。0 表示由自己安排。")
         for label, controls in (("可用时段", (self.opens, self.closes)), ("专注与休息时长", (self.focus_minutes, self.break_minutes)),
                                 ("学习预算", (self.budget, self.meals))):
             row = QHBoxLayout()
             for widget in controls:
                 row.addWidget(widget)
             config.addRow(label, row)
+        config.addRow("个人时间（软偏好）", self.personal)
         plan.addLayout(config)
         self.replace = QCheckBox("保存时替换未锁定、尚未开始且允许重规划的建议")
         plan.addWidget(self.replace)
@@ -165,6 +169,8 @@ class PlanDialog(QDialog):
         routine_form.addRow("每天提前量", self.step)
         self.routine_output = QPlainTextEdit(readOnly=True)
         routine_form.addRow(self.routine_output)
+        self.explanations = QPlainTextEdit(readOnly=True)
+        tabs.addTab(self.explanations, "依据与未安排")
         tabs.addTab(routine, "提前调整作息")
         for control in (self.prepare, self.commute, self.step):
             control.valueChanged.connect(self.update_routine)
@@ -175,7 +181,7 @@ class PlanDialog(QDialog):
         self.date.dateChanged.connect(self.load)
         for signal in (self.strategy.currentIndexChanged, self.opens.timeChanged, self.closes.timeChanged,
                        self.budget.valueChanged, self.focus_minutes.valueChanged, self.break_minutes.valueChanged,
-                       self.meals.toggled, self.replace.toggled):
+                       self.meals.toggled, self.personal.valueChanged, self.replace.toggled):
             signal.connect(self.invalidate)
         owner.widgets.pomodoro.changed.connect(self.refresh_actual)
         owner.todo.changed.connect(self.refresh_actual)
@@ -211,7 +217,9 @@ class PlanDialog(QDialog):
         self.previews.clear()
         self.replace_ids.clear()
         self.generation_day = None
-        self.feedback.setText("可生成预览，勾选想保留的建议后再保存。")
+        self.feedback.setText("硬约束受保护。软偏好可在确认后调整。")
+        self.explanation_summary.clear()
+        self.explanations.setPlainText("生成预览后查看策略依据、每项安排的原因与全部未安排任务。")
         self.render()
 
     def load(self):
@@ -245,12 +253,15 @@ class PlanDialog(QDialog):
         for index, (_, row) in enumerate(sorted(rows, key=lambda item: item[0])):
             if isinstance(row, Constraint):
                 row_id = None
-                columns = ("", f"{row.start:%m-%d %H:%M}–{row.end:%H:%M}", row.title, "固定 / 已占用", "")
+                columns = ("", f"{row.start:%m-%d %H:%M}–{row.end:%H:%M}", row.title,
+                           "硬约束" if row.hard else "软偏好", "")
+                reason = row.reason
             elif isinstance(row, tuple):
                 i, block, checked = row
                 columns = ("", f"{block.start:%H:%M}–{block.end:%H:%M}", block.title,
                            f"待确认 · {BLOCK_KINDS[block.kind]}", "")
                 row_id = i
+                reason = block.reason
             else:
                 row_id = row["id"]
                 start, end = (datetime.fromisoformat(row[field]) for field in ("start", "end"))
@@ -258,7 +269,8 @@ class PlanDialog(QDialog):
                 if row_id in self.replace_ids:
                     source += " · 保存时替换"
                 if row["locked"]:
-                    source += " · 已锁定"
+                    source += " · 硬约束：已锁定"
+                reason = row["reason"]
                 if any(overlapping(start, end, item.start, item.end) for item in self.fixed):
                     source += " · 时间冲突"
                 focus = self.plans.focus(row_id) // 1000
@@ -274,6 +286,8 @@ class PlanDialog(QDialog):
                 columns = ("", f"{start:%H:%M}–{end:%H:%M}", row["title"], source, actual.strip(" ·"))
             for col, value in enumerate(columns):
                 item = QTableWidgetItem(value)
+                if reason:
+                    item.setToolTip(reason)
                 if col == 0 and isinstance(row, tuple):
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
@@ -319,22 +333,43 @@ class PlanDialog(QDialog):
                 strategy = suggested
             options = PlanningOptions(self.opens.time().toPython(), self.closes.time().toPython(),
                                       self.focus_minutes.value(), self.break_minutes.value(), self.budget.value(),
-                                      self.meals.isChecked())
-            blocks, deficits = build_plan(day, now, options, strategy, self.store.todos.rows(), busy,
-                                          reserved=reserved, suggestions=self.owner.planning_suggestions(day))
-            hint = f"{STRATEGIES[strategy]} · {len(blocks)} 项建议，{len(busy)} 项占用。{reason}"
-            if deficits:
-                hint += "\n" + "；".join(deficits[:4]) + (f"；另有 {len(deficits)-4} 项" if len(deficits)>4 else "")
-            self.feedback.setText(hint)
+                                      self.meals.isChecked(), self.personal.value())
+            tasks = planning_tasks(self.store.todos.rows(), reserved)
+            blocks, deficits = build_plan(day, now, options, strategy, tasks, busy,
+                                          suggestions=self.owner.planning_suggestions(day))
+            conflicts = [(left, right) for left, right in hard_conflicts(busy)
+                         if {left.reason, right.reason} != {"已记录睡眠", "受保护的作息睡眠"}]
+            budget, focus, rest = strategy_limits(options, strategy)
+            self.feedback.setText(f"{STRATEGIES[strategy]} · {len(blocks)} 项建议 · {len(deficits)} 项未完全安排"
+                                  + (f" · {len(conflicts)} 组已有硬约束冲突" if conflicts else "")
+                                  + "。详情见「依据与未安排」。")
+            explanation = [f"采用{STRATEGIES[strategy]}。学习预算 {budget} 分钟，可拆任务每段最多建议 {focus} 分钟，优先保留 {rest} 分钟休息。",
+                           reason, "", "硬约束：课程、考试、用户锁定时段、已确认安排与睡眠。",
+                           "软约束（偏好）：用餐、个人时间、专注后休息和可调整的时段偏好。"]
+            if conflicts:
+                explanation.extend(("", "已有硬约束之间的冲突（仍全部保留）",
+                                    *(f"• {left.title} / {right.title}" for left, right in conflicts)))
+            explanation.extend(("", "生成时未安排或只安排了一部分", *(item.text() for item in deficits)))
+            if not deficits:
+                explanation.append("暂无。")
+            self.explanation_summary = explanation
             self.previews = [(row, True) for row in blocks]
+            self.refresh_explanations()
             self.generation_day = day
             self.render()
         self.operation(preview)
 
+    def refresh_explanations(self):
+        lines = [*self.explanation_summary, "", "当前预览的时段选择依据"]
+        lines.extend(f"{block.start:%H:%M} · {block.title} · {block.reason}"
+                     for block, _ in sorted(self.previews, key=lambda item: item[0].start))
+        self.explanations.setPlainText("\n".join(lines))
+
     def save_preferences(self):
         for key, value in (("opens", self.opens.time().toString("HH:mm")), ("closes", self.closes.time().toString("HH:mm")),
                            ("focus", self.focus_minutes.value()), ("break", self.break_minutes.value()),
-                           ("budget", self.budget.value()), ("meals", self.meals.isChecked())):
+                           ("budget", self.budget.value()), ("meals", self.meals.isChecked()),
+                           ("personal", self.personal.value())):
             self.owner.settings.setValue(f"planner/{key}", value)
 
     def commit_preview(self):
@@ -348,16 +383,25 @@ class PlanDialog(QDialog):
         text = f"保存 {len(blocks)} 项安排"
         if self.replace_ids:
             text += f"，并替换 {len(self.replace_ids)} 项已保存的建议"
+        allowed = self.overridden_preferences(blocks)
+        if allowed:
+            text += "，并覆盖这些软偏好：" + "、".join(item.title for item in allowed)
         question = QMessageBox(QMessageBox.Icon.Question, "确认计划", text + "？",
                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         question.setDefaultButton(QMessageBox.StandardButton.No)
         if self.owner.exec_dialog(question) != QMessageBox.StandardButton.Yes:
             return
         def save():
-            self.plans.accept(self.day(), blocks, datetime.now(), self.constraints, replace_ids=self.replace_ids)
+            self.plans.accept(self.day(), blocks, datetime.now(), self.constraints, replace_ids=self.replace_ids,
+                              allowed_soft=allowed)
             self.save_preferences()
             self.changed()
         self.operation(save)
+
+    def overridden_preferences(self, blocks):
+        constraints = self.operation(self.constraints)
+        return tuple(item for item in constraints or () if not item.hard and any(
+            overlapping(block.start, block.end, item.start, item.end) for block in blocks))
 
     def changed(self):
         self.load()
@@ -375,7 +419,7 @@ class PlanDialog(QDialog):
             if row is None:
                 return
             block = PlanBlock(row["title"], row["kind"], datetime.fromisoformat(row["start"]),
-                              datetime.fromisoformat(row["end"]), row["task_id"])
+                              datetime.fromisoformat(row["end"]), row["task_id"], row["reason"])
         else:
             block = PlanBlock("", "other", datetime.combine(self.day(), time(12)), datetime.combine(self.day(), time(12,30)))
         dialog = QDialog(self)
@@ -397,16 +441,26 @@ class PlanDialog(QDialog):
                 return
             updated = replace(block, title=name.text().strip(), kind=kind.currentData(),
                               start=datetime.combine(self.day(), start.time().toPython()),
-                              end=datetime.combine(self.day(), finish.time().toPython()))
+                              end=datetime.combine(self.day(), finish.time().toPython()), reason="用户手动调整时段。")
             if not updated.title or updated.end <= updated.start:
                 message(self, "warning", "调整安排", "请输入名称，结束时间须晚于开始。")
                 return
             if type(key) is int:
                 self.previews[key] = updated, self.previews[key][1]
+                self.refresh_explanations()
                 self.render()
             else:
+                allowed = self.overridden_preferences([updated])
+                if allowed:
+                    question = QMessageBox(QMessageBox.Icon.Question, "覆盖软偏好",
+                                           "新时段与以下偏好重叠，继续保存？\n" + "、".join(item.title for item in allowed),
+                                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+                    question.setDefaultButton(QMessageBox.StandardButton.No)
+                    if self.owner.exec_dialog(question) != QMessageBox.StandardButton.Yes:
+                        return
+
                 def save():
-                    self.plans.edit(self.day(), updated, datetime.now(), self.constraints, key)
+                    self.plans.edit(self.day(), updated, datetime.now(), self.constraints, key, allowed_soft=allowed)
                     self.changed()
                 self.operation(save)
         finally:

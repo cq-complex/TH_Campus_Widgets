@@ -88,6 +88,9 @@ class DesktopPet(QWidget):
         self.bubble_deadline = 0
         self.bubble_queue = deque()
         self.fullscreen_hidden = False
+        self.fullscreen_silent = False
+        self.fullscreen_was_visible = False
+        self.fullscreen_deferred = False
         self.greeting_index = 0
         self.screen_frame_key = None
         self.screen_frame = QImage()
@@ -107,6 +110,7 @@ class DesktopPet(QWidget):
         if not options.bubbles:
             self.clear_bubble()
         if persist:
+            self.fullscreen_deferred = False
             self.options.save(self.settings)
             self.settings.sync()
         if not options.enabled:
@@ -132,6 +136,8 @@ class DesktopPet(QWidget):
         elif options.size_percent != previous.size_percent:
             self.resize_pet()
             self.move_pet(0)
+        if persist and self.timer.isActive() and not self.isVisible() and not self.fullscreen_hidden:
+            self.move_pet(0)
         if options != previous:
             self.options_changed.emit(options)
 
@@ -150,6 +156,9 @@ class DesktopPet(QWidget):
         self.frame = QImage()
         self.screen_frame = QImage()
         self.screen_frame_key = None
+        self.stop_sound()
+
+    def stop_sound(self):
         if winsound is not None and self.played_sound:
             try:
                 winsound.PlaySound(None, 0)
@@ -158,7 +167,8 @@ class DesktopPet(QWidget):
             self.played_sound = False
 
     def sound(self):
-        if winsound is None or not self.skin.sound or not self.skin.sound.is_file():
+        if (self.fullscreen_hidden or self.fullscreen_silent or winsound is None
+                or not self.skin.sound or not self.skin.sound.is_file()):
             return
         try:
             winsound.PlaySound(str(self.skin.sound), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
@@ -244,7 +254,7 @@ class DesktopPet(QWidget):
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
         blocked = obstacle is not None and QRect(x, y, self.width(), self.height()).intersects(obstacle)
-        if blocked or self.fullscreen_hidden:
+        if blocked or self.fullscreen_hidden or self.fullscreen_deferred:
             self.hide()
         elif not self.isVisible():
             self.show()
@@ -255,10 +265,26 @@ class DesktopPet(QWidget):
             return
         self.fullscreen_hidden = hidden
         if hidden:
+            self.fullscreen_was_visible = self.options.enabled and self.isVisible()
+            self.keys.clear()
+            self.pointer_start = self.pointer_offset = None
+            self.dragging = False
+            self.drag_motion.reset()
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.clear_bubble()
+            self.stop_sound()
             self.hide()
         elif self.timer.isActive():
-            self.move_pet(0)
+            self.fullscreen_deferred = not self.fullscreen_was_visible
+            if not self.fullscreen_deferred:
+                self.move_pet(0)
+
+    def set_fullscreen_silent(self, silent):
+        if self.fullscreen_silent != silent:
+            self.fullscreen_silent = silent
+            if silent:
+                self.clear_bubble()
+                self.stop_sound()
 
     def clear_bubble(self):
         self.bubble_queue.clear()
@@ -266,7 +292,7 @@ class DesktopPet(QWidget):
         self.bubble.hide()
 
     def speak(self, cue, **values):
-        if not self.options.bubbles or not self.timer.isActive() or self.fullscreen_hidden:
+        if not self.options.bubbles or not self.timer.isActive() or self.fullscreen_hidden or self.fullscreen_silent:
             return
         if cue == "interact":
             greeting = self.skin.line(cue, self.greeting_index)
@@ -277,7 +303,8 @@ class DesktopPet(QWidget):
             self.speak_line(self.skin.line(cue, **values))
 
     def speak_line(self, line):
-        if self.timer.isActive() and self.options.bubbles and not self.fullscreen_hidden and len(self.bubble_queue) < 8:
+        if (self.timer.isActive() and self.isVisible() and self.options.bubbles
+                and not self.fullscreen_silent and not self.fullscreen_hidden and len(self.bubble_queue) < 8):
             self.bubble_queue.append(line)
 
     def show_bubble(self, text):

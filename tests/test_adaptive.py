@@ -4,12 +4,12 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from campuswidgets.adaptive_plan import (
-    Constraint, PlanBlock, PlanningOptions, build_plan, fixed_constraints, options_from_history,
-    overlapping, sleep_adjustments,
+    Constraint, PlanBlock, PlanTask, PlanningOptions, build_plan, overlapping,
 )
+from campuswidgets.planning_context import fixed_constraints, options_from_history, planning_tasks, sleep_adjustments
 from campuswidgets.data import Store
 from campuswidgets.theme_engine import ENGINE
-from campuswidgets.window_order import covers_monitor
+from campuswidgets.window_order import covers_monitor, fullscreen_mode
 
 
 class AdaptivePlanTests(unittest.TestCase):
@@ -34,8 +34,8 @@ class AdaptivePlanTests(unittest.TestCase):
         second = self.task("题集", 120, priority=1, deadline=self.at(11))
         self.task("已过期", 20, deadline=self.at(7))
         fixed = [Constraint("考试", self.at(9), self.at(9, 30))]
-        source = self.store.todos.rows()
-        settings = PlanningOptions(time(8), time(20), 25, 5, 90, True)
+        source = planning_tasks(self.store.todos.rows(), {})
+        settings = PlanningOptions(time(8), time(20), 25, 5, 90, True, 0)
         blocks, missing = build_plan(self.day, self.now, settings, "normal", source, fixed)
         study = [block for block in blocks if block.task_id]
         self.assertEqual((study[0].task_id, study[0].minutes), (first, 45))
@@ -44,15 +44,15 @@ class AdaptivePlanTests(unittest.TestCase):
         self.assertTrue(all(block.end <= self.at(11) for block in study))
         self.assertEqual(sum(block.kind == "meal" for block in blocks), 2)
         self.assertTrue(any(block.kind == "rest" for block in blocks))
-        self.assertTrue(any("已过期" in line for line in missing))
+        self.assertTrue(any(item.title == "已过期" and "截止" in item.reason for item in missing))
         self.assertTrue(all(not overlapping(block.start, block.end, fixed[0].start, fixed[0].end) for block in blocks))
         self.assertTrue(all(left.end <= right.start for left, right in zip(blocks, blocks[1:])))
 
     def test_budget_recovery_keeps_fixed_events_and_accepts_provider_suggestions(self):
         item = self.task("可拆分复习", 100)
-        options = PlanningOptions(time(8), time(18), 25, 5, 80, False)
+        options = PlanningOptions(time(8), time(18), 25, 5, 80, False, 0)
         suggestions = [PlanBlock("生活活动", "other", self.at(9), self.at(9, 20))]
-        blocks, _ = build_plan(self.day, self.now, options, "recovery", self.store.todos.rows(), [],
+        blocks, _ = build_plan(self.day, self.now, options, "recovery", planning_tasks(self.store.todos.rows(), {}), [],
                                suggestions=suggestions)
         self.assertIn(suggestions[0], blocks)
         self.assertEqual(sum(block.minutes for block in blocks if block.task_id == item), 40)
@@ -142,3 +142,73 @@ class AdaptivePlanTests(unittest.TestCase):
         self.assertTrue(covers_monitor(RECT(-1920, 0, 0, 1080), screen))
         self.assertFalse(covers_monitor(RECT(-1920, 0, 0, 1040), screen))
         self.assertFalse(covers_monitor(RECT(-1900, 0, 0, 1080), screen))
+        self.assertIsNone(fullscreen_mode(screen, screen, caption=True))
+        self.assertIsNone(fullscreen_mode(screen, screen, process_name=r"C:\Apps\PowerToys.Peek.UI.exe"))
+        self.assertIsNone(fullscreen_mode(screen, screen, class_name="TaskListThumbnailWnd"))
+        self.assertIsNone(fullscreen_mode(screen, screen, class_name="Shell_SecondaryTrayWnd", exclusive=True))
+        self.assertIsNone(fullscreen_mode(screen, screen, cloaked=True))
+        self.assertEqual(fullscreen_mode(screen, screen), "borderless")
+        self.assertEqual(fullscreen_mode(RECT(-1900, 1, -3, 1000), screen, exclusive=True), "exclusive")
+
+    def test_typed_solver_keeps_cross_day_sleep_and_preference_and_explains_failure(self):
+        sleep = Constraint("睡眠", self.at(0) - timedelta(hours=2), self.at(8, 45), reason="跨日")
+        preference = Constraint("运动", self.at(8, 45), self.at(9), hard=False)
+        options = PlanningOptions(time(8), time(9, 20), 25, 5, 60, False, 0)
+        tasks = [PlanTask("a", "连续任务", 25, 2, splittable=False),
+                 PlanTask("b", "可拆任务", 10, 1)]
+        blocks, deficits = build_plan(self.day, self.now, options, "normal", tasks, (sleep, preference))
+        self.assertEqual(blocks[0].start, self.at(9))
+        self.assertIn("优先级普通", blocks[0].reason)
+        self.assertEqual(deficits[0].title, "连续任务")
+        self.assertIn("连续", deficits[0].reason)
+        blocked, deficits = build_plan(self.day, self.at(10), options, "normal", tasks, (sleep, preference))
+        self.assertFalse(blocked)
+        self.assertTrue(all("已无剩余可用时间" in row.reason for row in deficits))
+
+    def test_protected_sleep_spans_midnight_without_requiring_the_sleep_widget(self):
+        busy = fixed_constraints(self.store, self.day, (time(23, 30), time(7)))
+        self.assertTrue(all(item.hard for item in busy))
+        self.assertTrue(any(item.start.date() < self.day and item.end == self.at(7) for item in busy))
+        self.assertTrue(any(item.start == self.at(23, 30) and item.end.date() > self.day for item in busy))
+
+    def test_older_planner_undo_state_survives_schema_upgrade(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy.db"
+            store = Store(path)
+            row = PlanBlock("旧计划", "other", self.at(9), self.at(9, 20))
+            store.adaptive.accept(self.day, [row], self.now, lambda: [])
+            with store.db:
+                store.db.execute("UPDATE adaptive_undo SET added=json_remove(added, '$[0].reason')")
+                store.db.execute("ALTER TABLE adaptive_blocks DROP COLUMN reason")
+            store.db.close()
+            store = Store(path)
+            try:
+                self.assertEqual(store.adaptive.rows(self.day)[0]["reason"], "")
+                store.adaptive.undo(self.day, self.now, lambda: [])
+                self.assertFalse(store.adaptive.rows(self.day))
+            finally:
+                store.db.close()
+
+    def test_soft_override_cannot_bypass_hard_constraint_and_reason_survives_reopen(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "test.db"
+            store = Store(path)
+            soft = Constraint("运动偏好", self.at(9), self.at(9, 30), hard=False)
+            hard = Constraint("考试", self.at(10), self.at(11))
+            row = PlanBlock("个人活动", "other", self.at(9), self.at(9, 20), reason="用户确认覆盖软偏好")
+            with self.assertRaisesRegex(ValueError, "软偏好"):
+                store.adaptive.accept(self.day, [row], self.now, lambda: [soft, hard])
+            with self.assertRaisesRegex(ValueError, "硬约束"):
+                store.adaptive.edit(self.day, PlanBlock("冲突", "other", self.at(10), self.at(10, 20)),
+                                    self.now, lambda: [soft, hard], allowed_soft=[hard, soft])
+            store.adaptive.accept(self.day, [row], self.now, lambda: [soft, hard], allowed_soft=[soft])
+            store.db.close()
+            store = Store(path)
+            try:
+                self.assertEqual(store.adaptive.rows(self.day)[0]["reason"], row.reason)
+                store.adaptive.undo(self.day, self.now, lambda: [hard])
+                self.assertFalse(store.adaptive.rows(self.day))
+            finally:
+                store.db.close()

@@ -16,7 +16,7 @@ class AdaptiveStore:
             CREATE TABLE IF NOT EXISTS adaptive_blocks (
                 id TEXT PRIMARY KEY, day TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL,
                 start TEXT NOT NULL, end TEXT NOT NULL, task_id TEXT, origin TEXT NOT NULL,
-                locked INTEGER NOT NULL, completed_at TEXT
+                locked INTEGER NOT NULL, completed_at TEXT, reason TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS adaptive_day ON adaptive_blocks(day);
             CREATE TABLE IF NOT EXISTS adaptive_undo (
@@ -33,6 +33,9 @@ class AdaptiveStore:
             );
             CREATE TABLE IF NOT EXISTS adaptive_notices (id TEXT PRIMARY KEY);
         """)
+        if "reason" not in {row["name"] for row in db.execute("PRAGMA table_info(adaptive_blocks)")}:
+            with self.transaction():
+                db.execute("ALTER TABLE adaptive_blocks ADD COLUMN reason TEXT NOT NULL DEFAULT ''")
 
     def get(self, key):
         row = self.db.execute("SELECT * FROM adaptive_blocks WHERE id = ?", (key,)).fetchone()
@@ -60,13 +63,14 @@ class AdaptiveStore:
 
     @staticmethod
     def as_constraint(row):
-        return Constraint(row["title"], datetime.fromisoformat(row["start"]), datetime.fromisoformat(row["end"]))
+        reason = "用户锁定" if row["locked"] else "手动安排" if row["origin"] == "manual" else "已确认计划"
+        return Constraint(row["title"], datetime.fromisoformat(row["start"]), datetime.fromisoformat(row["end"]), reason=reason)
 
     def _insert(self, row):
         self.db.execute("""
-            INSERT INTO adaptive_blocks (id, day, title, kind, start, end, task_id, origin, locked, completed_at)
-            VALUES (:id, :day, :title, :kind, :start, :end, :task_id, :origin, :locked, :completed_at)
-        """, row)
+            INSERT INTO adaptive_blocks (id, day, title, kind, start, end, task_id, origin, locked, completed_at, reason)
+            VALUES (:id, :day, :title, :kind, :start, :end, :task_id, :origin, :locked, :completed_at, :reason)
+        """, {"reason": ""} | row)
 
     def _serialize(self, day, block, *, origin="auto", key=None):
         start, end = day_bounds(day)
@@ -82,15 +86,17 @@ class AdaptiveStore:
                 raise ValueError("安排超出关联待办的截止时间，请调整或重新生成。")
         return dict(id=key or str(uuid4()), day=day.isoformat(), title=block.title.strip()[:200],
                     kind=block.kind, start=block.start.isoformat(), end=block.end.isoformat(),
-                    task_id=block.task_id, origin=origin, locked=0, completed_at=None)
+                    task_id=block.task_id, origin=origin, locked=0, completed_at=None, reason=block.reason[:500])
 
-    def _check(self, rows, existing, constraints):
-        occupied = [*constraints, *(self.as_constraint(row) for row in existing)]
+    def _check(self, rows, existing, constraints, allowed_soft=()):
+        occupied = [*(item for item in constraints if item.hard or item not in allowed_soft),
+                    *(self.as_constraint(row) for row in existing)]
         for row in rows:
             candidate = self.as_constraint(row)
             for item in occupied:
                 if overlapping(candidate.start, candidate.end, item.start, item.end):
-                    raise ValueError(f"「{candidate.title}」和「{item.title}」时间冲突，请调整或重新生成。")
+                    label = "硬约束" if item.hard else "软偏好"
+                    raise ValueError(f"「{candidate.title}」和「{item.title}」时间冲突（{label}），请调整或重新生成。")
             occupied.append(candidate)
 
     def _write(self, day, added, removed):
@@ -100,7 +106,7 @@ class AdaptiveStore:
         self.db.execute("INSERT INTO adaptive_undo(day, added, removed) VALUES (?, ?, ?)",
                         (day.isoformat(), json.dumps(added), json.dumps(removed)))
 
-    def accept(self, day, blocks, now, constraints, *, replace_ids=()):
+    def accept(self, day, blocks, now, constraints, *, replace_ids=(), allowed_soft=()):
         with self.transaction():
             current = self.rows(day)
             removed = [row for row in current if row["id"] in replace_ids]
@@ -111,10 +117,10 @@ class AdaptiveStore:
             if any(block.start < now.replace(second=0, microsecond=0) for block in blocks):
                 raise ValueError("建议的开始时间已过去，请重新生成。")
             added = [self._serialize(day, block) for block in blocks]
-            self._check(added, (row for row in current if row["id"] not in replace_ids), constraints())
+            self._check(added, (row for row in current if row["id"] not in replace_ids), constraints(), allowed_soft)
             self._write(day, added, removed)
 
-    def edit(self, day, block, now, constraints, key=None):
+    def edit(self, day, block, now, constraints, key=None, *, allowed_soft=()):
         with self.transaction():
             old = self.get(key) if key else None
             if key and (old is None or old["day"] != day.isoformat() or self.protected(old, now)):
@@ -122,7 +128,7 @@ class AdaptiveStore:
             if block.start < now.replace(second=0, microsecond=0):
                 raise ValueError("请为手动安排选择尚未过去的时间。")
             row = self._serialize(day, block, origin="manual", key=key)
-            self._check([row], (item for item in self.rows(day) if item["id"] != key), constraints())
+            self._check([row], (item for item in self.rows(day) if item["id"] != key), constraints(), allowed_soft)
             self._write(day, [row], [old] if old else [])
 
     def set_lock(self, key, enabled):
@@ -142,7 +148,7 @@ class AdaptiveStore:
             ).fetchone()
             if revision is None:
                 raise ValueError("当天没有可撤销的操作。")
-            added, removed = json.loads(revision["added"]), json.loads(revision["removed"])
+            added, removed = ([{"reason": ""} | row for row in json.loads(revision[key])] for key in ("added", "removed"))
             if any((row := self.get(item["id"])) != item or self.protected(row, now) for item in added):
                 raise ValueError("本次操作中的安排已更改、锁定或开始，无法安全撤销。")
             ids = {item["id"] for item in added}
@@ -171,7 +177,8 @@ class AdaptiveStore:
             if row["locked"]:
                 label += " · 已锁定"
             yield ScheduleEntry(row["id"], row["title"], "plan_manual" if row["origin"] == "manual" else "plan_auto",
-                                datetime.fromisoformat(row["start"]), datetime.fromisoformat(row["end"]), label)
+                                datetime.fromisoformat(row["start"]), datetime.fromisoformat(row["end"]),
+                                " · ".join(filter(None, (label, row["reason"]))))
         for row in self.db.execute("""
             SELECT b.id, b.title, b.completed_at AS start, NULL AS end FROM adaptive_blocks b
                 WHERE completed_at >= ? AND completed_at < ?

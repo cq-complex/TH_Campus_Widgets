@@ -3,12 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .calendar_schedule import day_bounds, day_schedule, schedule_range
-from .sleep_analysis import sleep_summary
-
 STRATEGIES = {"normal": "常规安排", "lighter": "适度减负", "recovery": "优先恢复"}
 BLOCK_KINDS = {"study": "学习", "review": "复习", "meal": "用餐", "rest": "休息", "other": "生活"}
-POINT_MINUTES = {"exam": 90, "quiz": 30}
 
 
 @dataclass(frozen=True)
@@ -16,6 +12,19 @@ class Constraint:
     title: str
     start: datetime
     end: datetime
+    hard: bool = True
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class PlanTask:
+    id: str
+    title: str
+    minutes: int
+    priority: int
+    deadline: datetime | None = None
+    splittable: bool = True
+    kind: str = "study"
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,7 @@ class PlanBlock:
     start: datetime
     end: datetime
     task_id: str | None = None
+    reason: str = ""
 
     @property
     def minutes(self):
@@ -39,41 +49,42 @@ class PlanningOptions:
     break_minutes: int = 5
     study_budget: int = 240
     meals: bool = True
+    personal_minutes: int = 30
 
 
-def options_from_history(store, day, target):
-    first = day - timedelta(days=3)
-    records = store.sleep.records(first=first, last=day)
-    summary = sleep_summary(records, {}, first, day, target)
-    # Today's short naps alone do not stand in for last night's sleep.
-    days = [summary["daily"].get((day - timedelta(days=i)).isoformat(), {}) for i in range(4)]
-    latest = days[0]
-    if "start" not in latest:
-        return "normal", "昨夜主睡眠记录不足，可按普通日程生成。"
-    prior = [row["daily_sleep_seconds"] for row in days[1:] if "start" in row]
-    gap = target - latest["daily_sleep_seconds"]
-    fatigue = latest.get("fatigue")
-    irregular = any(summary[key] is not None and summary[key] >= 3600 for key in ("bedtime_spread", "wake_spread"))
-    recent_short = sum(total < target - 3600 for total in prior)
-    reasons = [f"昨夜所在日已记录 {latest['daily_sleep_seconds']//60} 分钟，目标 {target//60} 分钟",
-               f"前 3 日有主睡眠记录 {len(prior)} 天，其中比目标少逾 1 小时的有 {recent_short} 天"]
-    if fatigue is not None:
-        reasons.append(f"自评疲劳 {fatigue:g}/10")
-    if irregular:
-        reasons.append("近期入睡或起床时刻波动至少 1 小时")
-    if (gap >= 7200 and (recent_short >= 1 or (fatigue is not None and fatigue >= 7))
-            or fatigue is not None and fatigue >= 8 and recent_short >= 2):
-        mode = "recovery"
-    elif (gap >= 3600 or recent_short >= 2 or (fatigue is not None and fatigue >= 7)
-          or irregular and gap >= 1800):
-        mode = "lighter"
-    else:
-        mode = "normal"
-    return mode, "；".join(reasons) + "。这是可调整的日程建议。"
+@dataclass(frozen=True)
+class Unscheduled:
+    title: str
+    minutes: int
+    reason: str
+    priority: int | None = None
+
+    def text(self):
+        labels = ("低", "普通", "高")
+        rank = f" · 优先级{labels[self.priority]}" if self.priority is not None else ""
+        return f"{self.title}{rank} · 未安排 {self.minutes} 分钟 · {self.reason}"
+
+
+def strategy_limits(options, strategy):
+    budget_factor, focus_factor, minimum_break = {
+        "normal": (1, 1, 5), "lighter": (.75, .8, 8), "recovery": (.5, .6, 12)
+    }[strategy]
+    return (int(options.study_budget * budget_factor), max(5, int(options.focus_minutes * focus_factor)),
+            max(options.break_minutes, minimum_break))
 
 
 def overlapping(start, end, other_start, other_end):
     return start < other_end and other_start < end
+
+
+def hard_conflicts(constraints):
+    ordered = sorted((item for item in constraints if item.hard), key=lambda item: item.start)
+    for index, left in enumerate(ordered):
+        for right in ordered[index + 1:]:
+            if right.start >= left.end:
+                break
+            if left.end > left.start and right.end > right.start:
+                yield left, right
 
 
 def free_slots(start, end, constraints):
@@ -89,61 +100,53 @@ def free_slots(start, end, constraints):
         yield cursor, end
 
 
-def task_minutes(row, reserved=0):
-    estimate = row.get("estimate_minutes") or 0
-    if row.get("starts_at") and row.get("due_at"):
-        fixed = (datetime.fromisoformat(row["due_at"]) - datetime.fromisoformat(row["starts_at"])).total_seconds() // 60
-        estimate -= max(0, int(fixed))
-    return max(0, estimate - reserved)
-
-
-def build_plan(day, now, options, strategy, tasks, constraints, *, reserved=None, suggestions=()):
-    """Providers may supply fixed constraints or PlanBlock suggestions (e.g. meal planning)."""
+def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=()):
+    """Schedule typed tasks around hard constraints and honor soft intervals by default."""
+    if options.closes <= options.opens:
+        raise ValueError("可用时间结束须晚于开始。")
     start = max(datetime.combine(day, options.opens), now.replace(second=0, microsecond=0)
                 + timedelta(minutes=bool(now.second or now.microsecond)))
     end = datetime.combine(day, options.closes)
-    if options.closes <= options.opens:
-        raise ValueError("可用时间结束须晚于开始。")
-    budget_factor, focus_factor, minimum_break = {
-        "normal": (1, 1, 5), "lighter": (.75, .8, 8), "recovery": (.5, .6, 12)
-    }[strategy]
-    budget = int(options.study_budget * budget_factor)
-    focus = max(5, int(options.focus_minutes * focus_factor))
-    rest = timedelta(minutes=max(options.break_minutes, minimum_break))
-    constraints = list(constraints)
-    blocks = []
-    reserved = reserved or {}
+    budget, focus, break_minutes = strategy_limits(options, strategy)
+    pause = timedelta(minutes=break_minutes)
+    occupied = list(constraints)
+    blocks, deficits = [], []
+
+    def place(title, kind, length, first, last, reason):
+        for left, right in free_slots(first, last, occupied):
+            if right - left >= timedelta(minutes=length):
+                block = PlanBlock(title, kind, left, left + timedelta(minutes=length), reason=reason)
+                blocks.append(block)
+                occupied.append(block)
+                return
+        deficits.append(Unscheduled(title, length, "偏好窗口内没有足够的连续空闲时间"))
+
     for candidate in suggestions:
         if start <= candidate.start < candidate.end <= end and not any(
-                overlapping(candidate.start, candidate.end, block.start, block.end) for block in constraints):
+                overlapping(candidate.start, candidate.end, item.start, item.end) for item in occupied):
             blocks.append(candidate)
-            constraints.append(candidate)
+            occupied.append(candidate)
+        else:
+            deficits.append(Unscheduled(candidate.title, candidate.minutes, "建议时段超出可用时间或与已占用时段冲突"))
     if options.meals:
         for title, first, last in (("午餐", time(11, 30), time(14)), ("晚餐", time(17, 15), time(20))):
-            for left, right in free_slots(max(start, datetime.combine(day, first)), min(end, datetime.combine(day, last)), constraints):
-                if right - left >= timedelta(minutes=30):
-                    block = PlanBlock(title, "meal", left, left + timedelta(minutes=30))
-                    blocks.append(block)
-                    constraints.append(block)
-                    break
+            window = max(start, datetime.combine(day, first)), min(end, datetime.combine(day, last))
+            if window[0] < window[1]:
+                place(title, "meal", 30, *window, "软偏好：在用餐窗口内优先保留首个连续 30 分钟。")
+    if options.personal_minutes:
+        place("个人时间", "other", options.personal_minutes, start, end,
+              "软偏好：优先保留可用于兴趣、社交、运动或休息的连续时段。")
 
-    parents = {row["parent_id"] for row in tasks if row["parent_id"]}
-    pending = [row for row in tasks if not row["completed_at"] and row["id"] not in parents
-               and task_minutes(row, reserved.get(row["id"], 0)) > 0]
-    pending.sort(key=lambda row: (row.get("deadline_at") or row.get("due_at") or "9999",
-                                  -row.get("priority", 1), row["title"], row["id"]))
-    explanations = []
-    for row in pending:
-        deadline = row.get("deadline_at") or row.get("due_at")
-        cutoff = min(end, datetime.fromisoformat(deadline)) if deadline else end
-        remaining = task_minutes(row, reserved.get(row["id"], 0))
+    priority_labels = ("低", "普通", "高")
+    for task in sorted(tasks, key=lambda item: (item.deadline or datetime.max, -item.priority, item.title, item.id)):
+        cutoff = min(end, task.deadline) if task.deadline else end
+        remaining = task.minutes
         while remaining > 0 and budget > 0:
             selected = None
-            for left, right in free_slots(start, cutoff, constraints):
+            for left, right in free_slots(start, cutoff, occupied):
                 capacity = int((right - left).total_seconds() // 60)
-                minutes = min(remaining, focus, budget, capacity) if row.get("splittable", True) else remaining
-                if (minutes <= 0 or minutes > min(budget, capacity)
-                        or minutes < min(5, remaining, budget)):
+                minutes = min(remaining, focus, budget, capacity) if task.splittable else remaining
+                if not min(5, remaining, budget) <= minutes <= min(budget, capacity):
                     continue
                 selected = left, minutes
                 break
@@ -151,72 +154,34 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, reserved=None
                 break
             left, minutes = selected
             finish = left + timedelta(minutes=minutes)
-            block = PlanBlock(row["title"], "review" if row.get("exam_id") else "study", left, finish, row["id"])
+            cutoff_label = f"{task.deadline:%m-%d %H:%M}" if task.deadline else "未设截止"
+            allocation = "可拆分，单段目标上限" + str(focus) + "分钟" if task.splittable else "任务须连续完成"
+            reason = (f"优先级{priority_labels[task.priority]} · {cutoff_label}。按截止时间和优先级排序后，"
+                      f"选择可用的最早时段，避开保护与偏好时段。{allocation}。")
+            block = PlanBlock(task.title, task.kind, left, finish, task.id, reason)
             blocks.append(block)
-            constraints.append(block)
+            occupied.append(block)
             remaining -= minutes
             budget -= minutes
-            pause_end = min(end, finish + rest)
-            pause_end = min((other.start for other in constraints if finish <= other.start < pause_end), default=pause_end)
+            pause_end = min(end, finish + pause)
+            pause_end = min((item.start for item in occupied if finish <= item.start < pause_end), default=pause_end)
             if pause_end - finish >= timedelta(minutes=1):
-                pause = PlanBlock("专注后休息", "rest", finish, pause_end)
-                constraints.append(pause)
-                blocks.append(pause)
+                rest = PlanBlock("专注后休息", "rest", finish, pause_end,
+                                 reason=f"软偏好：为所选策略预留最多 {break_minutes} 分钟的休息。")
+                occupied.append(rest)
+                blocks.append(rest)
         if remaining:
-            explanations.append(f'{row["title"]} · 未排入 {remaining} 分钟')
-    return sorted(blocks, key=lambda block: block.start), explanations
-
-
-def fixed_constraints(store, day, sleep_plan, *, extra=()):
-    events = store.events()
-    kinds = {row["id"]: row["kind"] for row in events}
-    entries, dense = day_schedule(store, day, events=events, sleep_plan=sleep_plan)
-    if dense:
-        raise ValueError("重复事件过密，无法可靠判断当天的空闲时间。")
-    now_end = day_bounds(day)[1]
-    fixed = [Constraint(entry.title, entry.start, entry.end or (
-        entry.start + timedelta(minutes=POINT_MINUTES.get(kinds.get(entry.id), 1)))) for entry in entries]
-    day_start = day_bounds(day)[0]
-    for row in store.todos.rows():
-        if not row["starts_at"] or not row["due_at"] or row["completed_at"]:
-            continue
-        start, end = (datetime.fromisoformat(row[key]) for key in ("starts_at", "due_at"))
-        if start < now_end and end > day_start:
-            fixed.append(Constraint(row["title"], start, end))
-    return [*fixed, *extra]
-
-
-def sleep_adjustments(store, day, wake_time, goal_minutes, prepare_minutes, commute_minutes, step_minutes, *, days=7):
-    """Work backward from each morning's earliest fixed commitment, without writing settings."""
-    first = day_bounds(day + timedelta(days=1))[0]
-    last = first + timedelta(days=days)
-    events = [row for row in store.events() if not row.get("completed")
-              and (row["kind"] in ("quiz", "exam", "school") or row.get("planner_important"))]
-    entries, dense = schedule_range(store, first, last, events=events)
-    if dense:
-        return [], "重要事件中存在密集重复，无法可靠给出作息建议。"
-    lead = timedelta(minutes=prepare_minutes + commute_minutes)
-    required = {}
-    reasons = {}
-    for entry in entries:
-        morning = entry.start.date()
-        if first <= entry.start < last and morning not in required:
-            desired = entry.start - lead
-            normal = datetime.combine(morning, wake_time)
-            if desired < normal:
-                required[morning] = int((normal - desired).total_seconds() // 60)
-                reasons[morning] = entry.title
-    shifts = {}
-    for start_day, needed in required.items():
-        for offset in range(0, (start_day - day).days):
-            ahead = max(0, needed - offset * step_minutes)
-            date_at = start_day - timedelta(days=offset)
-            if ahead > shifts.get(date_at, (0, ""))[0]:
-                shifts[date_at] = ahead, reasons[start_day]
-    result = []
-    for date_at, (shift, title) in sorted(shifts.items()):
-        wake = datetime.combine(date_at, wake_time) - timedelta(minutes=shift)
-        result.append((date_at, wake - timedelta(minutes=goal_minutes), wake, title))
-    short_runway = any(shift > (start - day).days * step_minutes for start, shift in required.items())
-    note = "距部分安排较近，按当前每日提前量可能不足以渐进到位。可提前准备或调整通勤安排。" if short_runway else ""
-    return result, note
+            if task.deadline and task.deadline <= start:
+                reason = "截止时间早于可用时段"
+            elif cutoff <= start:
+                reason = "当天已无剩余可用时间"
+            elif not budget or not task.splittable and budget < remaining:
+                reason = "所选策略的学习预算不足"
+            elif not task.splittable:
+                reason = "截止前无足够连续空闲，任务不可拆分"
+            elif any(free_slots(start, cutoff, occupied)):
+                reason = "剩余空档太短"
+            else:
+                reason = "截止前的可用时段已被硬约束或生活偏好占用"
+            deficits.append(Unscheduled(task.title, remaining, reason, task.priority))
+    return sorted(blocks, key=lambda block: block.start), deficits
