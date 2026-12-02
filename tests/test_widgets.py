@@ -225,7 +225,6 @@ else:
         app = QCoreApplication.instance() or QCoreApplication([])
         loop = QEventLoop()
         reader = QuotaReader(app)
-        reader.retry.setInterval(20)
         reader.windows = [QuotaWindow("5 小时", 20, None)]
         reader.updated = datetime(2030, 1, 1)
         attempts, cached = [], []
@@ -250,6 +249,55 @@ else:
             self.assertEqual(cached, [20])
             self.assertEqual([row.remaining for row in reader.windows], [88])
             self.assertFalse(reader.pending)
+        finally:
+            timer.stop()
+            reader.clear()
+            reader.process.waitForFinished(3000)
+            reader.deleteLater()
+
+    def test_automatic_quota_retries_five_times_before_showing_error_and_uses_cached_voice(self):
+        from types import SimpleNamespace
+
+        from campuswidgets.widgets import WidgetsPanel
+
+        fixture = """
+import json, sys
+initial = json.loads(sys.stdin.readline())
+print(json.dumps({"id": initial["id"], "result": {}}), flush=True)
+sys.stdin.readline()
+query = json.loads(sys.stdin.readline())
+print(json.dumps({"id": query["id"], "error": {"message": "offline"}}), flush=True)
+"""
+        app = QCoreApplication.instance() or QCoreApplication([])
+        loop = QEventLoop()
+        reader = QuotaReader(app)
+        now = datetime(2030, 1, 1)
+        reader.windows = [QuotaWindow("5 小时", 82, None)]
+        reader.updated = now
+        statuses = []
+        def changed():
+            statuses.append((reader.pending, reader.status))
+            if not reader.pending:
+                loop.quit()
+        reader.changed.connect(changed)
+        timer = QTimer(singleShot=True, interval=10000)
+        timer.timeout.connect(loop.quit)
+        start = reader.process.start
+        try:
+            with (patch("campuswidgets.quota.codex_executable", return_value=sys.executable),
+                  patch.object(reader.process, "start", side_effect=lambda path, _: start(path, ["-u", "-c", fixture])) as launched):
+                timer.start()
+                QTimer.singleShot(0, lambda: reader.refresh(automatic=True))
+                loop.exec()
+            self.assertEqual(launched.call_count, 6)
+            self.assertEqual(sum("正在重试" in status for _, status in statuses), 5)
+            self.assertTrue(all(pending for pending, _ in statuses[:-1]))
+            self.assertIn("无法读取额度", statuses[-1][1])
+            panel = SimpleNamespace(reader=reader, tone="exusiai", sleep_copy=lambda: ("", "", "无缓存提示"))
+            display = WidgetsPanel.quota_text(panel, now)
+            self.assertIn(QUOTA_VOICES["exusiai"][0], display)
+            self.assertNotIn(QUOTA_VOICES["exusiai"][4], display)
+            self.assertIn("无法读取额度", display)
         finally:
             timer.stop()
             reader.clear()

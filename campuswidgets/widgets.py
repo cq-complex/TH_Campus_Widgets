@@ -151,9 +151,9 @@ class WidgetsPanel(QWidget):
 
     def refresh_quota(self):
         if self.options.quota_enabled:
-            self.refresh_quota_once()
+            self.refresh_quota_once(automatic=True)
 
-    def refresh_quota_once(self, *, at_reset=None):
+    def refresh_quota_once(self, *, at_reset=None, automatic=False):
         if self.reader.pending:
             return
         if self.options.quota_enabled:
@@ -162,7 +162,7 @@ class WidgetsPanel(QWidget):
             if due:
                 self.attempted_quota_resets.update(due)
                 self.timer.start(self.options.quota_interval * 1000)
-        self.reader.refresh(self.options.codex_path)
+        self.reader.refresh(self.options.codex_path, automatic=automatic)
 
     def quota_result(self):
         if self.reader.status:
@@ -194,7 +194,7 @@ class WidgetsPanel(QWidget):
             "当前账户暂不能使用包含额度。" if reader.restricted else "",
             f"上次成功查询 {stamp}",
             reader.status,
-            unavailable if reader.status and not reader.pending else messages[level],
+            messages[level],
             reset_note,
         )))
 
@@ -240,7 +240,7 @@ class WidgetsPanel(QWidget):
         if self.options.quota_enabled and not self.reader.pending:
             due = due_quota_resets(self.reader.windows, now, self.attempted_quota_resets)
             if due:
-                self.refresh_quota_once(at_reset=due)
+                self.refresh_quota_once(at_reset=due, automatic=True)
         second = now.replace(microsecond=0)
         if self.last_check == second:
             return None

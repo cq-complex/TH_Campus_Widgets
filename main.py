@@ -645,6 +645,12 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.apply_button.click()
+            for _ in range(10):
+                if not window.widgets.reader.pending:
+                    break
+                app.processEvents()
+            if window.widgets.reader.pending:
+                raise RuntimeError("Smoke test did not finish the automatic quota retries")
             window.widgets.reader.status = ""
             preferences.quota_refresh_button.click()
             if "找不到 Codex" not in preferences.quota_result.text():
@@ -1916,7 +1922,14 @@ def verify_planning_tools(app, window, store):
         window.timeline_overlay_action.setChecked(True)
         window.update_countdowns(simulated_midnight, force=True)
         window.countdown_overlay.reveal_entry(TIMELINE_CARD_ID)
-        mini = window.countdown_overlay.cards[TIMELINE_CARD_ID].timeline
+        timeline_card = window.countdown_overlay.cards[TIMELINE_CARD_ID]
+        mini = timeline_card.timeline
+        with patch.object(window, "exec_dialog", return_value=False) as opened:
+            timeline_card.timeline_open_button.click()
+            app.processEvents()
+            if not opened.called or not isinstance(opened.call_args.args[0], TimelineDialog):
+                raise RuntimeError("The desktop timeline button did not open the full timeline")
+        window.update_countdowns(simulated_midnight, force=True)
         if (mini.start.date() == mini.end.date() or
                 abs(mini.y(simulated_midnight) - (mini.y(mini.start) + mini.y(mini.end)) / 2) > 1):
             raise RuntimeError("Desktop timeline was not centered across midnight")

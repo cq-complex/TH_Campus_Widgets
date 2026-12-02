@@ -507,6 +507,7 @@ class CampusWindow(QWidget):
         self.countdown_overlay.todo_checked.connect(self.todo.set_completion, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.todo_activated.connect(self.open_overlay_todo, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.timeline_activated.connect(self.open_timeline_entry, Qt.ConnectionType.QueuedConnection)
+        self.countdown_overlay.timeline_open_requested.connect(self.show_timeline, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.pomodoro_todo_requested.connect(self.open_todo, Qt.ConnectionType.QueuedConnection)
         self.pages.addWidget(self.todo)
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)

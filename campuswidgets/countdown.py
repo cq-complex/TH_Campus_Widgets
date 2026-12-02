@@ -270,6 +270,8 @@ class CountdownCard(QFrame):
         if card_id == TIMELINE_CARD_ID:
             self.timeline = TimelineView(compact=True)
             layout.addWidget(self.timeline)
+            self.timeline_open_button = QPushButton("打开时间轴")
+            layout.addWidget(self.timeline_open_button, alignment=Qt.AlignmentFlag.AlignRight)
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
                                        {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗",
                                         TIMELINE_CARD_ID: "隐藏时间轴"}
@@ -644,6 +646,7 @@ class CountdownSelector(QComboBox):
 class CountdownOverlay(QWidget):
     complete = Signal(str, str)
     refresh_quota = Signal()
+    timeline_open_requested = Signal()
     pomodoro_action = Signal(str, str, int)
     todo_checked = Signal(str, bool)
     todo_activated = Signal(str)
@@ -899,6 +902,7 @@ class CountdownOverlay(QWidget):
                     card.todo_preview.todo_requested.connect(self.todo_activated)
                 if card.timeline is not None:
                     card.timeline.activated.connect(self.timeline_activated)
+                    card.timeline_open_button.clicked.connect(self.timeline_open_requested.emit)
             else:
                 card.update_clock(event, self.now, show_current_time=self.show_current_time)
             card.setFixedWidth(card_width)
