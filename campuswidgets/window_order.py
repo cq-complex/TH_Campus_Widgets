@@ -242,7 +242,7 @@ class WindowsWindowOrder:
                                                      ctypes.byref(rect), ctypes.sizeof(rect)) == 0
                         if visible or self.get_rect(window, ctypes.byref(rect)):
                             if rect.right - rect.left >= 64 and rect.bottom - rect.top >= 48:
-                                result.append((rect.left, rect.top, rect.right, rect.bottom))
+                                result.append((rect.left, rect.top, rect.right, rect.bottom, window))
             window = self.get_window(window, self.GW_HWNDNEXT)
         return result
 
@@ -276,6 +276,33 @@ class WindowsWindowOrder:
             # explicitly puts this window at the front of the normal group without focus.
             self.raise_without_focus(window)
             self.raise_without_focus(window, after=self.HWND_NOTOPMOST)
+
+    def keep_pet_above_taskbar(self, window, own_windows=(), *, force=False):
+        bounds = wintypes.RECT()
+        if not self.get_rect(window, ctypes.byref(bounds)):
+            return
+        candidate = self.get_top_window(None)
+        seen = set()
+        name = ctypes.create_unicode_buffer(256)
+        while candidate and candidate not in seen:
+            seen.add(candidate)
+            if candidate != window and self.overlaps(candidate, bounds):
+                name.value = ""
+                self.window_class(candidate, name, len(name))
+                if name.value.casefold() in ("shell_traywnd", "shell_secondarytraywnd"):
+                    if not force and candidate not in self.windows_above(window):
+                        return
+                    previous = self.get_window(candidate, self.GW_HWNDPREV)
+                    if previous != window:
+                        if not self.is_topmost(candidate):
+                            self.keep_below_topmost(window, own_windows, force=True)
+                        elif previous and self.is_topmost(previous):
+                            self.raise_without_focus(window, after=previous)
+                        else:
+                            self.raise_without_focus(window)
+                    return
+            candidate = self.get_window(candidate, self.GW_HWNDNEXT)
+        self.keep_below_topmost(window, own_windows, force=force)
 
     def is_topmost(self, window):
         return bool(self.get_style(window, self.GWL_EXSTYLE) & self.WS_EX_TOPMOST)

@@ -360,6 +360,7 @@ class SleepPage(QWidget):
         box.addWidget(self.table)
         for actions in (
             (("记录", lambda: self.edit(new=True)), ("编辑", self.edit), ("移入回收站", self.discard), ("单次分析", self.single)),
+            (("触发个性化建议", self.trigger_sleep_advice), ("触发评分建议", self.trigger_rating_advice)),
             (("每日评分", self.ratings), ("导入 JSON…", self.import_file), ("预览 / 导出 JSON…", self.export_range)),
         ):
             line = QHBoxLayout()
@@ -588,8 +589,7 @@ class SleepPage(QWidget):
                 return
             score = existing.get("sleep_score")
             if score is not None and score != previous_score:
-                level, _ = score_grade(score)
-                self.owner.desktop_pet.speak(f"rating_{level}", score=f"{score:g}")
+                self.rating_notice(date_key, score)
             dialog.accept()
 
         def discard():
@@ -609,6 +609,52 @@ class SleepPage(QWidget):
 
     def target(self):
         return min(1440, max(1, self.owner.settings.value("sleep/goal_minutes", 480, type=int)))
+
+    def advice_day(self):
+        key = self.selected()
+        return date.fromisoformat(self.rows[key]["end"][:10]) if key else date.today()
+
+    def deliver_sleep_notice(self, title, body, *, manual):
+        if manual:
+            self.owner.show_reminder_popup(title, body)
+        else:
+            self.owner.notify(title, body, page=self.owner.pages.indexOf(self))
+
+    def rating_notice(self, stamp, score, *, manual=False):
+        level, grade = score_grade(score)
+        self.owner.desktop_pet.speak(f"rating_{level}", score=f"{score:g}")
+        voice = self.owner.copy_text(f"sleep.analysis.score_{level}")
+        self.deliver_sleep_notice("睡眠评分建议", f"{stamp} · {score:g} 分 · {grade}\n{voice}", manual=manual)
+
+    def trigger_rating_advice(self):
+        stamp = self.advice_day().isoformat()
+        score = self.store.ratings().get(stamp, {}).get("sleep_score")
+        if score is None:
+            message(self, "information", "睡眠评分建议", f"{stamp} 暂无睡眠评分。")
+            return
+        self.rating_notice(stamp, score, manual=True)
+
+    def sleep_advice_notice(self, day, records, *, manual=False):
+        stamp = day.isoformat()
+        total = daily_sleep_totals(records)[stamp]
+        target = self.target() * 60
+        if total < target:
+            duration = display_duration(target - total)
+            self.owner.desktop_pet.speak("shortfall", duration=duration)
+            voice = self.owner.copy_text("routine.sleep_shortfall", duration=duration)
+        else:
+            kind = "long" if any(row["type"] == "long" for row in records) else "nap"
+            voice = self.owner.copy_text(f"sleep.analysis.{kind}")
+            self.owner.desktop_pet.speak_line(voice)
+        self.deliver_sleep_notice("睡眠目标提示", f"{stamp} · 已记录 {display_duration(total)}\n{voice}", manual=manual)
+
+    def trigger_sleep_advice(self):
+        day = self.advice_day()
+        records = list(self.store.records(first=day, last=day).values())
+        if not records:
+            message(self, "information", "睡眠目标提示", f"{day} 暂无睡眠记录。")
+            return
+        self.sleep_advice_notice(day, records, manual=True)
 
     def tell_pet(self, now):
         pet = self.owner.desktop_pet
@@ -633,13 +679,10 @@ class SleepPage(QWidget):
         if not any(row["type"] == "long" for row in completed):
             return
         total = daily_sleep_totals(completed)[stamp]
-        if (gap := self.target() * 60 - total) > 0:
-            duration = display_duration(gap)
-            pet.speak("shortfall", duration=duration)
+        if total < self.target() * 60:
+            self.sleep_advice_notice(day, completed)
             self.owner.settings.setValue("sleep/pet_reminded", stamp)
             self.owner.settings.sync()
-            self.owner.notify("睡眠目标提示", self.owner.copy_text("routine.sleep_shortfall", duration=duration),
-                              page=self.owner.pages.indexOf(self))
 
     def plan(self):
         dialog = QDialog(self)

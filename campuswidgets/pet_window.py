@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
 from .pet_bubble import PetBubble
-from .pet_motion import DragMotion, ShimejiMotion, fall_step, projectile_step, window_platforms
+from .pet_motion import DragMotion, ShimejiMotion, fall_step, follow_platform, projectile_step, window_platforms
 from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
@@ -72,6 +72,7 @@ class DesktopPet(QWidget):
         self.platform_key = None
         self.platform_deadline = 0
         self.platforms = ()
+        self.support = None
         self.pointer_start = None
         self.pointer_offset = None
         self.dragging = False
@@ -146,6 +147,7 @@ class DesktopPet(QWidget):
 
     def stop(self):
         self.timer.stop()
+        self.support = None
         self.clear_bubble()
         self.keys.clear()
         self.pointer_start = self.pointer_offset = None
@@ -227,12 +229,17 @@ class DesktopPet(QWidget):
         if self.level is None:
             self.level = safe_floor
             self.position = floor_low + (floor_high - floor_low) * 0.18
+        half = self.width() / 2
+        platforms = self.visible_platforms(screen, contact, floor)
+        if self.throw_velocity is None and self.fall_speed == 0:
+            moved = follow_platform(self.support, self.position + half, platforms)
+            if moved is not None:
+                centered, self.level = moved
+                self.position = centered - half
         on_floor = self.level >= safe_floor and self.fall_speed == 0
         if on_floor and self.throw_velocity is None:
             low, high, floor = floor_low, floor_high, safe_floor
         self.position = max(low, min(high, self.position))
-        half = self.width() / 2
-        platforms = self.visible_platforms(screen, contact, floor)
         bounds = dict(left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor)
         if self.throw_velocity is not None:
             advance = self.shimeji.advance if self.options.shimeji_motion else projectile_step
@@ -261,6 +268,10 @@ class DesktopPet(QWidget):
             if proposed.intersects(obstacle):
                 self.level = safe_floor
                 self.position = max(floor_low, min(floor_high, self.position))
+        self.support = None
+        if self.throw_velocity is None and self.fall_speed == 0 and self.level < floor:
+            self.support = next((edge for edge in platforms if edge.window is not None
+                                 and edge.y == self.level and edge.contains(self.position + half)), None)
         draw_x, draw_y = self.position, self.level
         if self.options.shimeji_motion and (self.throw_velocity is not None or self.level < floor):
             velocity = self.throw_velocity or (0, self.fall_speed)
@@ -492,6 +503,7 @@ class DesktopPet(QWidget):
         if not self.dragging:
             self.release_keys()
             self.dragging = True
+            self.support = None
             self.throw_velocity = None
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         screen = QApplication.screenAt(point) or self.current_screen()

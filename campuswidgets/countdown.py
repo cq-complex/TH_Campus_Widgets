@@ -248,6 +248,9 @@ class CountdownCard(QFrame):
         layout.addWidget(self.details)
         layout.addWidget(self.quota_rings)
         layout.addWidget(self.quota_countdown)
+        self.departure_value = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="departureDigits")
+        layout.addWidget(self.departure_value)
+        self.departure_value.hide()
         self.next_course = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True)
         layout.addWidget(self.next_course)
         self.other_progress = DeadlineProgress()
@@ -379,6 +382,7 @@ class CountdownCard(QFrame):
     def update_clock(self, event, now, *, show_current_time=True):
         self.record = event
         self.now = now
+        self.departure_value.hide()
         phase = event.get("event_phase")
         prefix = {"start": "距开始 · ", "end": "距结束 · "}.get(phase, "")
         self.title.setText(prefix + event["name"])
@@ -445,7 +449,10 @@ class CountdownCard(QFrame):
         if event.get("travel_minutes") and phase != "end":
             departure = target - timedelta(minutes=event["travel_minutes"])
             left = seconds_left(now, departure)
-            self.next_course.setText(f"距出发 {duration_text(left)} · {departure:%H:%M:%S}" if left else "已到出发时间")
+            self.departure_value.setText(f"距出发 {duration_text(left)}" if left else "已到出发时间")
+            self.departure_value.setStyleSheet("color: #e9474b;" if color else "")
+            self.departure_value.show()
+            self.next_course.setText(f"出发时间  {departure:%Y-%m-%d %H:%M:%S}")
             self.next_course.setStyleSheet("")
             self.next_course.show()
             buffer = event.get("color_seconds", URGENT_SECONDS) - 60 * event["travel_minutes"]

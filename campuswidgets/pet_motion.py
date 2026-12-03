@@ -114,6 +114,8 @@ class Platform:
     left: float
     right: float
     y: float
+    window: int | None = None
+    origin: float = 0.0
 
     def contains(self, x):
         return self.left <= x < self.right
@@ -126,8 +128,9 @@ def window_platforms(rectangles, screen, ratio, top, floor):
     result = []
     foreground = []
     origin_x, origin_y, logical_width, _ = screen
-    for x1, y1, x2, y2 in rectangles:
-        left = max(origin_x, origin_x + (x1 - origin_x) / ratio)
+    for x1, y1, x2, y2, *identity in rectangles:
+        frame_left = origin_x + (x1 - origin_x) / ratio
+        left = max(origin_x, frame_left)
         right = min(origin_x + logical_width, origin_x + (x2 - origin_x) / ratio)
         y = origin_y + (y1 - origin_y) / ratio
         bottom = origin_y + (y2 - origin_y) / ratio
@@ -140,9 +143,23 @@ def window_platforms(rectangles, screen, ratio, top, floor):
                     visible = [(a, b) for start, end in visible
                                for a, b in ((start, min(end, cover_left)), (max(start, cover_right), end))
                                if a < b]
-            result.extend(Platform(a, b, y) for a, b in visible if b - a >= 8)
+            window = identity[0] if identity else None
+            result.extend(Platform(a, b, y, window, frame_left if window is not None else 0.0)
+                          for a, b in visible if b - a >= 8)
         foreground.append((left, y, right, bottom))
     return tuple(result)
+
+
+def follow_platform(support, x, platforms):
+    """Keep the contact point at the same offset on the same window."""
+    if support is None or support.window is None:
+        return None
+    for edge in platforms:
+        if edge.window == support.window:
+            moved_x = x + edge.origin - support.origin
+            if edge.contains(moved_x):
+                return moved_x, edge.y
+    return None
 
 
 def fall_step(y, speed, x, elapsed, platforms, floor):

@@ -12,7 +12,7 @@ from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QColor, QImage, QImageReader
 
 from campuswidgets.pet_assets import PET_TEXTS, asset_hash, pet_skins, promotion_fallbacks, read_pet_lines, read_skin
-from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, projectile_step, window_platforms
+from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, follow_platform, projectile_step, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
@@ -416,6 +416,35 @@ class DesktopPetTests(unittest.TestCase):
         self.assertGreaterEqual(y, 40)
         self.assertFalse(landed)
         self.assertTrue(projectile_step(149, 345, 800, 450, 0.08, (), **bounds)[-1])
+
+    def test_supported_pet_follows_window_identity_and_frame_offset(self):
+        screen = (0, 0, 800, 600)
+        old, = window_platforms([(0, 300, 400, 500, 42)], screen, 1, 50, 560)
+        moved = window_platforms([(80, 160, 480, 360, 42)], screen, 1, 50, 560)
+        self.assertEqual(follow_platform(old, 110, moved), (190, 160))
+        replaced = window_platforms([(80, 160, 480, 360, 43)], screen, 1, 50, 560)
+        self.assertIsNone(follow_platform(old, 110, replaced))
+        covered = window_platforms([(170, 100, 260, 230, 43), (80, 160, 480, 360, 42)], screen, 1, 50, 560)
+        self.assertIsNone(follow_platform(old, 110, covered))
+
+    def test_normal_pet_inserts_above_shell_bar_below_other_topmost_windows(self):
+        from unittest.mock import Mock
+        from campuswidgets.window_order import WindowsWindowOrder
+
+        order = WindowsWindowOrder.__new__(WindowsWindowOrder)
+        order.get_rect = lambda *_: True
+        order.get_top_window = lambda *_: 10
+        order.get_window = lambda key, relation: (
+            {10: 20, 20: 30}.get(key) if relation == order.GW_HWNDNEXT else {20: 10}.get(key))
+        order.overlaps = lambda *_: True
+        order.is_topmost = lambda key: key in (10, 20)
+        names = {10: "Tool", 20: "Shell_SecondaryTrayWnd"}
+        def window_class(key, buffer, size):
+            buffer.value = names.get(key, "")
+        order.window_class = window_class
+        order.raise_without_focus = Mock()
+        order.keep_pet_above_taskbar(30, force=True)
+        order.raise_without_focus.assert_called_once_with(30, after=10)
 
     def test_window_edges_use_display_origin_and_skip_covered_segments(self):
         screen = (-1920, 0, 1280, 720)

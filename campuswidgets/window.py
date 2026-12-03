@@ -943,7 +943,7 @@ class CampusWindow(QWidget):
         own = set(handles)
         for handle in handles:
             if self.settings.value("pet/topmost_mode", "full") == "normal":
-                self.window_order.keep_below_topmost(handle, own, force=force)
+                self.window_order.keep_pet_above_taskbar(handle, own, force=force)
             elif force or self.window_order.needs_raise(handle, own):
                 self.window_order.raise_without_focus(handle)
 

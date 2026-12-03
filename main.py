@@ -256,7 +256,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if card.next_course.isHidden() or not card.other_progress.isHidden():
                 raise RuntimeError("Departure clock or progress had the wrong visibility outside the red interval")
             card.update_clock(travel_record, due - timedelta(seconds=90))
-            if ("距出发 00:00:30" not in card.next_course.text() or card.other_progress.isHidden()
+            if ("距出发 00:00:30" not in card.departure_value.text() or due.strftime("%Y-%m-%d") not in card.next_course.text()
+                    or card.other_progress.isHidden()
                     or card.other_progress.bar.value() != 30 or card.other_progress.bar.maximum() != 60):
                 raise RuntimeError("Departure countdown or progress did not match travel time")
             card.update_clock(dict(travel_record, travel_minutes=0), now)
@@ -1187,6 +1188,18 @@ def verify_sleep_management(app, window):
     key = page.store.save(record)
     editor.deleteLater()
     window.switch(SLEEP_PAGE)
+    page.refresh(key)
+    stamp = record["end"][:10]
+    with (patch.object(page, "target", return_value=480),
+          patch.object(page.store, "ratings", return_value={stamp: {"sleep_score": 95}}),
+          patch.object(window.desktop_pet, "speak") as pet,
+          patch.object(window, "show_reminder_popup") as popup):
+        page.trigger_sleep_advice()
+        if pet.call_args.args != ("shortfall",) or stamp not in popup.call_args.args[1]:
+            raise RuntimeError("The sleep advice action did not replay the selected day's reminder")
+        page.trigger_rating_advice()
+        if pet.call_args.args != ("rating_a",) or "95 分" not in popup.call_args.args[1]:
+            raise RuntimeError("The sleep rating action did not replay the selected day's rating")
     page.tab.setCurrentIndex(1)
     app.processEvents()
     if "主睡眠 1 天" not in page.report.toPlainText() or not page.plot.values:
@@ -1670,13 +1683,13 @@ def verify_companion_movement(app, window, preferences):
         app.processEvents()
         x, y = native(*probe.frameGeometry().getRect()[:2])
         if not any(abs(left - x) <= 20 and abs(top - y) <= 20
-                   for left, top, _, _ in real_platforms()):
+                   for left, top, *_ in real_platforms()):
             raise RuntimeError("Windows window enumeration did not expose a visible application frame")
         probe.hide()
         probe.deleteLater()
     first = native(center.x() - 130, platform_top)
     last = native(center.x() + 170, platform_top + 150)
-    pet.platform_rectangles = lambda: [(*first, *last)]
+    pet.platform_rectangles = lambda: [(*first, *last, 42)]
     pet.platform_deadline = 0
 
     def drag_and_release(*, momentum):
@@ -1717,6 +1730,17 @@ def verify_companion_movement(app, window, preferences):
         QTest.keyRelease(pet, Qt.Key.Key_Right)
         if pet.position <= start or pet.direction != 1 or pet.keys:
             raise RuntimeError("Holding and releasing a direction key did not move the selected companion")
+        previous_x = pet.position
+        shifted_first = native(center.x() - 106, platform_top - 25)
+        shifted_last = native(center.x() + 194, platform_top + 125)
+        pet.platform_rectangles = lambda: [(*shifted_first, *shifted_last, 42)]
+        pet.platform_deadline = 0
+        pet.move_pet(0, elapsed=0.05)
+        if abs(pet.level - (platform_top - 25)) > 1 or abs(pet.position - previous_x - 24) > 1:
+            raise RuntimeError("The seated pet did not follow the window upwards and sideways")
+        pet.platform_rectangles = lambda: [(*first, *last, 42)]
+        pet.platform_deadline = 0
+        pet.move_pet(0, elapsed=0.05)
         pet.platform_rectangles = lambda: ()
         pet.platform_deadline = 0
         pet.move_pet(0, elapsed=0.05)
