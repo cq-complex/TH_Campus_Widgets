@@ -150,6 +150,39 @@ def window_platforms(rectangles, screen, ratio, top, floor):
     return tuple(result)
 
 
+def resolve_overlay(old_x, old_y, x, y, obstacle, width, height, contact, low, high, ceiling, floor):
+    """Resolve a desktop obstacle in left-edge and foot-anchor coordinates."""
+    left, top, w, h = obstacle
+    left -= width
+    right = left + width + w
+    top -= height - contact
+    bottom = top + height + h
+    if old_y <= top < y:
+        at_top = old_x + (x - old_x) * (top - old_y) / (y - old_y)
+        if left < at_top < right:
+            return at_top, top, False, "top"
+    if y < bottom <= old_y:
+        at_bottom = old_x + (x - old_x) * (bottom - old_y) / (y - old_y)
+        if left < at_bottom < right:
+            return at_bottom, bottom, False, "bottom"
+    for side in (left, right):
+        if (old_x <= left < x and side == left) or (x < right <= old_x and side == right):
+            at_side = old_y + (y - old_y) * (side - old_x) / (x - old_x)
+            if top < at_side < bottom:
+                return side, y, True, None
+    if not (left < x < right and top < y < bottom):
+        return x, y, False, None
+    # A manual drop can start inside the region. Pick the closest reachable edge.
+    escapes = [(left, y, True, None, low <= left <= high),
+               (right, y, True, None, low <= right <= high),
+               (x, top, False, "top", ceiling <= top <= floor),
+               (x, bottom, False, "bottom", ceiling <= bottom <= floor)]
+    reachable = [item for item in escapes if item[-1]]
+    if reachable:
+        return min(reachable, key=lambda item: abs(item[0] - x) + abs(item[1] - y))[:4]
+    return x, y, False, None
+
+
 def follow_platform(support, x, platforms):
     """Keep the contact point at the same offset on the same window."""
     if support is None or support.window is None:

@@ -357,6 +357,13 @@ class SettingsDialog(QDialog):
         self.pet_motion.setCurrentIndex(int(options.shimeji_motion))
         self.pet_motion.setToolTip("Shimeji 风格会在抛出和下落时加入空气阻力。")
         form.addRow("抛出／下落方式", self.pet_motion)
+        self.pet_actions_mode = QComboBox()
+        self.pet_actions_mode.addItems(("原有动作", "Shimeji 风格动作"))
+        self.pet_actions_mode.setCurrentIndex(int(options.shimeji_actions))
+        self.pet_actions_mode.setToolTip("在落地后按权重选择站立、坐下、行走或奔跑，到边缘可先坐下再移动。")
+        form.addRow("移动与动作模式", self.pet_actions_mode)
+        self.pet_run = QCheckBox("启用奔跑（动画与移动均为 2 倍速）", checked=options.run_enabled)
+        form.addRow(self.pet_run)
         form.addRow(QLabel("左键选中后，← / → 移动，↑ 站立，↓ 坐下。", wordWrap=True))
         self.pet_thumbnail = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.pet_thumbnail.setFixedHeight(110)
@@ -381,6 +388,8 @@ class SettingsDialog(QDialog):
             self.pet_throw.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             self.pet_motion.setEnabled(self.pet_throw.isEnabled())
             self.pet_follow_window.setEnabled(self.pet_throw.isEnabled())
+            self.pet_actions_mode.setEnabled(self.pet_throw.isEnabled())
+            self.pet_run.setEnabled(bool(skin and "move" in skin.clips and self.pet_enabled.isChecked()))
             if skin:
                 ratio = self.pet_thumbnail.devicePixelRatioF()
                 size = round(106 * ratio)
@@ -412,6 +421,7 @@ class SettingsDialog(QDialog):
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
             shimeji_motion=self.pet_motion.currentIndex() == 1, follow_window=self.pet_follow_window.isChecked(),
+            run_enabled=self.pet_run.isChecked(), shimeji_actions=self.pet_actions_mode.currentIndex() == 1,
         )
 
     def save_pet(self):

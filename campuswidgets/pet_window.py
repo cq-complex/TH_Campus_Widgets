@@ -13,8 +13,9 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .pet_assets import pet_skins
 from .pet_bubble import PetBubble
-from .pet_motion import DragMotion, ShimejiMotion, fall_step, follow_platform, projectile_step, window_platforms
-from .pet_state import ONE_SHOTS, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
+from .pet_motion import (DragMotion, Platform, ShimejiMotion, fall_step, follow_platform,
+                         projectile_step, resolve_overlay, window_platforms)
+from .pet_state import LOCOMOTION, ONE_SHOTS, RUN_FACTOR, PetOptions, PetState, in_sleep_period, pet_size_percent, walk_step
 from .theme_engine import ENGINE
 
 DRAW_SCALE = 0.72
@@ -110,6 +111,8 @@ class DesktopPet(QWidget):
         self.options = options
         if options.shimeji_motion != previous.shimeji_motion:
             self.shimeji.remainder = 0.0
+        if not options.run_enabled and self.timer.isActive() and self.state.state == "run":
+            self.request("relax")
         if not options.follow_window:
             self.support = None
         if not options.throw_on_release:
@@ -126,6 +129,8 @@ class DesktopPet(QWidget):
             self.stop()
             self.skin = skin
             self.available = set(skin.clips)
+            if "move" in self.available:
+                self.available.add("run")
             self.state = PetState(monotonic())
             self.position = None
             self.level = None
@@ -249,10 +254,13 @@ class DesktopPet(QWidget):
             if moved is not None:
                 centered, self.level = moved
                 self.position = centered - half
-        on_floor = self.level >= safe_floor and self.fall_speed == 0
-        if on_floor and self.throw_velocity is None:
-            low, high, floor = floor_low, floor_high, safe_floor
+        if obstacle is not None:
+            overlay_y = obstacle.top() - self.height() + contact
+            if work.top() + contact <= overlay_y < floor:
+                overlay_edge = Platform(obstacle.left() - half, obstacle.right() + 1 + half, overlay_y)
+                platforms = (*platforms, overlay_edge)
         self.position = max(low, min(high, self.position))
+        previous_x, previous_y = self.position, self.level
         bounds = dict(left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor)
         if self.throw_velocity is not None:
             advance = self.shimeji.advance if self.options.shimeji_motion else projectile_step
@@ -267,7 +275,30 @@ class DesktopPet(QWidget):
                 self.direction = keyboard
                 self.position = max(low, min(high, self.position + keyboard * distance))
             elif distance:
-                self.position, self.direction = walk_step(self.position, self.direction, distance, low, high)
+                walk_low, walk_high = low, high
+                if self.options.shimeji_actions:
+                    edge = next((item for item in platforms if item.y == self.level
+                                 and item.contains(self.position + half)), None)
+                    if edge is not None:
+                        edge_low = max(low, edge.left - half)
+                        edge_high = min(high, edge.right - half - 1)
+                        if edge_low <= edge_high:
+                            walk_low, walk_high = edge_low, edge_high
+                fraction = self.state.target_fraction if self.options.shimeji_actions else None
+                if fraction is None:
+                    self.position, self.direction = walk_step(self.position, self.direction, distance, walk_low, walk_high)
+                else:
+                    target = walk_low + fraction * max(0, walk_high - walk_low)
+                    delta = target - self.position
+                    self.direction = 1 if delta >= 0 else -1
+                    if abs(delta) <= distance:
+                        self.position = target
+                        if self.state.arrive(monotonic(), self.options, self.available):
+                            self.direction = 1 if fraction < .5 else -1
+                        else:
+                            self.state.idle(monotonic())
+                    else:
+                        self.position += self.direction * distance
             if self.options.shimeji_motion and self.level < floor:
                 _, self.level, _, self.fall_speed, _ = self.shimeji.advance(
                     self.position + half, self.level, 0, self.fall_speed, elapsed, platforms,
@@ -276,11 +307,20 @@ class DesktopPet(QWidget):
             else:
                 self.level, self.fall_speed = fall_step(self.level, self.fall_speed, self.position + half, elapsed,
                                                        platforms, floor)
-        if self.level >= floor and obstacle is not None:
-            proposed = QRect(round(self.position), round(self.level) - contact, self.width(), self.height())
-            if proposed.intersects(obstacle):
-                self.level = safe_floor
-                self.position = max(floor_low, min(floor_high, self.position))
+        if obstacle is not None:
+            self.position, self.level, wall, vertical = resolve_overlay(
+                previous_x, previous_y, self.position, self.level, obstacle.getRect(),
+                self.width(), self.height(), contact, low, high, work.top() + contact, floor)
+            if wall and not keyboard and distance:
+                self.direction = -self.direction
+                if self.options.shimeji_actions and self.state.target_fraction is not None:
+                    if not self.state.arrive(monotonic(), self.options, self.available):
+                        self.state.idle(monotonic())
+            if vertical:
+                self.fall_speed = 0.0
+            if self.throw_velocity is not None and (wall or vertical):
+                vx, vy = self.throw_velocity
+                self.throw_velocity = None if vertical == "top" else (0 if wall else vx, 0 if vertical else vy)
         self.support = None
         if self.options.follow_window and self.throw_velocity is None and self.fall_speed == 0 and self.level < floor:
             self.support = next((edge for edge in platforms if edge.window is not None
@@ -290,11 +330,13 @@ class DesktopPet(QWidget):
             velocity = self.throw_velocity or (0, self.fall_speed)
             draw_x, draw_y = self.shimeji.display_position(draw_x + half, draw_y, *velocity, platforms, **bounds)
             draw_x -= half
+            if obstacle is not None:
+                draw_x, draw_y, *_ = resolve_overlay(self.position, self.level, draw_x, draw_y, obstacle.getRect(),
+                                                       self.width(), self.height(), contact, low, high, work.top() + contact, floor)
         x, y = round(draw_x), round(draw_y) - contact
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
-        blocked = obstacle is not None and QRect(x, y, self.width(), self.height()).intersects(obstacle)
-        if blocked or self.fullscreen_hidden or self.fullscreen_deferred:
+        if self.fullscreen_hidden or self.fullscreen_deferred:
             self.hide()
         elif not self.isVisible():
             self.show()
@@ -377,11 +419,14 @@ class DesktopPet(QWidget):
             self.frame = QImage()
             self.update()
             return
-        reader = QImageReader(str(self.skin.clips[action]))
+        asset = "move" if action == "run" else action
+        reader = QImageReader(str(self.skin.clips[asset]))
         frame = reader.read()
         # Cache frames retain their native dimensions even when mixed skins use a larger logical canvas.
-        if frame.isNull() or not frame.hasAlphaChannel() or (frame.width(), frame.height()) != self.skin.native_sizes[action]:
+        if frame.isNull() or not frame.hasAlphaChannel() or (frame.width(), frame.height()) != self.skin.native_sizes[asset]:
             self.available.discard(action)
+            if asset == "move":
+                self.available.difference_update(LOCOMOTION)
             logging.warning("Unusable companion clip: %s/%s", self.skin.id, action)
             if action != "relax":
                 self.state.idle(now)
@@ -391,28 +436,36 @@ class DesktopPet(QWidget):
                 self.update()
             return
         self.reader, self.frame = reader, frame
-        self.next_frame = now + max(0.010, reader.nextImageDelay() / 1000)
+        self.next_frame = now + self.frame_delay(reader)
         self.update()
 
+    def frame_delay(self, reader):
+        return max(0.010, reader.nextImageDelay() / 1000) / (RUN_FACTOR if self.clip == "run" else 1)
+
     def advance_animation(self, now):
-        reader = self.reader
-        if reader is None or now < self.next_frame:
-            return
-        if not reader.canRead():
-            if self.clip in ONE_SHOTS:
-                self.state.animation_ended(now)
-            self.set_animation(self.state.state, now)
-            return
-        frame = reader.read()
-        if frame.isNull():
-            self.available.discard(self.clip)
-            self.state.idle(now)
-            self.set_animation("relax", now)
-            return
-        self.frame = frame
-        elapsed = max(0.010, reader.nextImageDelay() / 1000)
-        self.next_frame = max(now - 0.05, self.next_frame) + elapsed
-        self.update()
+        budget = 3 if self.clip == "run" else 1
+        for _ in range(budget):
+            reader = self.reader
+            if reader is None or now < self.next_frame:
+                return
+            scheduled = max(now - 0.05, self.next_frame)
+            if not reader.canRead():
+                if self.clip in ONE_SHOTS:
+                    self.state.animation_ended(now)
+                    scheduled = now
+                self.set_animation(self.state.state, scheduled)
+                continue
+            frame = reader.read()
+            if frame.isNull():
+                self.available.discard(self.clip)
+                if self.clip in LOCOMOTION:
+                    self.available.difference_update(LOCOMOTION)
+                self.state.idle(now)
+                self.set_animation("relax", now)
+                return
+            self.frame = frame
+            self.next_frame = scheduled + self.frame_delay(reader)
+            self.update()
 
     def sleeping_hours(self, now):
         routine = self.routine()
@@ -433,10 +486,11 @@ class DesktopPet(QWidget):
         if self.pointer_start is not None and self.options.shimeji_motion:
             cursor = QCursor.pos()
             self.shimeji.sample_cursor(now, cursor.x(), cursor.y())
+        grounded = self.level is not None and self.fall_speed == 0 and self.throw_velocity is None
         if self.keys:
             self.state.last_interaction = now
         elif self.pointer_start is None:
-            self.state.tick(now, self.sleeping_hours(datetime.now()), self.options, self.available)
+            self.state.tick(now, self.sleeping_hours(datetime.now()), self.options, self.available, grounded=grounded)
         if self.clip != self.state.state:
             self.set_animation(self.state.state, now)
         else:
@@ -444,12 +498,17 @@ class DesktopPet(QWidget):
         if self.pointer_start is None:
             direction = int(Qt.Key.Key_Right in self.keys) - int(Qt.Key.Key_Left in self.keys)
             distance = 0
-            if direction or (not self.keys and self.state.state == "move"):
-                distance = self.skin.walk_speed * elapsed * (KEY_WALK_MULTIPLIER if direction else 1)
+            automatic = not self.keys and self.state.state in LOCOMOTION
+            if direction or (automatic and (grounded or not self.options.shimeji_actions or self.state.manual_action)):
+                pace = RUN_FACTOR if self.state.state == "run" else 1
+                distance = self.skin.walk_speed * elapsed * pace * (KEY_WALK_MULTIPLIER if direction else 1)
+            facing = self.direction
             self.move_pet(distance, elapsed=elapsed, keyboard=direction)
+            if self.direction != facing:
+                self.update()
 
     def request(self, action):
-        if not self.timer.isActive():
+        if not self.timer.isActive() or (action == "run" and not self.options.run_enabled):
             return
         if action == "interact":
             self.speak(action)
@@ -478,7 +537,7 @@ class DesktopPet(QWidget):
             bounds = QRect((self.width() - size.width()) // 2, self.height() - size.height(),
                            size.width(), size.height())
         else:
-            x, y, width, height = self.skin.frames[self.clip]
+            x, y, width, height = self.skin.frames["move" if self.clip == "run" else self.clip]
             sx, sy = self.width() / self.skin.size[0], self.height() / self.skin.size[1]
             bounds = QRectF(x * sx, y * sy, width * sx, height * sy)
             dpi = self.devicePixelRatioF()
@@ -611,10 +670,10 @@ class DesktopPet(QWidget):
     def contextMenuEvent(self, event):
         menu = QMenu(self.skin.label, self)
         menu.addSection(self.skin.label)
-        for action, label in (("relax", "站立"), ("move", "行走"), ("interact", "交互"),
+        for action, label in (("relax", "站立"), ("move", "行走"), ("run", "奔跑"), ("interact", "交互"),
                               ("sit", "坐下"), ("sleep", "睡觉"), ("special", "特殊动作")):
             item = menu.addAction(label)
-            item.setEnabled(action == "relax" or action in self.available)
+            item.setEnabled(action == "relax" or (action in self.available and (action != "run" or self.options.run_enabled)))
             item.triggered.connect(lambda _, key=action: self.request(key))
         menu.addSeparator()
         size_menu = QMenu("桌宠大小", menu)

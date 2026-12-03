@@ -3,6 +3,8 @@
 from dataclasses import asdict, dataclass
 from random import Random
 
+RUN_FACTOR = 2.0
+LOCOMOTION = ("move", "run")
 ONE_SHOTS = frozenset(("interact", "special"))
 MAX_IDLE_SECONDS = 24 * 3600
 MIN_PET_SIZE = 50
@@ -27,6 +29,8 @@ class PetOptions:
     throw_on_release: bool = True
     shimeji_motion: bool = False
     follow_window: bool = True
+    run_enabled: bool = False
+    shimeji_actions: bool = False
 
     @classmethod
     def load(cls, settings):
@@ -64,21 +68,27 @@ class PetState:
         self.last_interaction = now
         self.next_special = now + self.rng.uniform(70, 150)
         self.state = "relax"
+        self.target_fraction = None
+        self.sit_at_target = False
         self.deadline = now + self.rng.uniform(8, 16)
         self.manual_sleep = False
         self.manual_action = False
 
     def idle(self, now):
         self.state = "relax"
+        self.target_fraction = None
+        self.sit_at_target = False
         self.deadline = now + self.rng.uniform(8, 16)
         self.manual_sleep = False
         self.manual_action = False
 
     def begin(self, action, now, *, manual=False):
         self.state = action
+        self.target_fraction = None
+        self.sit_at_target = False
         self.manual_action = manual
         self.manual_sleep = manual and action == "sleep"
-        if action == "move":
+        if action in LOCOMOTION:
             self.deadline = now + self.rng.uniform(6, 12)
         elif action == "sit":
             self.deadline = now + self.rng.uniform(12, 24)
@@ -103,7 +113,15 @@ class PetState:
         if self.state in ONE_SHOTS:
             self.idle(now)
 
-    def tick(self, now, sleeping_hours, options, available):
+    def arrive(self, now, options, available):
+        if not options.shimeji_actions or self.state not in LOCOMOTION or self.manual_action:
+            return False
+        if self.sit_at_target and options.auto_sit and "sit" in available:
+            self.begin("sit", now)
+            return True
+        return False
+
+    def tick(self, now, sleeping_hours, options, available, *, grounded=True):
         if self.state in ONE_SHOTS:
             return
         sleeping = options.auto_sleep and sleeping_hours and "sleep" in available
@@ -114,19 +132,36 @@ class PetState:
         if sleeping and now - self.last_interaction >= options.sleep_idle:
             self.begin("sleep", now)
             return
-        if self.state == "move" and not (self.manual_action or options.auto_walk):
+        if self.state == "run" and not options.run_enabled:
+            self.idle(now)
+        elif self.state in LOCOMOTION and not (self.manual_action or options.auto_walk):
             self.idle(now)
         elif self.state == "sit" and not (self.manual_action or options.auto_sit):
             self.idle(now)
         elif now >= self.deadline:
             if self.state != "relax":
+                if grounded and self.arrive(now, options, available):
+                    return
                 self.idle(now)
                 return
-            choices = [action for action, enabled in (
-                ("move", options.auto_walk), ("sit", options.auto_sit),
-                ("special", options.auto_special and now >= self.next_special),
+            if options.shimeji_actions and not grounded:
+                return
+            choices = [(action, weight) for action, enabled, weight in (
+                ("move", options.auto_walk, 100), ("run", options.auto_walk and options.run_enabled, 100),
+                ("sit", options.auto_sit, 200), ("special", options.auto_special and now >= self.next_special, 50),
             ) if enabled and action in available]
+            if options.shimeji_actions:
+                choices.append(("relax", 200))
             if choices:
-                self.begin(self.rng.choice(choices), now)
+                actions, weights = zip(*choices)
+                action = self.rng.choices(actions, weights=weights)[0] if options.shimeji_actions else self.rng.choice(actions)
+                if action == "relax":
+                    self.idle(now)
+                else:
+                    self.begin(action, now)
+                    if options.shimeji_actions and action in LOCOMOTION:
+                        self.deadline = now + 90
+                        self.sit_at_target = options.auto_sit and "sit" in available and self.rng.random() < .5
+                        self.target_fraction = self.rng.choice((.06, .94)) if self.sit_at_target else self.rng.uniform(.05, .95)
             else:
                 self.idle(now)

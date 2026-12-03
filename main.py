@@ -1836,6 +1836,43 @@ def verify_companion_movement(app, window, preferences):
             raise RuntimeError("Shimeji mode did not produce a straight fixed-step drop with throwing disabled")
         preferences.pet_motion.setCurrentIndex(0)
         preferences.pet_throw.setChecked(True)
+        preferences.pet_run.setChecked(True)
+        preferences.pet_actions_mode.setCurrentIndex(1)
+        preferences.apply_button.click()
+        pet.request("run")
+        if not pet.options.shimeji_actions or pet.clip != "run" or pet.reader is None:
+            raise RuntimeError("The Shimeji action mode or manual run could not be enabled")
+        run_delay = pet.frame_delay(pet.reader)
+        pet.request("move")
+        if abs(pet.frame_delay(pet.reader) - 2 * run_delay) > .0001:
+            raise RuntimeError("Running did not use twice the walking animation rate")
+        preferences.pet_run.setChecked(False)
+        preferences.pet_actions_mode.setCurrentIndex(0)
+        preferences.apply_button.click()
+        pet.request("relax")
+        pet.request("run")
+        if pet.clip != "relax":
+            raise RuntimeError("The disabled run action could still start")
+        from unittest.mock import patch
+        fake_overlay = QRect(center.x() - 110, platform_top + 25, 220, 110)
+        for _mode in (False, True):
+            preferences.pet_motion.setCurrentIndex(int(_mode))
+            preferences.apply_button.click()
+            pet.platform_rectangles = lambda: ()
+            pet.platform_deadline = 0
+            pet.throw_velocity = None
+            pet.position = center.x() - pet.width() / 2
+            pet.level = fake_overlay.top() - pet.height() + pet.contact_height() - 30
+            pet.fall_speed = 0
+            with patch.object(pet, "obstacle", return_value=fake_overlay):
+                for _ in range(12):
+                    pet.move_pet(0, elapsed=.05)
+                    if not pet.isVisible():
+                        raise RuntimeError("Companion disappeared while falling towards the countdown")
+                expected = fake_overlay.top() - pet.height() + pet.contact_height()
+                if abs(pet.level - expected) > 1 or abs(pet.position + pet.width() / 2 - center.x()) > 1:
+                    raise RuntimeError("Companion did not land above the countdown without shifting sideways")
+        preferences.pet_motion.setCurrentIndex(0)
         preferences.apply_button.click()
     finally:
         pet.platform_rectangles, pet.platform_frame = real_platforms, real_frame

@@ -12,7 +12,7 @@ from PySide6.QtCore import QRect, QSettings
 from PySide6.QtGui import QColor, QImage, QImageReader
 
 from campuswidgets.pet_assets import PET_TEXTS, asset_hash, pet_skins, promotion_fallbacks, read_pet_lines, read_skin
-from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, follow_platform, projectile_step, window_platforms
+from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, follow_platform, projectile_step, resolve_overlay, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
 from campuswidgets.pet_window import walking_area
@@ -445,6 +445,34 @@ class DesktopPetTests(unittest.TestCase):
         order.raise_without_focus = Mock()
         order.keep_pet_above_taskbar(30, force=True)
         order.raise_without_focus.assert_called_once_with(30, after=10)
+
+    def test_overlay_collision_keeps_pet_visible_at_real_edges(self):
+        bounds = ((300, 200, 160, 250), 80, 100, 75, 0, 800, 75, 500)
+        self.assertEqual(resolve_overlay(350, 150, 350, 190, *bounds), (350, 175, False, "top"))
+        self.assertEqual(resolve_overlay(200, 420, 240, 420, *bounds), (220, 420, True, None))
+        self.assertEqual(resolve_overlay(350, 480, 350, 380, *bounds), (460, 380, True, None))
+        underside = ((300, 200, 160, 180), 80, 100, 75, 0, 800, 75, 500)
+        self.assertEqual(resolve_overlay(350, 480, 350, 430, *underside), (350, 455, False, "bottom"))
+
+    def test_shimeji_auto_run_is_grounded_and_can_end_in_sit(self):
+        from unittest.mock import Mock
+
+        rng = Mock(wraps=Random(42))
+        rng.choices.return_value = ["run"]
+        rng.random.return_value = .25
+        pet = PetState(0, rng)
+        available = {"relax", "move", "sit", "run"}
+        options = PetOptions(auto_walk=True, auto_sit=True, shimeji_actions=True, run_enabled=True)
+        pet.tick(17, False, options, available, grounded=False)
+        self.assertEqual(pet.state, "relax")
+        pet.tick(18, False, options, available)
+        self.assertEqual(pet.state, "run")
+        self.assertIn(pet.target_fraction, (.06, .94))
+        self.assertTrue(pet.arrive(25, options, available))
+        self.assertEqual(pet.state, "sit")
+        pet.begin("run", 26)
+        pet.tick(27, False, replace(options, run_enabled=False), available)
+        self.assertEqual(pet.state, "relax")
 
     def test_window_edges_use_display_origin_and_skip_covered_segments(self):
         screen = (-1920, 0, 1280, 720)
