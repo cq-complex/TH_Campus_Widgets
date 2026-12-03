@@ -11,6 +11,9 @@ KINDS = {"meal": "饮食", "water": "饮用水", "drink": "其他饮品", "caffe
 NUTRIENTS = {"能量": "kcal", "蛋白质": "g", "碳水化合物": "g", "脂肪": "g", "膳食纤维": "g",
              "糖": "g", "钠": "mg", "咖啡因": "mg"}
 BEVERAGES = {"coffee": "咖啡", "tea": "茶", "energy": "能量饮料", "other": "其他"}
+FOOD_TYPES = {"other": "其他", "main": "主食", "side": "菜品", "snack": "零食",
+              "drink": "饮料", "bento": "便当", "fruit": "水果"}
+KJ_PER_KCAL = 4.184
 SOURCES = ("未知", "食品包装", "官方营养数据", "公开数据库", "用户估算")
 MEAL_WINDOWS = {"breakfast": ("06:00", "10:00", 30), "lunch": ("11:30", "14:00", 30),
                 "dinner": ("17:15", "20:00", 30)}
@@ -52,7 +55,8 @@ def clean_food(food):
         nutrients.append([label, measure, optional_number(value)])
     return dict(name=name, brand=str(food.get("brand", "")).strip(), unit=unit, base=base, amount=amount,
                 source=source, reference=str(food.get("reference", "")).strip(), nutrients=nutrients,
-                favorite=bool(food.get("favorite")))
+                favorite=bool(food.get("favorite")),
+                food_type=food.get("food_type") if food.get("food_type") in FOOD_TYPES else "other")
 
 
 def clean_row(kind, row):
@@ -96,7 +100,11 @@ def known_totals(rows):
             components += 1
         for item in row["items"]:
             components += 1
-            for key, value in intake(item).items():
+            nutrients = intake(item)
+            energy_kj = nutrients.pop(("能量", "kJ"), None)
+            if ("能量", "kcal") not in nutrients and energy_kj is not None:
+                nutrients["能量", "kcal"] = energy_kj / KJ_PER_KCAL
+            for key, value in nutrients.items():
                 values[key] += value
                 counts[key] += 1
         if row["caffeine"] is not None or (row["kind"] in ("caffeine", "drink") and not row["items"]):
@@ -188,12 +196,16 @@ class NutritionStore:
         return row["id"]
 
     def delete(self, kind, key, now):
+        self.delete_many(kind, (key,), now)
+
+    def delete_many(self, kind, keys, now):
         with self.transaction():
-            row = self.db.execute("SELECT payload FROM nutrition_rows WHERE kind=? AND id=?", (kind, key)).fetchone()
-            if row:
-                record = json.loads(row[0])
-                self.archive(kind, record["name"], {"record": record}, now)
-                self.db.execute("DELETE FROM nutrition_rows WHERE id=?", (key,))
+            for key in dict.fromkeys(keys):
+                row = self.db.execute("SELECT payload FROM nutrition_rows WHERE kind=? AND id=?", (kind, key)).fetchone()
+                if row:
+                    record = json.loads(row[0])
+                    self.archive(kind, record["name"], {"record": record}, now)
+                    self.db.execute("DELETE FROM nutrition_rows WHERE id=?", (key,))
 
     def restore(self, kind, row):
         if self.db.execute("SELECT 1 FROM nutrition_rows WHERE id=?", (row["id"],)).fetchone():

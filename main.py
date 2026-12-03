@@ -1193,8 +1193,31 @@ def verify_nutrition(window):
     food.base.setText("100")
     food.amount.setText("150")
     food.standard["蛋白质", "g"].setText("3")
+    food.energy_unit.setCurrentIndex(food.energy_unit.findData("kJ"))
+    food.energy.setText("418.4")
+    food.food_type.setCurrentIndex(food.food_type.findData("drink"))
     spec = food.collect()
+    if spec["food_type"] != "drink" or ["能量", "kJ", 418.4] not in spec["nutrients"]:
+        raise RuntimeError("Food editor lost the selected energy unit or food type")
+    first = page.store.save(TYPES[1], spec)
+    second = page.store.save(TYPES[1], dict(spec, name="测试饮料"))
     food.deleteLater()
+    page.refresh()
+    page.food_manage.setChecked(True)
+    table = page.tables[TYPES[1]]
+    from PySide6.QtCore import QItemSelectionModel
+    for index, row in enumerate(page.visible_rows[TYPES[1]]):
+        if row["id"] in (first, second):
+            table.selectionModel().select(table.model().index(index, 0),
+                                          QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+    with patch.object(window, "exec_dialog", return_value=False) as preview:
+        page.preview_foods()
+        import json
+        from PySide6.QtWidgets import QPlainTextEdit
+        data = json.loads(preview.call_args.args[0].findChild(QPlainTextEdit).toPlainText())
+        if {row["id"] for row in data[TYPES[1]]} != {first, second}:
+            raise RuntimeError("Batch food preview did not show the selected JSON")
+    page.food_manage.setChecked(False)
     editor = EntryEditor(page, {"items": [spec]})
     editor.name.setText("测试早餐")
     editor.meal.setCurrentIndex(editor.meal.findData("breakfast"))
@@ -1873,6 +1896,18 @@ def verify_companion_movement(app, window, preferences):
                 if abs(pet.level - expected) > 1 or abs(pet.position + pet.width() / 2 - center.x()) > 1:
                     raise RuntimeError("Companion did not land above the countdown without shifting sideways")
         preferences.pet_motion.setCurrentIndex(0)
+        preferences.pet_display_mode.setCurrentIndex(1)
+        preferences.apply_button.click()
+        drag_and_release(momentum=True)
+        position = pet.pos()
+        next_frame = pet.next_frame
+        pet.request("interact")
+        QTest.keyClick(pet, Qt.Key.Key_Down)
+        pet.move_pet(120, elapsed=.1)
+        pet.tick()
+        if not pet.options.floating or pet.pos() != position or pet.clip != "relax" or pet.next_frame != next_frame:
+            raise RuntimeError("Floating pet moved or animated after a drag and action requests")
+        preferences.pet_display_mode.setCurrentIndex(0)
         preferences.apply_button.click()
     finally:
         pet.platform_rectangles, pet.platform_frame = real_platforms, real_frame
@@ -2273,7 +2308,16 @@ def verify_planning_tools(app, window, store):
         mini.update_now(simulated_midnight + timedelta(seconds=15))
         if mini.follow_now or manual_position != bar.value():
             raise RuntimeError("The desktop timeline lost its manually scrolled position")
-        mini.recenter()
+        extent = mini.scene.sceneRect()
+        extent.setWidth(extent.width() + 600)
+        mini.scene.setSceneRect(extent)
+        horizontal = mini.horizontalScrollBar()
+        horizontal.setValue(horizontal.maximum())
+        if horizontal.value() <= horizontal.minimum():
+            raise RuntimeError("Wide timeline could not scroll horizontally")
+        mini.restore_position()
+        if horizontal.value() != horizontal.minimum():
+            raise RuntimeError("Timeline restore position did not scroll to the left edge")
         if not mini.follow_now or bar.value() == manual_position:
             raise RuntimeError("The desktop timeline could not resume following the current time")
         window.timeline_overlay_action.setChecked(False)

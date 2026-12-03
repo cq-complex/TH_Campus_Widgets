@@ -32,6 +32,24 @@ class NutritionTests(unittest.TestCase):
                 self.assertNotIn(("蛋白质", "g"), values)
                 self.assertEqual((coverage[("能量", "kcal")], total), (1, 2))
 
+    def test_food_type_and_mixed_energy_are_preserved_in_a_selected_backup(self):
+        kcal = dict(name="便当", food_type="bento", unit="份", base=1, amount=1,
+                    nutrients=[["能量", "kcal", 100]])
+        kj = dict(name="饮料", food_type="drink", unit="mL", base=100, amount=100,
+                  nutrients=[["能量", "kJ", 418.4]])
+        keys = [self.journal.save(TYPES[1], food) for food in (kcal, kj)]
+        rows = self.journal.rows(TYPES[1])
+        self.assertEqual({row["food_type"] for row in rows}, {"bento", "drink"})
+        values, counts, _ = known_totals([dict(kind="meal", items=rows, caffeine=None)])
+        self.assertAlmostEqual(values["能量", "kcal"], 200)
+        self.assertEqual(counts["能量", "kcal"], 2)
+        payload = {"version": 1, TYPES[1]: rows}
+        self.journal.delete_many(TYPES[1], keys, self.now)
+        self.assertFalse(self.journal.rows(TYPES[1]))
+        self.assertEqual(len(self.store.recycle_items(Retention(), self.now)), 2)
+        self.assertEqual(self.journal.import_data(payload), 2)
+        self.assertEqual(self.journal.rows(TYPES[1]), rows)
+
     def test_full_backup_recycle_and_repeated_import(self):
         key = self.journal.save(TYPES[0], dict(name="茶", kind="drink", beverage="tea", ml=200, source="用户估算",
                                                caffeine=25, at=self.now.isoformat()))

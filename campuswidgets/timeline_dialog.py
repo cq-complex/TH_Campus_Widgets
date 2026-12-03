@@ -57,6 +57,11 @@ class TimelineView(QGraphicsView):
         if self.rendered is not None:
             self.position_now(self.now)
 
+    def restore_position(self):
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.minimum())
+        self.recenter()
+
     def position_now(self, now):
         if not self.start <= now < self.end:
             return
@@ -271,7 +276,7 @@ class TimelineDialog(QDialog):
 
     def restore_now(self):
         self.day.setDate(QDate.currentDate())
-        self.canvas.recenter()
+        self.canvas.restore_position()
 
     def load(self):
         self.start, self.end = day_bounds(self.day.date().toPython())

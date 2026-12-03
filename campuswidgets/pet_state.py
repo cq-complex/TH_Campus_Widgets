@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from random import Random
 
 RUN_FACTOR = 2.0
+TURN_PAUSE = 0.9
 LOCOMOTION = ("move", "run")
 ONE_SHOTS = frozenset(("interact", "special"))
 MAX_IDLE_SECONDS = 24 * 3600
@@ -31,6 +32,7 @@ class PetOptions:
     follow_window: bool = True
     run_enabled: bool = False
     shimeji_actions: bool = False
+    floating: bool = False
 
     @classmethod
     def load(cls, settings):
@@ -73,8 +75,11 @@ class PetState:
         self.deadline = now + self.rng.uniform(8, 16)
         self.manual_sleep = False
         self.manual_action = False
+        self.turn_stage = None
+        self.facing = None
 
     def idle(self, now):
+        self.turn_stage = self.facing = None
         self.state = "relax"
         self.target_fraction = None
         self.sit_at_target = False
@@ -83,6 +88,7 @@ class PetState:
         self.manual_action = False
 
     def begin(self, action, now, *, manual=False):
+        self.turn_stage = self.facing = None
         self.state = action
         self.target_fraction = None
         self.sit_at_target = False
@@ -113,16 +119,32 @@ class PetState:
         if self.state in ONE_SHOTS:
             self.idle(now)
 
-    def arrive(self, now, options, available):
+    def arrive(self, now, options, available, *, inward=None):
         if not options.shimeji_actions or self.state not in LOCOMOTION or self.manual_action:
             return False
         if self.sit_at_target and options.auto_sit and "sit" in available:
-            self.begin("sit", now)
+            if inward is None:
+                inward = 1 if (self.target_fraction or 0) < .5 else -1
+            self.idle(now)
+            self.turn_stage = ("before", inward)
+            self.deadline = now + TURN_PAUSE
             return True
         return False
 
     def tick(self, now, sleeping_hours, options, available, *, grounded=True):
         if self.state in ONE_SHOTS:
+            return
+        if self.turn_stage is not None:
+            stage, inward = self.turn_stage
+            if not grounded or not options.shimeji_actions or not options.auto_sit or "sit" not in available:
+                self.idle(now)
+            elif now >= self.deadline:
+                if stage == "before":
+                    self.facing = inward
+                    self.turn_stage = ("after", inward)
+                    self.deadline = now + TURN_PAUSE
+                else:
+                    self.begin("sit", now)
             return
         sleeping = options.auto_sleep and sleeping_hours and "sleep" in available
         if self.state == "sleep":

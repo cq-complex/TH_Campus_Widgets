@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from statistics import mean
 
-from PySide6.QtCore import QDateTime
+from PySide6.QtCore import QDateTime, QItemSelectionModel
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .interface_copy import choose_file, confirm, message
-from .nutrition import (BEVERAGES, KINDS, MEALS, NUTRIENTS, SOURCES, TYPES, associations, clean_food, intake,
+from .nutrition import (BEVERAGES, FOOD_TYPES, KINDS, MEALS, NUTRIENTS, SOURCES, TYPES, associations, clean_food, intake,
                         known_totals, optional_number)
 from .sleep_analysis import daily_sleep_totals, display_duration
 from .sleep_page import date_field
@@ -79,6 +79,8 @@ class FoodEditor(Editor):
         super().__init__(owner, "食品及计量")
         self.name = field(self.form, "食品名称", row.get("name"))
         self.brand = field(self.form, "品牌", row.get("brand"))
+        self.food_type = choice(FOOD_TYPES, row.get("food_type", "other"))
+        self.form.addRow("食品类型", self.food_type)
         self.unit = field(self.form, "计量单位", row.get("unit"))
         self.unit.setPlaceholderText("g、mL、份、袋等")
         self.base = field(self.form, "每多少单位的营养值", row.get("base"))
@@ -90,10 +92,18 @@ class FoodEditor(Editor):
         self.favorite = QCheckBox("收藏食品", checked=bool(row.get("favorite")))
         self.form.addRow(self.favorite)
         existing = {(n, u): value for n, u, value in row.get("nutrients", [])}
+        current_energy = "kJ" if ("能量", "kJ") in existing and existing.get(("能量", "kcal")) is None else "kcal"
+        self.energy_unit = choice({"kcal": "kcal", "kJ": "kJ"}, current_energy)
+        self.energy = QLineEdit("" if existing.get(("能量", current_energy)) is None
+                                else str(existing["能量", current_energy]))
+        energy_row = QHBoxLayout()
+        energy_row.addWidget(self.energy, 1)
+        energy_row.addWidget(self.energy_unit)
+        self.form.addRow("能量", energy_row)
         self.standard = {(n, u): field(self.form, f"{n}（{u}）", existing.get((n, u)))
-                         for n, u in NUTRIENTS.items()}
+                         for n, u in NUTRIENTS.items() if n != "能量"}
         extra = "\n".join(f"{n} | {u} | {v if v is not None else ''}" for (n, u), v in existing.items()
-                          if (n, u) not in self.standard)
+                          if (n, u) not in self.standard and (n, u) not in (("能量", "kJ"), ("能量", "kcal")))
         self.extra = QPlainTextEdit(extra, placeholderText="每行：名称 | 单位 | 数值（可空）")
         self.extra.setFixedHeight(85)
         self.form.addRow("其他营养", self.extra)
@@ -101,6 +111,8 @@ class FoodEditor(Editor):
     def collect(self):
         nutrients = [[n, u, editor.text().strip()] for (n, u), editor in self.standard.items()
                      if editor.text().strip()]
+        if self.energy.text().strip():
+            nutrients.append(["能量", self.energy_unit.currentData(), self.energy.text().strip()])
         for line in self.extra.toPlainText().splitlines():
             if line.strip():
                 parts = [value.strip() for value in line.split("|")]
@@ -109,7 +121,8 @@ class FoodEditor(Editor):
                 nutrients.append(parts)
         return clean_food(dict(name=self.name.text(), brand=self.brand.text(), unit=self.unit.text(),
                                base=self.base.text().strip(), amount=self.amount.text().strip(), source=self.source.currentData(),
-                               reference=self.reference.text(), favorite=self.favorite.isChecked(), nutrients=nutrients))
+                               reference=self.reference.text(), favorite=self.favorite.isChecked(),
+                               food_type=self.food_type.currentData(), nutrients=nutrients))
 
 
 class EntryEditor(Editor):
@@ -287,7 +300,7 @@ class NutritionPage(QWidget):
         layout.addWidget(self.tabs)
         for title, kind, headers in (
             ("饮食记录", TYPES[0], ("时间", "分类 / 餐次", "名称", "饮品 / 支出")),
-            ("食品库", TYPES[1], ("名称", "品牌", "数据来源", "基准")),
+            ("食品库", TYPES[1], ("名称", "类型", "品牌", "数据来源", "基准")),
             ("餐食组合", TYPES[2], ("名称", "食品")),
         ):
             page = QWidget()
@@ -305,9 +318,17 @@ class NutritionPage(QWidget):
             self.tables[kind] = table
             panel.addWidget(table)
             controls = QHBoxLayout()
-            button(controls, "新增", lambda checked=False, key=kind: self.edit(key, new=True))
-            button(controls, "编辑", lambda checked=False, key=kind: self.edit(key))
-            button(controls, "移入回收站", lambda checked=False, key=kind: self.delete(key))
+            add = button(controls, "新增", lambda checked=False, key=kind: self.edit(key, new=True))
+            edit = button(controls, "编辑", lambda checked=False, key=kind: self.edit(key))
+            remove = button(controls, "移入回收站", lambda checked=False, key=kind: self.delete(key))
+            if kind == TYPES[1]:
+                self.food_single_buttons = (add, edit)
+                self.food_delete = remove
+                self.food_manage = QPushButton("管理", checkable=True)
+                self.food_manage.toggled.connect(self.set_food_management)
+                controls.addWidget(self.food_manage)
+                self.food_preview = button(controls, "预览所选 JSON…", self.preview_foods)
+                self.food_preview.hide()
             if kind == TYPES[0]:
                 button(controls, "保存为组合", self.save_combo)
             controls.addStretch()
@@ -378,12 +399,16 @@ class NutritionPage(QWidget):
 
     def refresh_tables(self):
         for kind, table in self.tables.items():
-            selected = self.selected(kind)
+            selection = {row["id"] for row in self.selected_foods()} if kind == TYPES[1] else set()
+            selected = self.selected(kind) if kind != TYPES[1] else None
+            if kind == TYPES[1]:
+                table.clearSelection()
             records = self.store.rows(kind)
             if kind == TYPES[1]:
                 query = self.search.text().strip().casefold()
                 records = [row for row in records if query in " ".join(
-                    row[key] for key in ("name", "brand", "source", "reference")).casefold()]
+                    [*(row[key] for key in ("name", "brand", "source", "reference")),
+                     FOOD_TYPES.get(row.get("food_type"), "其他")]).casefold()]
                 records.sort(key=lambda row: (not row["favorite"], row["name"].casefold()))
             self.visible_rows[kind] = records
             table.setRowCount(len(records))
@@ -398,21 +423,69 @@ class NutritionPage(QWidget):
                         category += f" / {BEVERAGES[row['beverage']]}"
                     cols = (row["at"].replace("T", " "), category, row["name"], extra or "—")
                 elif kind == TYPES[1]:
-                    cols = (("★ " if row["favorite"] else "") + row["name"], row["brand"], row["source"],
+                    cols = (("★ " if row["favorite"] else "") + row["name"], FOOD_TYPES.get(row.get("food_type"), "其他"),
+                            row["brand"], row["source"],
                             f"每 {row['base']:g} {row['unit']}" if row["base"] else "—")
                 else:
                     cols = (row["name"], "、".join(item["name"] for item in row["items"]))
                 for column, value in enumerate(cols):
                     table.setItem(index, column, QTableWidgetItem(value))
-                if selected and row["id"] == selected["id"]:
+                if row["id"] in selection:
+                    table.selectionModel().select(table.model().index(index, 0),
+                                                  QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+                elif selected and row["id"] == selected["id"]:
                     table.selectRow(index)
 
+    def set_food_management(self, active):
+        table = self.tables[TYPES[1]]
+        table.clearSelection()
+        table.setSelectionMode(table.SelectionMode.MultiSelection if active else table.SelectionMode.SingleSelection)
+        self.food_manage.setText("完成管理" if active else "管理")
+        self.food_delete.setText("批量移入回收站" if active else "移入回收站")
+        self.food_preview.setVisible(active)
+        for control in self.food_single_buttons:
+            control.setEnabled(not active)
+
+    def selected_foods(self):
+        table = self.tables[TYPES[1]]
+        rows = self.visible_rows.get(TYPES[1], [])
+        return [rows[index.row()] for index in table.selectionModel().selectedRows()
+                if 0 <= index.row() < len(rows)]
+
+    def preview_foods(self):
+        rows = self.selected_foods()
+        if not rows:
+            return
+        payload = json.dumps({"version": 1, TYPES[1]: rows}, ensure_ascii=False, indent=2) + "\n"
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"预览食品 JSON · {len(rows)} 项")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QPlainTextEdit(payload, readOnly=True))
+        actions = QHBoxLayout()
+        actions.addStretch()
+
+        def export_selected():
+            path = choose_file(dialog, "导出所选食品 JSON", "JSON (*.json)", filename="所选食品.json")
+            if path:
+                self.query(lambda: Path(path).write_text(payload, encoding="utf-8"), refresh=False)
+
+        button(actions, "导出 JSON…", export_selected)
+        button(actions, "关闭", dialog.reject)
+        layout.addLayout(actions)
+        dialog.resize(620, 480)
+        self.owner.exec_dialog(dialog)
+        dialog.deleteLater()
+
     def selected(self, kind):
+        if kind == TYPES[1]:
+            return next(iter(self.selected_foods()), None)
         index = self.tables[kind].currentRow()
         records = self.visible_rows.get(kind, [])
         return records[index] if 0 <= index < len(records) else None
 
     def edit(self, kind, *, new=False, initial=None):
+        if kind == TYPES[1] and self.food_manage.isChecked():
+            return
         if (kind == TYPES[0] and not any(self.config[key] for key in ("enabled", "water", "caffeine"))
                 or kind != TYPES[0] and not self.config["enabled"]):
             return
@@ -425,6 +498,11 @@ class NutritionPage(QWidget):
         editor.deleteLater()
 
     def delete(self, kind):
+        if kind == TYPES[1] and self.food_manage.isChecked():
+            rows = self.selected_foods()
+            if rows and confirm(self, "移入回收站", f"将选中的 {len(rows)} 项食品移入回收站？"):
+                self.query(lambda: self.store.delete_many(kind, (row["id"] for row in rows), datetime.now()))
+            return
         row = self.selected(kind)
         if row and confirm(self, "移入回收站", f"将「{row['name']}」移入回收站？"):
             self.query(lambda: self.store.delete(kind, row["id"], datetime.now()))

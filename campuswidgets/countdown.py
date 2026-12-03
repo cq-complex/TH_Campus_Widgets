@@ -277,7 +277,7 @@ class CountdownCard(QFrame):
             layout.addWidget(self.timeline)
             self.timeline_open_button = QPushButton("打开时间轴")
             reset = QPushButton("恢复定位")
-            reset.clicked.connect(self.timeline.recenter)
+            reset.clicked.connect(self.timeline.restore_position)
             controls = QHBoxLayout()
             controls.addStretch()
             controls.addWidget(reset)

@@ -357,6 +357,11 @@ class SettingsDialog(QDialog):
         self.pet_motion.setCurrentIndex(int(options.shimeji_motion))
         self.pet_motion.setToolTip("Shimeji 风格会在抛出和下落时加入空气阻力。")
         form.addRow("抛出／下落方式", self.pet_motion)
+        self.pet_display_mode = QComboBox()
+        self.pet_display_mode.addItems(("站立模式", "浮窗模式"))
+        self.pet_display_mode.setCurrentIndex(int(options.floating))
+        self.pet_display_mode.setToolTip("浮窗模式可自由拖动静止的桌宠。")
+        form.addRow("桌宠模式", self.pet_display_mode)
         self.pet_actions_mode = QComboBox()
         self.pet_actions_mode.addItems(("原有动作", "Shimeji 风格动作"))
         self.pet_actions_mode.setCurrentIndex(int(options.shimeji_actions))
@@ -412,6 +417,7 @@ class SettingsDialog(QDialog):
     def sync_pet_options(self, options):
         self.pet_enabled.setChecked(options.enabled)
         self.pet_size.setValue(options.size_percent)
+        self.pet_display_mode.setCurrentIndex(int(options.floating))
 
     def pet_options(self):
         return PetOptions(
@@ -422,6 +428,7 @@ class SettingsDialog(QDialog):
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
             shimeji_motion=self.pet_motion.currentIndex() == 1, follow_window=self.pet_follow_window.isChecked(),
             run_enabled=self.pet_run.isChecked(), shimeji_actions=self.pet_actions_mode.currentIndex() == 1,
+            floating=self.pet_display_mode.currentIndex() == 1,
         )
 
     def save_pet(self):

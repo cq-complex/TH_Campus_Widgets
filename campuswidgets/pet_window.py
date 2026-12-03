@@ -7,7 +7,7 @@ import logging
 import sys
 from time import monotonic
 
-from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QImage, QImageReader, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -144,9 +144,30 @@ class DesktopPet(QWidget):
             self.last_tick = monotonic()
             self.set_animation("relax", self.last_tick)
             self.timer.start()
+            if options.floating:
+                self.place_floating(self.settings.value("pet/floating_position", type=QPoint) if
+                                    self.settings.contains("pet/floating_position") else None)
+            self.move_pet(0)
+        elif options.floating != previous.floating:
+            corner = self.pos()
+            self.keys.clear()
+            self.finish_pointer()
+            self.support = self.throw_velocity = None
+            self.fall_speed = 0.0
+            self.shimeji.remainder = 0.0
+            now = monotonic()
+            self.state.idle(now)
+            self.stop_sound()
+            self.set_animation("relax", now)
+            if options.floating:
+                self.place_floating(corner)
+            else:
+                self.position, self.level = corner.x(), corner.y() + self.contact_height()
             self.move_pet(0)
         elif options.size_percent != previous.size_percent:
             self.resize_pet()
+            if options.floating:
+                self.place_floating(self.pos())
             self.move_pet(0)
         if persist and self.timer.isActive() and not self.isVisible() and not self.fullscreen_hidden:
             self.move_pet(0)
@@ -232,7 +253,22 @@ class DesktopPet(QWidget):
                     self.platforms = (*others, *current)
         return self.platforms
 
+    def place_floating(self, corner, screen=None):
+        screen = screen or (QApplication.screenAt(corner) if corner is not None else None) or self.current_screen()
+        if screen is None:
+            return
+        self.screen_name = screen.name()
+        bounds = screen.geometry()
+        if corner is None:
+            corner = bounds.center()
+        self.move(max(bounds.left(), min(corner.x(), bounds.right() + 1 - self.width())),
+                  max(bounds.top(), min(corner.y(), bounds.bottom() + 1 - self.height())))
+
     def move_pet(self, distance, *, elapsed=0.0, keyboard=0):
+        if self.options.floating:
+            self.setVisible(not (self.fullscreen_hidden or self.fullscreen_deferred))
+            self.follow_bubble()
+            return
         screen = self.current_screen()
         if screen is None:
             return
@@ -293,9 +329,7 @@ class DesktopPet(QWidget):
                     self.direction = 1 if delta >= 0 else -1
                     if abs(delta) <= distance:
                         self.position = target
-                        if self.state.arrive(monotonic(), self.options, self.available):
-                            self.direction = 1 if fraction < .5 else -1
-                        else:
+                        if not self.state.arrive(monotonic(), self.options, self.available):
                             self.state.idle(monotonic())
                     else:
                         self.position += self.direction * distance
@@ -312,10 +346,13 @@ class DesktopPet(QWidget):
                 previous_x, previous_y, self.position, self.level, obstacle.getRect(),
                 self.width(), self.height(), contact, low, high, work.top() + contact, floor)
             if wall and not keyboard and distance:
-                self.direction = -self.direction
+                inward = -self.direction
                 if self.options.shimeji_actions and self.state.target_fraction is not None:
-                    if not self.state.arrive(monotonic(), self.options, self.available):
+                    if not self.state.arrive(monotonic(), self.options, self.available, inward=inward):
+                        self.direction = inward
                         self.state.idle(monotonic())
+                else:
+                    self.direction = inward
             if vertical:
                 self.fall_speed = 0.0
             if self.throw_velocity is not None and (wall or vertical):
@@ -483,6 +520,8 @@ class DesktopPet(QWidget):
         self.last_tick = now
         if self.pointer_start is not None and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
             self.finish_pointer()
+        if self.options.floating:
+            return
         if self.pointer_start is not None and self.options.shimeji_motion:
             cursor = QCursor.pos()
             self.shimeji.sample_cursor(now, cursor.x(), cursor.y())
@@ -491,6 +530,9 @@ class DesktopPet(QWidget):
             self.state.last_interaction = now
         elif self.pointer_start is None:
             self.state.tick(now, self.sleeping_hours(datetime.now()), self.options, self.available, grounded=grounded)
+            if self.state.facing is not None:
+                self.direction, self.state.facing = self.state.facing, None
+                self.update()
         if self.clip != self.state.state:
             self.set_animation(self.state.state, now)
         else:
@@ -508,7 +550,7 @@ class DesktopPet(QWidget):
                 self.update()
 
     def request(self, action):
-        if not self.timer.isActive() or (action == "run" and not self.options.run_enabled):
+        if self.options.floating or not self.timer.isActive() or (action == "run" and not self.options.run_enabled):
             return
         if action == "interact":
             self.speak(action)
@@ -581,8 +623,13 @@ class DesktopPet(QWidget):
         screen = QApplication.screenAt(point) or self.current_screen()
         if screen is not None:
             self.screen_name = screen.name()
-            work = screen.availableGeometry()
             corner = point - self.pointer_offset
+            if self.options.floating:
+                self.place_floating(corner, screen)
+                self.follow_bubble()
+                event.accept()
+                return
+            work = screen.availableGeometry()
             contact = self.contact_height()
             self.position = max(work.left(), min(corner.x(), max(work.left(), work.right() + 1 - self.width())))
             self.level = max(work.top() + contact, min(corner.y() + contact, work.bottom() + 1))
@@ -613,7 +660,9 @@ class DesktopPet(QWidget):
             self.state.last_interaction = now
             self.throw_velocity = None
             self.shimeji.remainder = 0.0
-            if throw and self.options.throw_on_release:
+            if self.options.floating:
+                self.settings.setValue("pet/floating_position", self.pos())
+            elif throw and self.options.throw_on_release:
                 if self.options.shimeji_motion:
                     velocity = self.shimeji.launch_velocity()
                     if any(velocity):
@@ -627,6 +676,9 @@ class DesktopPet(QWidget):
         self.drag_motion.reset()
 
     def keyPressEvent(self, event):
+        if self.options.floating:
+            event.ignore()
+            return
         key = event.key()
         if key in (Qt.Key.Key_Up, Qt.Key.Key_Down) and self.pointer_start is None:
             if not event.isAutoRepeat():
@@ -673,9 +725,15 @@ class DesktopPet(QWidget):
         for action, label in (("relax", "站立"), ("move", "行走"), ("run", "奔跑"), ("interact", "交互"),
                               ("sit", "坐下"), ("sleep", "睡觉"), ("special", "特殊动作")):
             item = menu.addAction(label)
-            item.setEnabled(action == "relax" or (action in self.available and (action != "run" or self.options.run_enabled)))
+            item.setEnabled(not self.options.floating and (
+                action == "relax" or (action in self.available and (action != "run" or self.options.run_enabled))))
             item.triggered.connect(lambda _, key=action: self.request(key))
         menu.addSeparator()
+        for floating, label in ((False, "站立模式"), (True, "浮窗模式")):
+            mode = menu.addAction(label)
+            mode.setCheckable(True)
+            mode.setChecked(self.options.floating == floating)
+            mode.triggered.connect(lambda _, value=floating: self.configure(replace(self.options, floating=value)))
         size_menu = QMenu("桌宠大小", menu)
         menu.addMenu(size_menu)
         for percent in sorted({50, 75, 100, 125, 150, 200, self.options.size_percent}):
