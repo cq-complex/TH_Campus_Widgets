@@ -102,7 +102,7 @@ class TimetableTests(unittest.TestCase):
         clocks = self.schedule.course_countdown(datetime(2030, 1, 7, 8, 15), self.term, self.store.courses)
         self.assertEqual(clocks, [
             dict(name="物理", phase="end", due="2030-01-07T09:40:00", room="实验楼", teacher="李老师",
-                 attendance="recommended"),
+                 attendance="recommended", interval_start="2030-01-07T08:00:00"),
             dict(name="化学", phase="start", due="2030-01-14T08:00:00", room="实验楼", teacher="李老师",
                  attendance="recommended"),
         ])

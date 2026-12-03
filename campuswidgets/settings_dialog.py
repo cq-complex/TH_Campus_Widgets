@@ -341,6 +341,11 @@ class SettingsDialog(QDialog):
         topmost.setEnabled(self.window_owner.window_order is not None)
         self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
         form.addRow(self.pet_bubbles)
+        self.pet_plan_notices = QCheckBox("桌宠提醒已保存的自适应日程",
+                                         checked=self.window_owner.pet_plan_reminders())
+        self.pet_plan_notices.toggled.connect(
+            lambda enabled: self.window_owner.settings.setValue("pet/plan_reminders", enabled))
+        form.addRow(self.pet_plan_notices)
         self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)
         self.pet_throw.setToolTip("关闭后，桌宠会从松手位置自然下落。")
         form.addRow(self.pet_throw)

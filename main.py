@@ -253,8 +253,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not render an urgent countdown")
             travel_record = dict(card.record, travel_minutes=1, color_seconds=120)
             card.update_clock(travel_record, due - timedelta(seconds=121))
-            if not card.next_course.isHidden() or not card.other_progress.isHidden():
-                raise RuntimeError("Departure clock appeared outside the red interval")
+            if card.next_course.isHidden() or not card.other_progress.isHidden():
+                raise RuntimeError("Departure clock or progress had the wrong visibility outside the red interval")
             card.update_clock(travel_record, due - timedelta(seconds=90))
             if ("距出发 00:00:30" not in card.next_course.text() or card.other_progress.isHidden()
                     or card.other_progress.bar.value() != 30 or card.other_progress.bar.maximum() != 60):
@@ -556,6 +556,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     or course_card.other_progress.color != "#e9474b"):
                 raise RuntimeError("Smoke test could not show both course countdown progress bars")
             window.update_countdowns(clock - timedelta(minutes=5), force=True)
+            if course_card.progress.isHidden() or course_card.progress.color != course_card.colors["muted"]:
+                raise RuntimeError("The current course progress did not show before the blue interval")
             if "专心听课" not in course_card.note.text() or "建议到课" not in course_card.details.text():
                 raise RuntimeError("Smoke test did not show an in-class note before the urgent threshold")
             overlay.set_show_current_time(False)
@@ -1039,10 +1041,14 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.update_countdowns(task_due - timedelta(seconds=26), force=True)
             normal_start = overlay.cards[event["id"]].note.text()
             window.update_countdowns(task_due, force=True)
-            normal_end = overlay.cards[event["id"]].note.text()
+            current_card = overlay.cards[event["id"]]
+            normal_end = current_card.note.text()
+            if (current_card.progress.isHidden() or current_card.progress.bar.maximum() != 300
+                    or current_card.progress.bar.value() != 300 or current_card.progress.color != current_card.colors["muted"]):
+                raise RuntimeError("Interval progress did not start at its full length")
             window.update_countdowns(task_due + timedelta(minutes=4, seconds=40), force=True)
             card = overlay.cards[event["id"]]
-            if (card.progress.color != window.course_end_color or card.progress.bar.maximum() != 60
+            if (card.progress.color != window.course_end_color or card.progress.bar.maximum() != 300
                     or not card.title.text().startswith("距结束")):
                 raise RuntimeError("Smoke test could not switch the interval to its end countdown")
             notes = {urgent_start, normal_start, normal_end, card.note.text()}
@@ -1794,8 +1800,18 @@ def verify_reminder_clicks(app, window):
 def verify_adaptive_planner(app, window, store):
     from unittest.mock import patch
 
+    from types import SimpleNamespace
     from PySide6.QtWidgets import QMessageBox
     from campuswidgets.adaptive_dialog import PlanDialog
+
+    with (patch.object(window, "pet_plan_reminders", return_value=True),
+          patch.object(window.desktop_pet, "skin", SimpleNamespace(id="arknights/exusiai/form/skin")),
+          patch.object(window.desktop_pet, "speak_line") as bubble,
+          patch.object(window.adaptive_reminder_action, "isChecked", return_value=False),
+          patch.object(window, "notify") as system_notice):
+        window.adaptive_notice("start", name="作业")
+        if system_notice.called or bubble.call_args.args != ("老板，「作业」发车！这一单送到了再看下一张。",):
+            raise RuntimeError("Planner pet reminder could not use the pet theme independently")
 
     day = datetime.now().date() + timedelta(days=2)
     task = store.todos.add("自适应日程验证")

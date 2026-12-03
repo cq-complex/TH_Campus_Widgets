@@ -255,16 +255,18 @@ class Timetable:
             starts = datetime.combine(day, time.fromisoformat(start))
             ends = datetime.combine(day, time.fromisoformat(end))
             if starts > now:
-                upcoming.append((starts, course))
+                upcoming.append((starts, course, starts))
             elif ends > now:
-                running.append((ends, course))
+                running.append((ends, course, starts))
         result = []
         for phase, candidates in (("end", running), ("start", upcoming)):
             if candidates:
-                target, course = min(candidates, key=lambda entry: (entry[0], entry[1]["name"], entry[1]["id"]))
+                target, course, starts = min(candidates, key=lambda entry: (entry[0], entry[1]["name"], entry[1]["id"]))
                 result.append(dict(name=course["name"], phase=phase, due=target.isoformat(timespec="seconds"),
                                    room=course.get("room", ""), teacher=course.get("teacher", ""),
                                    attendance=course.get("attendance", DEFAULT_ATTENDANCE)))
+                if phase == "end":
+                    result[-1]["interval_start"] = starts.isoformat(timespec="seconds")
         return result
 
     def claim_notices(self, now, offsets, legacy_courses, legacy_offset=0):

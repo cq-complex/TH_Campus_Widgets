@@ -176,6 +176,14 @@ class AdaptivePlanTests(unittest.TestCase):
         self.store.save("events", event)
         travel, = fixed_constraints(self.store, self.day, None)
         self.assertEqual((travel.start, travel.end), (self.at(23, 35), due))
+        from campuswidgets.calendar_schedule import schedule_range
+        self.store.save("events", dict(event, repeat={"mode": "daily", "count": 2}))
+        entries, dense = schedule_range(self.store, self.at(22), self.at(0) + timedelta(days=2),
+                                        include_departures=True)
+        self.assertFalse(dense)
+        self.assertEqual([(item.start, item.id) for item in entries if item.kind == "departure"],
+                         [(self.at(23, 35), event["id"]), (self.at(23, 35) + timedelta(days=1), event["id"])])
+        self.assertEqual([item.start for item in entries if item.kind == "event"], [due])
         self.store.save("events", dict(event, kind="assignment", assignment_minutes=90))
         saved, = self.store.events()
         self.assertNotIn("travel_minutes", saved)

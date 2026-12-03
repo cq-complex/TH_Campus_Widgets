@@ -1314,7 +1314,7 @@ class CampusWindow(QWidget):
 
     def timeline_schedule(self, start, end):
         entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
-                                        quota_windows=self.quota_windows())
+                                        quota_windows=self.quota_windows(), include_departures=True)
         entries.extend(self.store.adaptive.timeline(start, end))
         return sorted(entries, key=lambda row: (row.start, row.end or row.start, row.id)), dense
 
@@ -1385,14 +1385,23 @@ class CampusWindow(QWidget):
             message(self, "warning", "标记完成", "无法保存完成时间。请查看日志。")
         return False
 
+    def pet_plan_reminders(self):
+        return self.settings.value("pet/plan_reminders", True, type=bool)
+
     def adaptive_notice(self, cue, **values):
-        if self.adaptive_reminder_action.isChecked() and not self.fullscreen_silent:
-            text = self.copy_text(f"plan.{cue}", **values)
-            self.desktop_pet.speak_line(text)
-            self.notify("自适应日程", text)
+        if self.fullscreen_silent:
+            return
+        key = f"plan.{cue}"
+        if self.pet_plan_reminders() and self.desktop_pet.skin is not None:
+            theme = self.desktop_pet.skin.id.split("/")[1]
+            self.desktop_pet.speak_line(phrasing(self.text_tone(theme), key, **values))
+        if self.adaptive_reminder_action.isChecked():
+            self.notify("自适应日程", self.copy_text(key, **values))
 
     def check_adaptive_notices(self, now, second):
-        if self.adaptive_last_check == second or not self.adaptive_reminder_action.isChecked():
+        if self.adaptive_last_check == second or not (
+                self.adaptive_reminder_action.isChecked()
+                or (self.pet_plan_reminders() and self.desktop_pet.options.enabled and self.desktop_pet.options.bubbles)):
             return
         self.adaptive_last_check = second
         try:
@@ -2138,6 +2147,7 @@ class CampusWindow(QWidget):
                 if end:
                     event["event_phase"] = "end" if ending else "start"
                 if ending:
+                    event["interval_start"] = event["due"]
                     event["completion_due"], event["due"] = event["due"], end
                     event["end_color"] = self.course_end_color
             threshold = self.settings.value("day_color_threshold", DEFAULT_DAY_THRESHOLD, type=int)

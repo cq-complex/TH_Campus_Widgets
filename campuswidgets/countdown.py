@@ -88,8 +88,10 @@ class DeadlineProgress(QWidget):
             return
         self.remaining.setText(duration_text(remaining))
         self.total.setText(duration_text(total))
-        self.bar.setRange(0, total)
-        self.bar.setValue(remaining)
+        maximum = min(total, 2_147_483_647)
+        value = remaining if maximum == total else round(remaining * maximum / total)
+        self.bar.setRange(0, maximum)
+        self.bar.setValue(value)
         if color != self.color:
             self.bar.setStyleSheet(
                 "QProgressBar {background: palette(mid); border: 0; border-radius: 2px;}"
@@ -419,7 +421,12 @@ class CountdownCard(QFrame):
         display, color, note = self.clock_style(event, now, target)
         self.remaining.setText(display)
         self.remaining.setStyleSheet(f"color: {color};" if color else "")
-        self.progress.update_time(seconds_left(now, target), event.get("color_seconds", URGENT_SECONDS), color)
+        total = event.get("color_seconds", URGENT_SECONDS)
+        progress_color = color
+        if "interval_start" in event:
+            total = seconds_left(datetime.fromisoformat(event["interval_start"]), target)
+            progress_color = color or self.colors["muted"]
+        self.progress.update_time(seconds_left(now, target), total, progress_color)
         self.current.setText(self.copy_text("clock_now", clock=f"{now:%m-%d %H:%M:%S}"))
         self.current.setVisible(show_current_time)
         self.target.setText(f"{'结束' if phase == 'end' else '开始'}时间  {target:%m-%d %H:%M:%S}" if phase
@@ -435,7 +442,7 @@ class CountdownCard(QFrame):
         self.next_course.setVisible(other is not None)
         self.other_note.hide()
         self.other_progress.hide()
-        if event.get("travel_minutes") and phase != "end" and color:
+        if event.get("travel_minutes") and phase != "end":
             departure = target - timedelta(minutes=event["travel_minutes"])
             left = seconds_left(now, departure)
             self.next_course.setText(f"距出发 {duration_text(left)} · {departure:%H:%M:%S}" if left else "已到出发时间")
@@ -443,7 +450,8 @@ class CountdownCard(QFrame):
             self.next_course.show()
             buffer = event.get("color_seconds", URGENT_SECONDS) - 60 * event["travel_minutes"]
             total = max(1, buffer)
-            self.other_progress.update_time(left, total, "#ef5965" if left <= buffer else "#498aca", show_zero=True)
+            if color:
+                self.other_progress.update_time(left, total, "#ef5965", show_zero=True)
         if other:
             next_target = datetime.fromisoformat(other["due"])
             clock, color, note = self.clock_style(other, now, next_target)

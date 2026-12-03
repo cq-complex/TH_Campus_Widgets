@@ -29,20 +29,20 @@ def day_bounds(day):
     return start, start + timedelta(days=1)
 
 
-def event_occurrences(event, start, end):
+def event_occurrences(event, start, end, *, starts_only=False):
     current = datetime.fromisoformat(event["due"])
     duration = datetime.fromisoformat(event["end"]) - current if event.get("end") else None
     rule = event.get("repeat")
     # A saved recurring event keeps the original anchor as it advances.
     anchor = datetime.fromisoformat(event.get("repeat_anchor", event["due"])) if rule else current
-    earliest = start - min(duration or timedelta(), start - datetime.min)
+    earliest = start if starts_only else start - min(duration or timedelta(), start - datetime.min)
     occurrence = anchor
     if rule and occurrence < earliest:
         occurrence = next_occurrence(anchor, earliest - timedelta(microseconds=1), rule)
     count = 0
     while occurrence is not None and occurrence < end:
         finish = occurrence + min(duration, datetime.max - occurrence) if duration else None
-        if (finish > start if finish else occurrence >= start):
+        if occurrence >= start or (not starts_only and finish is not None and finish > start):
             if count > MAX_DAY_ENTRIES_PER_EVENT:
                 break
             details = [KINDS.get(event.get("kind"), "事件")]
@@ -68,7 +68,7 @@ def quota_entries(windows, start, end):
 
 
 def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None,
-                   quota_windows=()):
+                   quota_windows=(), include_departures=False):
     """Read the exact visible interval, including courses on either side of midnight."""
     terms = store.timetable.terms() if terms is None else terms
     events = store.events() if events is None else events
@@ -81,12 +81,24 @@ def schedule_range(store, start, end, *, terms=None, events=None, include_study=
     dense = []
     course_slots = {(item.id, item.start.date()): i for i, item in enumerate(entries) if item.kind == "course"}
     for event in events:
+        if include_departures and event.get("travel_minutes"):
+            travel = timedelta(minutes=event["travel_minutes"])
+            for index, occurrence in enumerate(event_occurrences(event, start + travel, end + travel, starts_only=True)):
+                if index >= MAX_DAY_ENTRIES_PER_EVENT:
+                    if event["name"] not in dense:
+                        dense.append(event["name"])
+                    break
+                departure = occurrence.start - travel
+                detail = (f"活动开始 · {occurrence.start:%m-%d %H:%M}\n预计路程 · {event['travel_minutes']} 分钟"
+                          f"\n{occurrence.detail}")
+                entries.append(replace(occurrence, kind="departure", title=f"出发 · {occurrence.title}",
+                                       start=departure, end=None, detail=detail))
         link = event.get("submission_course_id") if event.get("kind") == "assignment" else None
         matches = [entries[i] for (key, _), i in course_slots.items() if key == link] if link else []
         first = min([start, *(item.start for item in matches)])
         last = max([end, *(item.end + timedelta(seconds=1) for item in matches)])
         found = list(event_occurrences(event, first, last))
-        if len(found) > MAX_DAY_ENTRIES_PER_EVENT:
+        if len(found) > MAX_DAY_ENTRIES_PER_EVENT and event["name"] not in dense:
             dense.append(event["name"])
         for submission in found[:MAX_DAY_ENTRIES_PER_EVENT]:
             index = course_slots.get((link, submission.start.date()))
