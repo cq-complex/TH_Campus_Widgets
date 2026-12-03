@@ -467,6 +467,23 @@ class Store:
             with self.db:
                 self.db.execute(f"DELETE FROM {group} WHERE id = ?", (record_id,))
 
+    def delete_records(self, group, records, now=None):
+        if group not in ("courses", "events"):
+            raise ValueError("未知记录类型。")
+        now = now or datetime.now()
+        with self._write_transaction():
+            for record in records:
+                if group == "events":
+                    if record.get("legacy_countdown"):
+                        for snapshot in self._legacy_snapshots("snapshots.id = ? AND snapshots.due = ?",
+                                                               (record["id"], record["due"])):
+                            self._trash_legacy(snapshot, now)
+                    else:
+                        self.delete(group, record["id"], now)
+                else:
+                    table = "term_courses" if "term_id" in record else "courses"
+                    self.db.execute(f"DELETE FROM {table} WHERE id = ?", (record["id"],))
+
     @contextmanager
     def _write_transaction(self):
         if not self.db.in_transaction:
@@ -638,21 +655,52 @@ class Store:
             payload["sleep"] = sleep
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    def add_course_quizzes(self, term, course, weeks, starts, ends):
-        """Called within the course editor transaction, once per chosen teaching week."""
+    def course_quiz_records(self, course_id):
+        if not course_id:
+            return []
+        keys = self.db.execute("SELECT event_id FROM event_options WHERE json_extract(details, '$.quiz_course_id') = ?",
+                               (course_id,))
+        rows = sorted((self.events(event_id=row[0])[0] for row in keys), key=lambda item: item["due"])
+        series = next((item for item in rows if item.get("repeat", {}).get("mode") == "dates"), None)
+        if series:
+            return [series]
+        if not rows:
+            return []
+        first = rows[0]
+        times = (first["due"][11:], first.get("end", "")[11:])
+        return [row for row in rows if (row["due"][11:], row.get("end", "")[11:]) == times]
+
+    def add_course_quizzes(self, term, course, weeks, starts, ends, previous=()):
+        """Keep a single event with the exact dates, including gaps between teaching weeks."""
         first = term["periods"][course["first_period"] - 1][0]
         last = term["periods"][course["last_period"] - 1][1]
         if not weeks or not set(weeks) <= set(course["weeks"]) or not first <= starts < ends <= last:
             raise ValueError("小测周次和时段须在该课程的上课范围内。")
-        for week in weeks:
-            day = date.fromisoformat(term["start_date"]) + timedelta(weeks=week-1, days=course["weekday"])
-            key = str(uuid5(UUID(course["id"]), f"quiz:{day}:{starts}"))
-            if self.events(event_id=key):
-                continue
-            event = dict(id=key, kind="quiz", name=f"{course['name'][:115]} · 小测",
-                         quiz_course_id=course["id"], category_id=course.get("category_id"), location=course["room"],
-                         due=f"{day}T{starts}:00", end=f"{day}T{ends}:00", leads=[600], countdown=True)
-            self._upsert("events", clean_record("events", event))
+        days = [date.fromisoformat(term["start_date"]) + timedelta(weeks=week - 1, days=course["weekday"])
+                for week in sorted(set(weeks))]
+        dates = [f"{day}T{starts}:00" for day in days]
+        previous = previous or self.course_quiz_records(course["id"])
+        old = next((row for row in previous if row.get("repeat", {}).get("mode") == "dates"), None)
+        if old is None and previous:
+            old = previous[0]
+        rule = clean_repeat({"mode": "dates", "dates": dates})
+        event = dict(old or {}, kind="quiz", name=f"{course['name'][:115]} · 小测",
+                     quiz_course_id=course["id"], category_id=course.get("category_id"), location=course["room"],
+                     repeat=rule, repeat_anchor=dates[0])
+        event.setdefault("leads", [600])
+        event.setdefault("countdown", True)
+        if not old or old.get("repeat") != rule:
+            event.pop("completed", None)
+            first_date = old["due"][:10] if old else days[0].isoformat()
+            due = next((stamp for stamp in dates if stamp[:10] >= first_date), dates[-1])
+        else:
+            due = old["due"]
+        event.update(due=due, end=f"{due[:10]}T{ends}:00")
+        event = clean_record("events", event)
+        self._upsert("events", event)
+        for row in previous:
+            if row["id"] != event["id"]:
+                self._trash_event(row, datetime.now())
 
     def claim_reminders(self, now):
         reminders = []
@@ -686,6 +734,8 @@ class Store:
             SELECT events.id FROM events LEFT JOIN event_options options ON options.event_id = events.id
             WHERE COALESCE(options.ends, events.due) <= ?
                 AND events.id NOT IN (SELECT event_id FROM restored_event_deadlines)
+                AND (json_extract(options.details, '$.repeat.mode') IS NOT 'dates' OR NOT EXISTS (
+                    SELECT 1 FROM event_completions WHERE event_id = events.id AND due = events.due))
                 AND (json_extract(options.details, '$.repeat') IS NOT NULL
                      OR events.id IN (SELECT event_id FROM event_auto_delete))
         """
@@ -742,7 +792,7 @@ class Store:
     def active_countdowns(self, now):
         cutoff = now.isoformat(timespec="seconds")
         rows = self.db.execute("""
-            SELECT events.id, events.name, events.due, locations.location, events.kind, options.details, events.leads FROM event_countdowns
+            SELECT events.id, events.name, events.due, locations.location, events.kind, options.details FROM event_countdowns
             JOIN events ON events.id = event_countdowns.event_id
             LEFT JOIN event_locations locations ON locations.event_id = events.id
             LEFT JOIN event_options options ON options.event_id = events.id
@@ -754,18 +804,16 @@ class Store:
                 WHERE event_id = events.id AND dispatched.due = events.due
             ))
             UNION ALL
-            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location, 'other', NULL, NULL FROM countdown_snapshots snapshots
+            SELECT snapshots.id, snapshots.name, snapshots.due, locations.location, 'other', NULL FROM countdown_snapshots snapshots
             LEFT JOIN countdown_locations locations ON locations.snapshot_id = snapshots.id
             WHERE snapshots.due > ?
             ORDER BY due, name, id
         """, (cutoff, cutoff, cutoff))
         result = []
         for row in rows:
-            event = {key: row[key] for key in row.keys() if row[key] is not None and key not in ("details", "leads")}
+            event = {key: row[key] for key in row.keys() if row[key] is not None and key != "details"}
             options = json.loads(row["details"] or "{}")
             event.update({key: options[key] for key in ("url", "allow_route", "end", "travel_minutes", *COLOR_FIELDS) if key in options})
-            if event.get("travel_minutes"):
-                event["first_lead"] = max(json.loads(row["leads"] or "[]"), default=0)
             result.append(event)
         return result
 
@@ -803,8 +851,9 @@ class Store:
             if event.get("delete_on_final"):
                 self._trash_event(event, now)
                 return
-        event.pop("repeat")
-        event.pop("repeat_anchor", None)
+        if event["repeat"]["mode"] != "dates":
+            event.pop("repeat")
+            event.pop("repeat_anchor", None)
         event["completed"] = True
         self._upsert("events", event)
 
@@ -843,8 +892,11 @@ class Store:
             self.db.execute("UPDATE countdown_days SET show_on_desktop = 0 WHERE id = ?", (key,))
 
     def delete_day(self, key):
+        self.delete_days((key,))
+
+    def delete_days(self, keys):
         with self.db:
-            self.db.execute("DELETE FROM countdown_days WHERE id = ?", (key,))
+            self.db.executemany("DELETE FROM countdown_days WHERE id = ?", ((key,) for key in keys))
 
     def complete_countdown(self, event_id, due, now=None):
         with self._write_transaction():

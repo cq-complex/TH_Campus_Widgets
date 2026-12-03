@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 from math import ceil
 from random import choice
 
-from PySide6.QtCore import QDate, QDateTime, QPoint, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
+from PySide6.QtCore import QDate, QDateTime, QItemSelectionModel, QPoint, QRect, QSignalBlocker, Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDateTimeEdit, QDialog,
@@ -595,6 +595,9 @@ class CampusWindow(QWidget):
             button.clicked.connect(callback)
             footer.addWidget(button)
             self.record_buttons.append(button)
+        self.manage_records = QPushButton("管理", checkable=True)
+        self.manage_records.toggled.connect(self.set_record_management)
+        footer.addWidget(self.manage_records)
         self.copy_button = QPushButton("复制课程")
         self.copy_button.clicked.connect(lambda: self.edit(copy=True))
         footer.addWidget(self.copy_button)
@@ -708,7 +711,9 @@ class CampusWindow(QWidget):
         self.countdown_overlay.geometry_changed.connect(self.place_reminder_popup, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.notice_requested.connect(self.show_reminder_popup)
         self.countdown_overlay.selector.popup_opened.connect(self.apply_overlay_order_on_show)
-        self.desktop_pet.surface_shown.connect(self.ensure_desktop_pet_topmost, Qt.ConnectionType.QueuedConnection)
+        self.desktop_pet.surface_shown.connect(
+            lambda: self.ensure_desktop_pet_topmost(force=self.settings.value("pet/topmost_mode", "full") == "normal"),
+            Qt.ConnectionType.QueuedConnection)
         QApplication.instance().aboutToQuit.connect(self.prepare_shutdown)
         if self.window_order and self.auto_topmost_action.isChecked():
             self.start_topmost_checks()
@@ -721,7 +726,10 @@ class CampusWindow(QWidget):
         return ("courses", "events", "days", "todos", "widgets", "sleep")[self.pages.currentIndex()]
 
     def switch(self, index):
+        if self.pages.currentIndex() != index:
+            self.manage_records.setChecked(False)
         self.pages.setCurrentIndex(index)
+        self.manage_records.setVisible(index < 2)
         self.copy_button.setVisible(index == 0)
         self.assignment_done.setVisible(index == 1)
         for button in self.record_buttons:
@@ -732,6 +740,17 @@ class CampusWindow(QWidget):
             self.sleep_page.refresh()
         for position, button in enumerate(self.tabs):
             button.setChecked(position == index)
+
+    def set_record_management(self, active):
+        mode = QAbstractItemView.SelectionMode.MultiSelection if active else QAbstractItemView.SelectionMode.SingleSelection
+        for table in self.tables.values():
+            table.clearSelection()
+            table.setSelectionMode(mode)
+        self.manage_records.setText("完成管理" if active else "管理")
+        self.record_buttons[2].setText("批量删除" if active else "删除")
+        for button in (*self.record_buttons[:2], self.copy_button):
+            button.setEnabled(not active)
+        self.update_assignment_done()
 
     def toggle_action(self, label, checked, callback=None):
         action = QAction(label, self, checkable=True, checked=checked)
@@ -923,8 +942,14 @@ class CampusWindow(QWidget):
         handles = [int(widget.winId()) for widget in visible]
         own = set(handles)
         for handle in handles:
-            if force or self.window_order.needs_raise(handle, own):
+            if self.settings.value("pet/topmost_mode", "full") == "normal":
+                self.window_order.keep_below_topmost(handle, own, force=force)
+            elif force or self.window_order.needs_raise(handle, own):
                 self.window_order.raise_without_focus(handle)
+
+    def set_pet_topmost_mode(self, mode):
+        self.settings.setValue("pet/topmost_mode", mode)
+        self.ensure_desktop_pet_topmost(force=True)
 
     def ensure_overlay_topmost(self, force=False):
         overlay = self.countdown_overlay
@@ -1865,7 +1890,7 @@ class CampusWindow(QWidget):
 
     def fill(self, group, records, values, upcoming=None, current_courses=()):
         table = self.tables[group]
-        selected = self.selected(group)
+        selected = {record["id"] for record in self.selected_records(group)}
         table.setRowCount(len(records))
         table.clearSelection()
         table.setCurrentItem(None)
@@ -1889,20 +1914,24 @@ class CampusWindow(QWidget):
                     item.setForeground(self.accent)
                     item.setData(Qt.ItemDataRole.ToolTipRole, self.copy_text("next_course", name=value))
                 table.setItem(index, column, item)
-            if selected and selected["id"] == record["id"]:
-                table.selectRow(index)
+            if record["id"] in selected:
+                table.selectionModel().select(table.model().index(index, 0),
+                                              QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
         if upcoming:
             table.item(records.index(upcoming), 0).setText(self.copy_text("next_course", name=upcoming["name"]))
         table.setVisible(bool(records))
         self.empty[group].setVisible(not records)
 
+    def selected_records(self, group):
+        return [self.rows[group][index.row()] for index in self.tables[group].selectionModel().selectedRows()
+                if index.row() < len(self.rows[group])]
+
     def selected(self, group):
-        rows = self.tables[group].selectionModel().selectedRows()
-        return self.rows[group][rows[0].row()] if rows else None
+        return next(iter(self.selected_records(group)), None)
 
     def update_assignment_done(self):
         row = self.selected("events")
-        self.assignment_done.setEnabled(bool(row and row["kind"] == "assignment" and not row.get("completed")))
+        self.assignment_done.setEnabled(bool(not self.manage_records.isChecked() and row and row["kind"] == "assignment" and not row.get("completed")))
 
     def complete_selected_assignment(self):
         row = self.selected("events")
@@ -1918,6 +1947,8 @@ class CampusWindow(QWidget):
             self.complete_countdown(row["id"], row["due"])
 
     def edit(self, add=False, copy=False):
+        if self.manage_records.isChecked():
+            return
         record = None if add else self.selected(self.group)
         if not add and record is None:
             return
@@ -1936,19 +1967,17 @@ class CampusWindow(QWidget):
 
     def delete(self):
         group = self.group
-        record = self.selected(group)
-        if record is None:
+        records = self.selected_records(group)
+        if not records:
             return
-        dialog = QMessageBox(QMessageBox.Icon.Question, "删除记录", self.copy_text("remove_event_question", name=record["name"]),
+        question = (f"确定删除选中的 {len(records)} 条记录？" if self.manage_records.isChecked()
+                    else self.copy_text("remove_event_question", name=records[0]["name"]))
+        dialog = QMessageBox(QMessageBox.Icon.Question, "删除记录", question,
                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setDefaultButton(QMessageBox.StandardButton.No)
         if self.exec_dialog(dialog) == QMessageBox.StandardButton.Yes:
-            if record.get("legacy_countdown"):
-                self.complete_countdown(record["id"], record["due"])
-            else:
-                self.perform(lambda: self.store.delete("term_courses" if "term_id" in record else group,
-                                                       record["id"]))
+            self.perform(lambda: self.store.delete_records(group, records))
 
     def perform(self, action, parent=None):
         try:

@@ -172,7 +172,8 @@ class TermCourseDialog(ScheduleDialog):
         self.form.insertRow(5, shortcuts)
         self.attendance = AttendanceEditor(self.form, self.record)
         self.course_type, self.apply_course_type = course_type_fields(self.form, self.record)
-        self.quiz = QCheckBox("为指定周次添加固定小测")
+        self.previous_quizzes = parent.store.course_quiz_records(self.record.get("id"))
+        self.quiz = QCheckBox("为指定周次添加固定小测", checked=bool(self.previous_quizzes))
         self.form.addRow(self.quiz)
         self.quiz_weeks = QLineEdit(placeholderText="留空表示全部上课周次")
         self.form.addRow("小测周次", self.quiz_weeks)
@@ -181,8 +182,17 @@ class TermCourseDialog(ScheduleDialog):
         self.quiz_end = QTimeEdit(start.addSecs(600), displayFormat="HH:mm")
         for label, widget in (("小测开始", self.quiz_start), ("小测结束", self.quiz_end)):
             self.form.addRow(label, widget)
+        if self.previous_quizzes:
+            current = self.previous_quizzes[0]
+            dates = current.get("repeat", {}).get("dates") or [row["due"] for row in self.previous_quizzes]
+            monday = date.fromisoformat(term["start_date"])
+            weeks = sorted({(date.fromisoformat(stamp[:10]) - monday).days // 7 + 1 for stamp in dates})
+            self.quiz_weeks.setText(",".join(map(str, weeks)))
+            self.quiz_start.setTime(QTime.fromString(current["due"][11:16], "HH:mm"))
+            finish = QTime.fromString((current.get("end") or "")[11:16], "HH:mm")
+            self.quiz_end.setTime(finish if finish.isValid() else self.quiz_start.time().addSecs(600))
         for widget in (self.quiz_weeks, self.quiz_start, self.quiz_end):
-            widget.setEnabled(False)
+            widget.setEnabled(self.quiz.isChecked())
             self.quiz.toggled.connect(widget.setEnabled)
         self.setMinimumWidth(360)
         self.add_buttons()
@@ -208,4 +218,7 @@ class TermCourseDialog(ScheduleDialog):
             stored = next(row for row in self.timetable.records(self.term["id"]) if row["id"] == key)
             weeks = parse_weeks(self.quiz_weeks.text(), self.term["week_count"]) if self.quiz_weeks.text().strip() else stored["weeks"]
             self.parent().store.add_course_quizzes(self.term, stored, weeks, self.quiz_start.time().toString("HH:mm"),
-                                                  self.quiz_end.time().toString("HH:mm"))
+                                                  self.quiz_end.time().toString("HH:mm"), self.previous_quizzes)
+        else:
+            for event in self.previous_quizzes:
+                self.parent().store.delete("events", event["id"])

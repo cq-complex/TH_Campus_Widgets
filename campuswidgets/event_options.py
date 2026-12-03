@@ -1,3 +1,4 @@
+from bisect import bisect_right
 from calendar import monthrange
 from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlencode, urlsplit
@@ -39,6 +40,18 @@ def valid_link(value):
 
 
 def clean_repeat(raw, *, date_only=False):
+    if not date_only and isinstance(raw, dict) and raw.get("mode") == "dates":
+        dates = raw.get("dates")
+        if not isinstance(dates, list) or not 1 <= len(dates) <= 60:
+            raise EventOptionError("小测日期须为 1 至 60 项。")
+        try:
+            stamps = [datetime.fromisoformat(value) for value in dates]
+            if any(stamp.tzinfo is not None or stamp.microsecond or stamp.year < 1900 for stamp in stamps):
+                raise ValueError
+        except (TypeError, ValueError) as error:
+            raise EventOptionError("小测日期无效。") from error
+        ordered = sorted({stamp.isoformat(timespec="seconds") for stamp in stamps})
+        return {"mode": "dates", "dates": ordered, "count": len(ordered)}
     if not isinstance(raw, dict) or not isinstance(raw.get("mode"), str) or raw["mode"] not in REPEAT_MODES:
         raise EventOptionError("请选择有效的重复规则。")
     mode = raw["mode"]
@@ -77,6 +90,10 @@ def clean_repeat(raw, *, date_only=False):
 def next_occurrence(anchor, after, rule):
     """First repeat strictly after after, anchored to the original event."""
     mode = rule["mode"]
+    if mode == "dates":
+        dates = rule["dates"]
+        index = bisect_right(dates, max(anchor, after).isoformat(timespec="seconds"))
+        return datetime.fromisoformat(dates[index]) if index < len(dates) else None
     count = rule.get("count")
     try:
         if mode == "weekdays":

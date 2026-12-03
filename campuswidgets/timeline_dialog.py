@@ -111,7 +111,9 @@ class TimelineView(QGraphicsView):
                             if self.compact else max(70, metrics.height() * 4))
         self.left = metrics.horizontalAdvance("00:00") + (11 if self.compact else 22)
         lanes = timeline_lanes(entries, self.start, self.end,
-                               minimum=timedelta(hours=(metrics.height() + 7) / self.hour_height))
+                               minimum=timedelta(hours=(2 * metrics.height() + 7 if self.compact else metrics.height() + 7) /
+                                                 self.hour_height),
+                               label_time=timedelta(hours=(metrics.height() + 4) / self.hour_height) if self.compact else None)
         lane_count = max((lane.total for lane in lanes), default=1)
         minimum_width = self.left + lane_count * (46 if self.compact else 78) + 10
         if self.compact:
@@ -120,7 +122,8 @@ class TimelineView(QGraphicsView):
             self.setFixedHeight(height + extra)
         width = max(width - 1, minimum_width)
         margin = 0 if self.compact else self.viewport().height()
-        self.scene.setSceneRect(0, -margin, width, self.y(self.end) + self.padding + 2 * margin)
+        bottom_padding = max(self.padding, metrics.height() + 4) if self.compact else self.padding
+        self.scene.setSceneRect(0, -margin, width, self.y(self.end) + bottom_padding + 2 * margin)
         self.scene.setBackgroundBrush(QColor(colors["bg"]))
         grid = QPen(QColor(colors["border"]))
         text = QColor(colors["text"])
@@ -152,6 +155,9 @@ class TimelineView(QGraphicsView):
                             "plan_auto": "#5273cb", "plan_manual": "#b97242", "plan_actual": "#438c62"}.get(
                 entry.kind, "#b46ed3" if entry.end else "#df974b"))
             interval = entry.end is not None
+            if self.compact and interval:
+                height = self.y(min(entry.end, self.end)) - y
+            outside = not interval or height < metrics.height() + 4
             fill = QColor(blend(colors["bg"], color.name(), 0.17)) if interval else QColor(colors["bg"])
             rect = self.scene.addRect(x, y, available, height if interval else metrics.height() + 3,
                                       QPen(color) if interval else QPen(Qt.PenStyle.NoPen), QBrush(fill))
@@ -174,7 +180,7 @@ class TimelineView(QGraphicsView):
             label = self.scene.addSimpleText(metrics.elidedText(category + (entry.title if self.compact else full), Qt.TextElideMode.ElideRight,
                                                                max(0, int(available - 8))), font)
             label.setBrush(text)
-            label.setPos(x + 4, y + 2)
+            label.setPos(x + 4, y + (height if interval and outside else 0) + 2)
             items = [rect, label]
             if course_detail and second_line:
                 caption = self.scene.addSimpleText(metrics.elidedText(course_detail, Qt.TextElideMode.ElideRight,

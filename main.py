@@ -251,10 +251,13 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             card = next(iter(overlay.cards.values()))
             if not overlay.isVisible() or card.remaining.text() != "00:00:45" or not card.remaining.styleSheet():
                 raise RuntimeError("Smoke test could not render an urgent countdown")
-            travel_record = dict(card.record, travel_minutes=1, first_lead=180, color_seconds=120)
+            travel_record = dict(card.record, travel_minutes=1, color_seconds=120)
+            card.update_clock(travel_record, due - timedelta(seconds=121))
+            if not card.next_course.isHidden() or not card.other_progress.isHidden():
+                raise RuntimeError("Departure clock appeared outside the red interval")
             card.update_clock(travel_record, due - timedelta(seconds=90))
             if ("距出发 00:00:30" not in card.next_course.text() or card.other_progress.isHidden()
-                    or card.other_progress.bar.value() != 30 or card.other_progress.bar.maximum() != 120):
+                    or card.other_progress.bar.value() != 30 or card.other_progress.bar.maximum() != 60):
                 raise RuntimeError("Departure countdown or progress did not match travel time")
             card.update_clock(dict(travel_record, travel_minutes=0), now)
             if "示例活动中心" not in card.details.text():
@@ -1968,7 +1971,25 @@ def verify_planning_tools(app, window, store):
 
     submission = RecordDialog("events", None, store, window)
     submission.due.setDateTime(QDateTime(date_control, QTime(13, 0)))
-    course_id = store.timetable.records(term)[0]["id"]
+    course = store.timetable.records(term)[0]
+    course_id = course["id"]
+    from campuswidgets.schedule_dialogs import TermCourseDialog
+    term_record = next(row for row in store.timetable.terms() if row["id"] == term)
+    quiz_editor = TermCourseDialog(store.timetable, window, term_record, course["weekday"], course)
+    quiz_editor.quiz.setChecked(True)
+    quiz_editor.quiz_start.setTime(QTime(9, 5))
+    quiz_editor.quiz_end.setTime(QTime(9, 20))
+    quiz_editor.save()
+    quiz_editor.deleteLater()
+    quiz_rows = store.course_quiz_records(course_id)
+    if len(quiz_rows) != 1:
+        raise RuntimeError("Course editor did not generate one quiz event")
+    reopened = TermCourseDialog(store.timetable, window, term_record, course["weekday"], course)
+    if (not reopened.quiz.isChecked() or reopened.quiz_start.time() != QTime(9, 5)
+            or reopened.quiz_end.time() != QTime(9, 20)):
+        raise RuntimeError("Course editor did not restore the quiz declaration")
+    reopened.deleteLater()
+    store.delete("events", quiz_rows[0]["id"])
     index = submission.submission.findData(course_id)
     if index <= 0:
         raise RuntimeError("The assignment editor did not offer the course on its due date")

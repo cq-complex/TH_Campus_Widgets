@@ -2,7 +2,7 @@ import logging
 import sqlite3
 from datetime import date
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import QDate, QItemSelectionModel, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -71,15 +71,29 @@ class CountdownDays(QWidget):
         self.table.cellDoubleClicked.connect(lambda *_: self.edit())
         layout.addWidget(self.table)
         actions = QHBoxLayout()
+        self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
             button = QPushButton(label)
             button.clicked.connect(callback)
             actions.addWidget(button)
+            self.record_buttons.append(button)
+        self.manage = QPushButton("管理", checkable=True)
+        self.manage.toggled.connect(self.set_management)
+        actions.addWidget(self.manage)
         actions.addStretch()
         layout.addLayout(actions)
 
+    def set_management(self, active):
+        self.table.clearSelection()
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection if active
+                                    else QAbstractItemView.SelectionMode.SingleSelection)
+        self.manage.setText("完成管理" if active else "管理")
+        self.record_buttons[2].setText("批量删除" if active else "删除")
+        for button in self.record_buttons[:2]:
+            button.setEnabled(not active)
+
     def refresh(self, today):
-        selected = self.selected()
+        selected = {row["id"] for row in self.selected_rows()}
         try:
             records = self.store.countdown_days(today=today)
         except sqlite3.Error:
@@ -87,6 +101,7 @@ class CountdownDays(QWidget):
             return
         today_text = today.isoformat()
         self.rows = sorted(records, key=lambda row: (row["display_target"] < today_text, row["display_target"]))
+        self.table.clearSelection()
         self.table.setRowCount(len(self.rows))
         for index, record in enumerate(self.rows):
             target = record["display_target"]
@@ -98,14 +113,20 @@ class CountdownDays(QWidget):
             if record.get("repeat"):
                 mode = REPEAT_MODES[record["repeat"]["mode"]]
                 self.table.item(index, 1).setToolTip(f"{mode}\n起始日期 {record['target']}")
-            if selected and selected["id"] == record["id"]:
-                self.table.selectRow(index)
+            if record["id"] in selected:
+                self.table.selectionModel().select(self.table.model().index(index, 0),
+                                                  QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+
+    def selected_rows(self):
+        return [self.rows[index.row()] for index in self.table.selectionModel().selectedRows()
+                if index.row() < len(self.rows)]
 
     def selected(self):
-        index = self.table.currentRow()
-        return self.rows[index] if 0 <= index < len(self.rows) else None
+        return next(iter(self.selected_rows()), None)
 
     def edit(self, add=False):
+        if self.manage.isChecked():
+            return
         record = {} if add else self.selected()
         if record is None:
             return
@@ -116,10 +137,13 @@ class CountdownDays(QWidget):
         dialog.deleteLater()
 
     def delete(self):
-        record = self.selected()
-        if record and confirm(self, "删除倒数日", f"确定删除「{record['name']}」？", default_yes=True):
+        rows = self.selected_rows()
+        if not rows:
+            return
+        question = f"确定删除选中的 {len(rows)} 个倒数日？" if self.manage.isChecked() else f"确定删除「{rows[0]['name']}」？"
+        if confirm(self, "删除倒数日", question, default_yes=not self.manage.isChecked()):
             try:
-                self.store.delete_day(record["id"])
+                self.store.delete_days(row["id"] for row in rows)
                 self.refresh(date.today())
                 self.changed.emit()
             except sqlite3.Error:

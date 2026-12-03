@@ -158,7 +158,7 @@ class Lane:
     total: int
 
 
-def timeline_lanes(entries, start, end, minimum=timedelta(minutes=18)):
+def timeline_lanes(entries, start, end, minimum=timedelta(minutes=18), *, label_time=None):
     """Color overlapping groups using the first unoccupied column."""
     positioned = []
     group = []
@@ -166,7 +166,12 @@ def timeline_lanes(entries, start, end, minimum=timedelta(minutes=18)):
     ordered = sorted(entries, key=lambda entry: max(entry.start, start))
     for entry in ordered:
         begins = max(entry.start, start)
-        finishes = min(end, max(entry.end or begins, begins + minimum))
+        actual_end = entry.end or begins
+        if label_time is None:
+            occupied_end = max(actual_end, begins + minimum)
+        else:
+            occupied_end = actual_end if min(actual_end, end) - begins >= label_time else max(begins, actual_end) + label_time
+        finishes = min(end, occupied_end)
         if begins >= finishes:
             continue
         if columns and begins >= max(columns):

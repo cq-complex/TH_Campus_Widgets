@@ -231,10 +231,17 @@ class AdaptivePlanTests(unittest.TestCase):
         course, = self.store.timetable.records(term_id)
         for _ in range(2):
             self.store.add_course_quizzes(term, course, [1, 3], "08:05", "08:20")
-        rows = self.store.events()
-        self.assertEqual(len(rows), 2)
-        self.assertTrue(all(row["quiz_course_id"] == course_id and row["kind"] == "quiz" for row in rows))
-        self.assertEqual(datetime.fromisoformat(rows[1]["due"]) - datetime.fromisoformat(rows[0]["due"]), timedelta(weeks=2))
+        row, = self.store.events()
+        self.assertEqual((row["quiz_course_id"], row["kind"]), (course_id, "quiz"))
+        self.assertEqual(row["repeat"]["count"], 2)
+        first, second = map(datetime.fromisoformat, row["repeat"]["dates"])
+        self.assertEqual(second - first, timedelta(weeks=2))
+        self.store.delete_due_events(first + timedelta(minutes=15))
+        advanced, = self.store.events()
+        self.assertEqual((advanced["id"], advanced["due"]), (row["id"], second.isoformat()))
+        self.store.delete_due_events(second + timedelta(minutes=15))
+        self.assertEqual(self.store.delete_due_events(second + timedelta(days=1)), 0)
+        self.assertEqual(self.store.course_quiz_records(course_id)[0]["repeat"], row["repeat"])
         with self.assertRaises(ValueError):
             self.store.add_course_quizzes(term, course, [2], "08:05", "08:20")
 

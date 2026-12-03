@@ -335,6 +335,10 @@ class SettingsDialog(QDialog):
         form.addRow(self.pet_browser)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
         form.addRow("桌宠大小", self.pet_size)
+        topmost = self.choice(form, "桌宠置顶方式", {"full": "完全置顶", "normal": "一般置顶"},
+                              self.window_owner.settings.value("pet/topmost_mode", "full"),
+                              self.window_owner.set_pet_topmost_mode)
+        topmost.setEnabled(self.window_owner.window_order is not None)
         self.pet_bubbles = QCheckBox("显示桌宠对话气泡", checked=options.bubbles)
         form.addRow(self.pet_bubbles)
         self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)

@@ -57,6 +57,7 @@ class EventOptionsEditor:
         self.kind.currentIndexChanged.connect(self.sync_colors)
         self.interval.toggled.connect(self.sync_colors)
         self.sync_colors()
+        self.fixed_quiz = (record.get("repeat") or {}).get("mode") == "dates"
         self.repeat = RepeatEditor(form, "重复提醒", record.get("repeat"))
         self.repeat.mode.setToolTip("重复事件保留原规则，每次结束后进入下一次。")
         self.count = QSpinBox(minimum=0, maximum=9999, specialValueText="不限",
@@ -69,6 +70,12 @@ class EventOptionsEditor:
         self.count.valueChanged.connect(sync_count)
         self.repeat.mode.currentIndexChanged.connect(sync_count)
         sync_count()
+        if self.fixed_quiz:
+            self.repeat.mode.addItem("按课程设定的日期", "dates")
+            self.repeat.mode.setCurrentIndex(self.repeat.mode.findData("dates"))
+            for widget in (self.repeat.mode, self.count, start, self.end, self.interval, kind):
+                widget.setEnabled(False)
+            self.repeat.mode.setToolTip("请在对应课程中修改小测日期及时间。")
 
     def sync_colors(self):
         end = self.interval.isChecked()
@@ -87,6 +94,8 @@ class EventOptionsEditor:
                 record.pop(key, None)
             else:
                 record[key] = duration.seconds()
+        if self.fixed_quiz:
+            return
         record["repeat"] = self.repeat.rule()
         if record["repeat"] and self.count.value():
             record["repeat"]["count"] = self.count.value()
