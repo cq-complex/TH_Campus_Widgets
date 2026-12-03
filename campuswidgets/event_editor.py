@@ -1,5 +1,6 @@
 from PySide6.QtCore import QDate, QDateTime
 from PySide6.QtWidgets import (
+    QSpinBox,
     QCheckBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
     QTabWidget, QVBoxLayout, QWidget,
 )
@@ -58,9 +59,16 @@ class EventOptionsEditor:
         self.sync_colors()
         self.repeat = RepeatEditor(form, "重复提醒", record.get("repeat"))
         self.repeat.mode.setToolTip("重复事件保留原规则，每次结束后进入下一次。")
-        self.repeat.mode.currentIndexChanged.connect(
-            lambda: auto_delete.setEnabled(self.repeat.mode.currentData() is None))
-        auto_delete.setEnabled(self.repeat.mode.currentData() is None)
+        self.count = QSpinBox(minimum=0, maximum=9999, specialValueText="不限",
+                              value=(record.get("repeat") or {}).get("count", 0))
+        form.addRow("总次数（含首次）", self.count)
+        def sync_count():
+            repeating = self.repeat.mode.currentData() is not None
+            form.setRowVisible(self.count, repeating)
+            auto_delete.setEnabled(not repeating or self.count.value() > 0)
+        self.count.valueChanged.connect(sync_count)
+        self.repeat.mode.currentIndexChanged.connect(sync_count)
+        sync_count()
 
     def sync_colors(self):
         end = self.interval.isChecked()
@@ -80,6 +88,8 @@ class EventOptionsEditor:
             else:
                 record[key] = duration.seconds()
         record["repeat"] = self.repeat.rule()
+        if record["repeat"] and self.count.value():
+            record["repeat"]["count"] = self.count.value()
         if record["due"] != self.record.get("due") or record["repeat"] != self.record.get("repeat"):
             record.pop("repeat_anchor", None)
 

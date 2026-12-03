@@ -25,7 +25,7 @@ from .sleep_store import duration_fields, normalize_record
 
 FIELDS = (*METRICS, (HRV_BASELINE[0], "个人 HRV 基线下限（ms）"), (HRV_BASELINE[1], "个人 HRV 基线上限（ms）"),
           ("fatigue", "醒后疲劳（0–10）"), ("sleepiness", "醒后困倦（0–10）"))
-LENGTHS = ((BED_TIME, "卧床"), *STAGES)
+LENGTHS = (*STAGES, (BED_TIME, "卧床"))
 SLEEP_HRV = "average_hrv_ms"
 OVERVIEW = (("long_total_seconds", "长睡眠合计", "#008579"), ("sleep_seconds", "主睡眠", "#387ce1"),
             (BED_TIME, "卧床", "#9565bd"), ("awake_seconds", "清醒", "#ce8137"),

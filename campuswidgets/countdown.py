@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import ceil
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
@@ -81,8 +81,8 @@ class DeadlineProgress(QWidget):
         self.color = None
         self.hide()
 
-    def update_time(self, remaining, total, color):
-        active = bool(color and 0 < remaining <= total)
+    def update_time(self, remaining, total, color, *, show_zero=False):
+        active = bool(color and remaining <= total and (remaining > 0 or show_zero))
         self.setVisible(active)
         if not active:
             return
@@ -435,6 +435,15 @@ class CountdownCard(QFrame):
         self.next_course.setVisible(other is not None)
         self.other_note.hide()
         self.other_progress.hide()
+        if event.get("travel_minutes") and phase != "end":
+            departure = target - timedelta(minutes=event["travel_minutes"])
+            left = seconds_left(now, departure)
+            self.next_course.setText(f"距出发 {duration_text(left)} · {departure:%H:%M:%S}" if left else "已到出发时间")
+            self.next_course.setStyleSheet("")
+            self.next_course.show()
+            buffer = event.get("color_seconds", URGENT_SECONDS) - 60 * event["travel_minutes"]
+            total = max(1, buffer, event.get("first_lead", 0) - 60 * event["travel_minutes"])
+            self.other_progress.update_time(left, total, "#ef5965" if left <= buffer else "#498aca", show_zero=True)
         if other:
             next_target = datetime.fromisoformat(other["due"])
             clock, color, note = self.clock_style(other, now, next_target)

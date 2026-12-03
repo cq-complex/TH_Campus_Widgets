@@ -207,6 +207,8 @@ class Timetable:
             else:
                 self.set_attendance("term", related_ids, attendance)
 
+        return course_id
+
     def apply_attendance_weeks(self, term_id, selections, attendance):
         for course in self.records(term_id):
             selected = selections.get(course["id"])

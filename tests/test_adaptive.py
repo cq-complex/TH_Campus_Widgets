@@ -205,6 +205,55 @@ class AdaptivePlanTests(unittest.TestCase):
         self.assertIn("提前卧床", [b.title for b in blocks])
         self.assertIn("睡前准备", [b.title for b in missed])
 
+    def test_homework_shortfall_requires_gain_and_protects_attendance(self):
+        from campuswidgets.adaptive_plan import plan_with_attendance
+        optional = Constraint("选修", self.at(8), self.at(9), reason="按需到课")
+        recommended = Constraint("理论", self.at(9), self.at(10), reason="建议到课")
+        required = Constraint("实验", self.at(10), self.at(11), reason="固定课程")
+        settings = PlanningOptions(time(8), time(11), 60, 5, 180, False, 0)
+        for duration, expected in ((40, {optional}), (120, {optional, recommended})):
+            tasks = [PlanTask("assignment:test", "作业", duration, 1, self.at(11))]
+            def schedule(occupied):
+                return build_plan(self.day, self.now, settings, "normal", tasks, occupied)
+            blocks, _, skipped = plan_with_attendance(schedule, tasks, [optional, recommended, required],
+                                                     self.day, self.now)
+            self.assertEqual(skipped, expected)
+            self.assertFalse(any(overlapping(b.start, b.end, required.start, required.end) for b in blocks))
+
+    def test_fixed_quiz_dates_and_course_link(self):
+        from campuswidgets.timetable import DEFAULT_PERIODS
+        monday = self.day - timedelta(days=self.day.weekday())
+        term_id = self.store.timetable.save_term(dict(name="学期", start_date=monday.isoformat(), week_count=5,
+                                                      periods=DEFAULT_PERIODS))
+        term, = self.store.timetable.terms()
+        course_id = self.store.timetable.save_course(dict(term_id=term_id, weekday=2, weeks=[1, 3], first_period=1,
+                                                   last_period=2, room="101", teacher="A", name="数学"))
+        course, = self.store.timetable.records(term_id)
+        for _ in range(2):
+            self.store.add_course_quizzes(term, course, [1, 3], "08:05", "08:20")
+        rows = self.store.events()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row["quiz_course_id"] == course_id and row["kind"] == "quiz" for row in rows))
+        self.assertEqual(datetime.fromisoformat(rows[1]["due"]) - datetime.fromisoformat(rows[0]["due"]), timedelta(weeks=2))
+        with self.assertRaises(ValueError):
+            self.store.add_course_quizzes(term, course, [2], "08:05", "08:20")
+
+    def test_finite_interval_series_recycles_once_after_final_end(self):
+        key = "9d700da0-608a-4d61-b350-cc67af2556ad"
+        self.store.save("events", dict(id=key, name="活动", kind="school", due=self.at(8).isoformat(),
+                        end=self.at(9).isoformat(), repeat={"mode":"daily","count":3}, leads=[600], delete_on_final=True))
+        notices = []
+        self.store.delete_due_events(self.at(9), notices)
+        self.assertFalse(notices)
+        final = self.at(9) + timedelta(days=2)
+        self.store.delete_due_events(final - timedelta(seconds=1), notices)
+        self.assertEqual(len(self.store.events()), 1)
+        self.store.delete_due_events(final, notices)
+        self.store.delete_due_events(final, notices)
+        self.assertEqual([row["end"] for row in notices], [final.isoformat()])
+        self.assertFalse(self.store.events())
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM recycle_bin").fetchone()[0], 1)
+
     def test_course_quiz_conflicts_and_gradual_adjustment(self):
         exam_day = self.day + timedelta(days=3)
         now = datetime.combine(exam_day, time(7))

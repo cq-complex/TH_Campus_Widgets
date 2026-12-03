@@ -103,6 +103,28 @@ def free_slots(start, end, constraints):
         yield cursor, end
 
 
+def plan_with_attendance(schedule, tasks, busy, day, now):
+    """Try lower-attendance courses only if doing so reduces an urgent homework shortfall."""
+    skipped = set()
+    urgent = {task.id: task for task in tasks if task.id.startswith(ASSIGNMENT_PREFIX)
+              and task.deadline and task.deadline.date() <= day}
+    def shortage(blocks):
+        return sum(task.minutes for task in urgent.values()) - sum(
+            block.minutes for block in blocks if block.task_id in urgent)
+    blocks, deficits = schedule(busy)
+    for label, minimum in (("按需到课", 1), ("建议到课", 60)):
+        for course in [item for item in busy if item.reason == label and item.end > now]:
+            if shortage(blocks) < minimum:
+                break
+            candidate = [item for item in busy if item != course]
+            trial, missing = schedule(candidate)
+            if shortage(trial) < shortage(blocks) and any(
+                    b.task_id in urgent and overlapping(b.start, b.end, course.start, course.end) for b in trial):
+                skipped.add(course)
+                busy, blocks, deficits = candidate, trial, missing
+    return blocks, deficits, skipped
+
+
 def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(), nap_window=None, evening=()):
     """Schedule typed tasks around hard constraints and honor soft intervals by default."""
     if options.closes <= options.opens:

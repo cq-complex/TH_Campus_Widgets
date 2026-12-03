@@ -11,7 +11,7 @@ INTERVAL_FIELDS = (("years", "年", 100), ("months", "月", 11), ("days", "日",
 DATE_INTERVAL_FIELDS = INTERVAL_FIELDS[:3]
 COLOR_FIELDS = ("start_color_seconds", "end_color_seconds")
 OPTION_FIELDS = ("url", "allow_route", "end", *COLOR_FIELDS, "repeat", "repeat_anchor", "category_id",
-                 "submission_course_id", "planner_important", "travel_minutes", "assignment_minutes")
+                 "submission_course_id", "planner_important", "travel_minutes", "assignment_minutes", "quiz_course_id")
 
 
 class EventOptionError(ValueError):
@@ -66,18 +66,31 @@ def clean_repeat(raw, *, date_only=False):
                 result.pop(key)
         if not any(value for key, value in result.items() if key != "mode"):
             raise EventOptionError("重复间隔必须大于零。")
+    if not date_only and "count" in raw:
+        count = raw["count"]
+        if type(count) is not int or not 1 <= count <= 9999:
+            raise EventOptionError("重复总次数须为 1–9999（含首次）。")
+        result["count"] = count
     return result
 
 
 def next_occurrence(anchor, after, rule):
     """First repeat strictly after after, anchored to the original event."""
     mode = rule["mode"]
+    count = rule.get("count")
     try:
         if mode == "weekdays":
             first = max(anchor, after)
             for offset in range(8):
                 candidate = datetime.combine(first.date() + timedelta(days=offset), anchor.time())
                 if candidate > first and candidate.weekday() in rule["weekdays"]:
+                    if count:
+                        elapsed = (candidate.date() - anchor.date()).days
+                        weeks, tail = divmod(elapsed, 7)
+                        repeats = weeks * len(rule["weekdays"]) + sum(
+                            (anchor.weekday() + i) % 7 in rule["weekdays"] for i in range(1, tail + 1))
+                        if repeats >= count:
+                            return None
                     return candidate
             return None
 
@@ -88,7 +101,8 @@ def next_occurrence(anchor, after, rule):
             months = 12 * rule.get("years", 0) + rule.get("months", 0)
             delta = timedelta(**{key: rule.get(key, 0) for key in ("days", "hours", "minutes", "seconds")})
         if not months:
-            return anchor + delta * max(1, ((after - anchor) // delta) + 1)
+            index = max(1, ((after - anchor) // delta) + 1)
+            return None if count and index >= count else anchor + delta * index
 
         def occurrence(index):
             year, month = divmod(anchor.year * 12 + anchor.month - 1 + months * index, 12)
@@ -110,7 +124,7 @@ def next_occurrence(anchor, after, rule):
                 high = middle
             else:
                 low = middle
-        return occurrence(high)
+        return None if count and high >= count else occurrence(high)
     except OverflowError:
         return None
 

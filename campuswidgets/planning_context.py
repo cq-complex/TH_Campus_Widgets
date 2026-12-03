@@ -122,6 +122,17 @@ def fixed_constraints(store, day, sleep_plan, *, extra=()):
             "course": "固定课程", "event": "固定事件（含兴趣、社交、娱乐、运动与用餐）",
             "sleep_actual": "已记录睡眠", "sleep_plan": "受保护的作息睡眠",
         }.get(entry.kind, "已有安排")) for entry in entries]
+    for index, entry in enumerate(entries):
+        if entry.kind != "course" or "交作业：" in entry.title:
+            continue
+        if any(other.kind == "event" and kinds.get(other.id) in ("exam", "quiz")
+               and other.start < entry.end and (other.end or other.start + timedelta(minutes=1)) > entry.start
+               for other in entries):
+            continue
+        attendance = entry.attendance or "recommended"
+        if attendance in ("optional", "recommended"):
+            label = "按需到课" if attendance == "optional" else "建议到课"
+            fixed[index] = Constraint(entry.title, entry.start, entry.end, reason=label)
     day_start = day_bounds(day)[0]
     for event in events:
         travel = timedelta(minutes=event.get("travel_minutes", 0))

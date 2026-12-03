@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, QTime
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QWidget,
 )
 
@@ -172,6 +172,18 @@ class TermCourseDialog(ScheduleDialog):
         self.form.insertRow(5, shortcuts)
         self.attendance = AttendanceEditor(self.form, self.record)
         self.course_type, self.apply_course_type = course_type_fields(self.form, self.record)
+        self.quiz = QCheckBox("为指定周次添加固定小测")
+        self.form.addRow(self.quiz)
+        self.quiz_weeks = QLineEdit(placeholderText="留空表示全部上课周次")
+        self.form.addRow("小测周次", self.quiz_weeks)
+        start = QTime.fromString(term["periods"][self.first.value()-1][0], "HH:mm")
+        self.quiz_start = QTimeEdit(start, displayFormat="HH:mm")
+        self.quiz_end = QTimeEdit(start.addSecs(600), displayFormat="HH:mm")
+        for label, widget in (("小测开始", self.quiz_start), ("小测结束", self.quiz_end)):
+            self.form.addRow(label, widget)
+        for widget in (self.quiz_weeks, self.quiz_start, self.quiz_end):
+            widget.setEnabled(False)
+            self.quiz.toggled.connect(widget.setEnabled)
         self.setMinimumWidth(360)
         self.add_buttons()
 
@@ -190,5 +202,10 @@ class TermCourseDialog(ScheduleDialog):
                                           if int(key) in course["weeks"]}
         related, fields = self.attendance.related_ids(self.timetable.records(self.term["id"]), course, self,
                                               getattr(self.parent(), "tone", "default"))
-        self.timetable.save_course(course, related_ids=related, related_fields=fields,
+        key = self.timetable.save_course(course, related_ids=related, related_fields=fields,
                                    apply_type=self.apply_course_type.isChecked())
+        if self.quiz.isChecked():
+            stored = next(row for row in self.timetable.records(self.term["id"]) if row["id"] == key)
+            weeks = parse_weeks(self.quiz_weeks.text(), self.term["week_count"]) if self.quiz_weeks.text().strip() else stored["weeks"]
+            self.parent().store.add_course_quizzes(self.term, stored, weeks, self.quiz_start.time().toString("HH:mm"),
+                                                  self.quiz_end.time().toString("HH:mm"))

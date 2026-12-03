@@ -261,7 +261,7 @@ class RecordDialog(QDialog):
             self.reminders = ReminderEditor(self.record.get("leads", [1800, 600]))
             form.addRow("提前提醒", self.reminders)
             self.delete_on_final = QCheckBox("到点或结束后自动删除")
-            self.delete_on_final.setToolTip("单次事件结束时自动删除。手动关闭倒计时也会完成并删除。")
+            self.delete_on_final.setToolTip("单次或有限次事件在最后一次到点或结束时进入回收站。")
             self.delete_on_final.setChecked(self.record.get("delete_on_final", False))
             form.addRow(self.delete_on_final)
             self.countdown = QCheckBox("倒计时提醒")
@@ -2005,13 +2005,14 @@ class CampusWindow(QWidget):
         now = datetime.now()
         self.check_fullscreen()
         self.rotate_theme(now)
+        final_notices = []
         expired = 0
         recycled_todos = False
         second = now.replace(microsecond=0)
         self.check_adaptive_notices(now, second)
         if self.last_event_expiry != second:
             try:
-                expired = self.store.delete_due_events(now)
+                expired = self.store.delete_due_events(now, final_notices)
                 if self.todo_auto_recycle:
                     recycled_todos = self.store.todos.recycle_completed(self.todo_recycle_delay, now)
                 self.store.recycle_items(self.retention, now)
@@ -2037,7 +2038,7 @@ class CampusWindow(QWidget):
         self.sleep_page.tell_pet(now)
         try:
             if self.reminder_action.isChecked():
-                reminders = self.store.claim_reminders(now)
+                reminders = self.store.claim_reminders(now) + final_notices
         except sqlite3.Error:
             logging.exception("Could not check event reminders")
         self.check_pet_notices(now, second, reminders)
@@ -2049,7 +2050,8 @@ class CampusWindow(QWidget):
         if reminders or notices or sleep_reminder:
             tone = self.text_tone()
             lines = [sleep_reminder] if sleep_reminder else []
-            lines += [event_reminder_text(tone, row, KINDS[row["kind"]]) for row in reminders]
+            lines += [(f"{row['name']} · 最后一次日程已结束" if row in final_notices
+                       else event_reminder_text(tone, row, KINDS[row["kind"]])) for row in reminders]
             lines += [self.copy_text("course_reminder", name=row["name"], due=f'{row["starts_at"]:%m-%d %H:%M:%S}',
                                      location=f' · {row["room"]}' if row["room"] else "")
                       + f'（{ATTENDANCE[row["attendance"]]} · 提前 {format_duration(row["lead"])}）\n'
@@ -2128,10 +2130,10 @@ class CampusWindow(QWidget):
                         clock["attendance_label"] = ATTENDANCE[clock["attendance"]]
                     events.insert(0, dict(clocks[0], id=COURSE_COUNTDOWN_ID, other_course=clocks[1] if len(clocks) > 1 else None,
                                           selector_name=self.copy_text("countdown_course_entry")))
-            if self.todo_overlay_action.isChecked():
+            if self.todo_overlay_action.isChecked() and (rows := self.store.todos.preview(now=now, hide_after=self.todo_hide_delay)):
                 events.append(dict(id=TODO_CARD_ID, name=self.copy_text("todo.tab"), due="",
                                    sort_due=datetime.min.isoformat(),
-                                   todo_rows=self.store.todos.preview(now=now, hide_after=self.todo_hide_delay)))
+                                   todo_rows=rows))
             if self.timeline_overlay_action.isChecked():
                 span = timedelta(minutes=2 * self.timeline_minutes)
                 anchor = now.replace(second=0, microsecond=0)

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .adaptive_plan import (
-    BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, strategy_limits,
+    BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, plan_with_attendance, strategy_limits,
 )
 from .planning_context import assignment_tasks, evening_blocks, planning_tasks, recovery_advice, sleep_adjustments, sleep_planning
 from .interface_copy import exec_window_dialog, message
@@ -82,6 +82,7 @@ class PlanDialog(QDialog):
         self.previews = []
         self.replace_ids = set()
         self.saved = []
+        self.flex_courses = set()
         self.fixed = []
         self.generation_day = None
         self.explanation_summary = []
@@ -94,7 +95,13 @@ class PlanDialog(QDialog):
         self.date = QDateEdit(QDate(day.year, day.month, day.day), calendarPopup=True, displayFormat="yyyy-MM-dd")
         self.date.setDateRange(QDate(1901, 1, 1), QDate(9997, 12, 31))
         controls.addWidget(QLabel("规划日期"))
-        controls.addWidget(self.date)
+        for offset, label in ((-1, "−"), (1, "+")):
+            button = QPushButton(label, autoDefault=False)
+            button.setAccessibleName("前一天" if offset < 0 else "后一天")
+            button.clicked.connect(lambda checked=False, days=offset: self.date.setDate(self.date.date().addDays(days)))
+            controls.addWidget(button)
+            if offset < 0:
+                controls.addWidget(self.date)
         today = QPushButton("今天", autoDefault=False)
         today.clicked.connect(lambda: self.date.setDate(QDate.currentDate()))
         controls.addWidget(today)
@@ -216,7 +223,8 @@ class PlanDialog(QDialog):
         return self.date.date().toPython()
 
     def constraints(self):
-        return self.owner.planning_constraints(self.day())
+        return [replace(item, hard=False) if item in self.flex_courses else item
+                for item in self.owner.planning_constraints(self.day())]
 
     def operation(self, callback):
         try:
@@ -228,6 +236,7 @@ class PlanDialog(QDialog):
             return None
 
     def invalidate(self):
+        self.flex_courses.clear()
         self.previews.clear()
         self.replace_ids.clear()
         self.generation_day = None
@@ -332,6 +341,7 @@ class PlanDialog(QDialog):
             self.replace_ids = {row["id"] for row in self.saved
                                 if self.replace.isChecked() and self.plans.replannable(row, now)}
             retained = [row for row in self.saved if row["id"] not in self.replace_ids]
+            self.flex_courses.clear()
             self.fixed = self.constraints()
             busy = self.fixed + [self.plans.as_constraint(row) for row in retained]
             focused = self.plans.task_focus_minutes()
@@ -358,9 +368,17 @@ class PlanDialog(QDialog):
                 note, nap_window = recovery_advice(self.store, day, now, assessment, bedtime)
             routine, _ = sleep_adjustments(self.store, day, options.wake_time, self.owner.sleep_page.target(),
                                           self.prepare.value(), self.commute.value(), self.step.value())
-            evening = evening_blocks(day, time.fromisoformat(self.owner.widgets.options.bedtime), routine)
-            blocks, deficits = build_plan(day, now, options, strategy, tasks, busy,
-                                          suggestions=self.owner.planning_suggestions(day), nap_window=nap_window, evening=evening)
+            evening = list(evening_blocks(day, time.fromisoformat(self.owner.widgets.options.bedtime), routine))
+            suggestions = list(self.owner.planning_suggestions(day))
+            def schedule(occupied):
+                return build_plan(day, now, options, strategy, tasks, occupied, suggestions=suggestions,
+                                  nap_window=nap_window, evening=evening)
+            blocks, deficits, skipped = plan_with_attendance(schedule, tasks, busy, day, now)
+            self.flex_courses.update(skipped)
+            if self.flex_courses:
+                self.fixed = self.constraints()
+                note += " 作业临近截止，建议确认签到要求后调整：" + "、".join(
+                    f"{c.title}（{c.reason}）" for c in sorted(self.flex_courses, key=lambda c: c.start))
             conflicts = [(left, right) for left, right in hard_conflicts(busy)
                          if {left.reason, right.reason} != {"已记录睡眠", "受保护的作息睡眠"}]
             budget, focus, rest = strategy_limits(options, strategy)

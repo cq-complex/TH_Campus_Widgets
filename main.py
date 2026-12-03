@@ -251,6 +251,12 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             card = next(iter(overlay.cards.values()))
             if not overlay.isVisible() or card.remaining.text() != "00:00:45" or not card.remaining.styleSheet():
                 raise RuntimeError("Smoke test could not render an urgent countdown")
+            travel_record = dict(card.record, travel_minutes=1, first_lead=180, color_seconds=120)
+            card.update_clock(travel_record, due - timedelta(seconds=90))
+            if ("距出发 00:00:30" not in card.next_course.text() or card.other_progress.isHidden()
+                    or card.other_progress.bar.value() != 30 or card.other_progress.bar.maximum() != 120):
+                raise RuntimeError("Departure countdown or progress did not match travel time")
+            card.update_clock(dict(travel_record, travel_minutes=0), now)
             if "示例活动中心" not in card.details.text():
                 raise RuntimeError("Smoke test could not show the location after the final advance reminder")
             if not any(event["id"] in overlay.cards for event in store.events()):
