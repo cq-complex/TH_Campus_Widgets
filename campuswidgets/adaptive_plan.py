@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
+from .nutrition import DEFAULTS as NUTRITION_DEFAULTS, meal_slots
+
 STRATEGIES = {"normal": "常规安排", "lighter": "适度减负", "recovery": "优先恢复"}
 BLOCK_KINDS = {"study": "学习", "review": "复习", "meal": "用餐", "rest": "休息", "other": "生活"}
 ASSIGNMENT_PREFIX = "assignment:"
@@ -53,6 +55,8 @@ class PlanningOptions:
     personal_minutes: int = 30
     wake_time: time = time(7)
     breakfast_delay: int = 15
+    meal_windows: tuple = meal_slots(NUTRITION_DEFAULTS)
+    hydration_breaks: bool = False
 
 
 @dataclass(frozen=True)
@@ -165,8 +169,7 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
         else:
             deficits.append(Unscheduled(candidate.title, candidate.minutes, "建议时段超出可用时间或与已占用时段冲突"))
     if options.meals:
-        for title, first, last in (("早餐", time(6), time(10)), ("午餐", time(11, 30), time(14)),
-                                   ("晚餐", time(17, 15), time(20))):
+        for title, first, last, minutes in options.meal_windows:
             if any(item.title == title and item.start.date() == day for item in occupied):
                 continue
             window = max(start, datetime.combine(day, first)), min(end, datetime.combine(day, last))
@@ -174,9 +177,16 @@ def build_plan(day, now, options, strategy, tasks, constraints, *, suggestions=(
                 ready = datetime.combine(day, options.wake_time) + timedelta(minutes=options.breakfast_delay)
                 window = max(window[0], ready), window[1]
                 if window[0] >= window[1] and start < datetime.combine(day, last):
-                    deficits.append(Unscheduled(title, 30, "起床准备后，早餐窗口没有足够时间"))
+                    deficits.append(Unscheduled(title, minutes, "起床准备后，早餐窗口没有足够时间"))
             if window[0] < window[1]:
-                place(title, "meal", 30, *window, "软偏好：在用餐窗口内优先保留首个连续 30 分钟。")
+                place(title, "meal", minutes, *window, f"软偏好：在用餐窗口内优先保留连续 {minutes} 分钟。")
+    if options.hydration_breaks:
+        for left, right in ((time(9), time(12)), (time(14), time(18))):
+            first = max(start, datetime.combine(day, left))
+            last = min(end, datetime.combine(day, right))
+            if last - first >= timedelta(minutes=5) and not any(
+                    item.title == "饮水休息" and first <= item.start < last for item in occupied):
+                place("饮水休息", "rest", 5, first, last, "自定义饮水提醒已启用，预留可休息和饮水的时段。")
     if nap_window is not None and not any(item.title == "短睡眠" and item.start.date() == day for item in occupied):
         first, last = nap_window
         place("短睡眠", "rest", 20, max(start, first), min(end, last),

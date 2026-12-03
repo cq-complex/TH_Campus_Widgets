@@ -585,6 +585,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                               return_value=SimpleNamespace(bedtime="00:00", wake_time="00:00")):
                 verify_desktop_companion(app, window, preferences)
             verify_sleep_management(app, window)
+            verify_nutrition(window)
             verify_staged_settings(window)
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
@@ -1153,6 +1154,42 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
 def report_error(exc_type, error, traceback):
     logging.error("Unhandled application error", exc_info=(exc_type, error, traceback))
     QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+
+
+def verify_nutrition(window):
+    from unittest.mock import patch
+    from campuswidgets.nutrition import TYPES
+    from campuswidgets.nutrition_page import EntryEditor, FoodEditor
+    from campuswidgets.window import NUTRITION_PAGE
+
+    page = window.nutrition_page
+    window.switch(NUTRITION_PAGE)
+    food = FoodEditor(page, {})
+    food.name.setText("测试酸奶")
+    food.unit.setText("mL")
+    food.base.setText("100")
+    food.amount.setText("150")
+    food.standard["蛋白质", "g"].setText("3")
+    spec = food.collect()
+    food.deleteLater()
+    editor = EntryEditor(page, {"items": [spec]})
+    editor.name.setText("测试早餐")
+    editor.meal.setCurrentIndex(editor.meal.findData("breakfast"))
+    entry = editor.collect()
+    key = page.store.save(TYPES[0], entry)
+    editor.deleteLater()
+    page.refresh(key)
+    if page.selected(TYPES[0])["id"] != key or "蛋白质  4.5 g" not in page.report.toPlainText():
+        raise RuntimeError("Nutrition journal did not show a saved meal and its calculated protein")
+    at = datetime.fromisoformat(entry["at"])
+    entries, _ = window.timeline_schedule(at - timedelta(minutes=1), at + timedelta(minutes=1))
+    if not any(item.kind == "nutrition" and item.id == key for item in entries):
+        raise RuntimeError("Actual meal was missing from the timetable")
+    with (patch.object(page, "config", dict(page.config, enabled=False, water=True, break_alert=True)),
+          patch.object(page, "notify") as notify):
+        window.widgets.pomodoro.break_started.emit()
+        notify.assert_called_once_with("nutrition.rest")
+    page.store.delete(TYPES[0], key, datetime.now())
 
 
 def verify_sleep_management(app, window):

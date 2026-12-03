@@ -21,7 +21,7 @@ from .adaptive_dialog import PlanDialog
 from .adaptive_plan import ASSIGNMENT_PREFIX
 from .planning_context import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
-from .calendar_schedule import course_entries, quota_entries, schedule_range
+from .calendar_schedule import ScheduleEntry, course_entries, quota_entries, schedule_range
 from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
@@ -48,6 +48,8 @@ from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timeline_dialog import TimelineDialog
 from .sleep_page import SleepPage
+from .nutrition_page import NutritionPage
+from .nutrition import MEALS, KINDS as KINDS_NUTRITION, TYPES as NUTRITION_TYPES
 from .todo_panel import TodoPanel
 from .todo import DEFAULT_OVERLAY_HIDE_DELAY, DEFAULT_RECYCLE_DELAY, MAX_RECYCLE_DELAY
 from .timetable_grid import CURRENT_PERIOD_COLOR, active_period, in_period, render_timetable, render_week
@@ -58,6 +60,7 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 TODO_PAGE, WIDGETS_PAGE = 3, 4
 SLEEP_PAGE = 5
+NUTRITION_PAGE = 6
 
 
 class ReminderEditor(QWidget):
@@ -461,7 +464,7 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件", "睡眠管理")):
+        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件", "睡眠管理", "饮食健康")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
@@ -588,6 +591,9 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.widgets_scroll)
         self.sleep_page = SleepPage(self)
         self.pages.addWidget(self.sleep_page)
+        self.nutrition_page = NutritionPage(self)
+        self.pages.addWidget(self.nutrition_page)
+        self.widgets.pomodoro.break_started.connect(self.nutrition_page.break_reminder)
         footer = QHBoxLayout()
         self.record_buttons = []
         for label, callback in (("添加", lambda: self.edit(add=True)), ("编辑", self.edit), ("删除", self.delete)):
@@ -738,6 +744,8 @@ class CampusWindow(QWidget):
             self.countdown_days.refresh(date.today())
         if index == SLEEP_PAGE:
             self.sleep_page.refresh()
+        if index == NUTRITION_PAGE:
+            self.nutrition_page.refresh()
         for position, button in enumerate(self.tabs):
             button.setChecked(position == index)
 
@@ -1316,6 +1324,19 @@ class CampusWindow(QWidget):
         entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
                                         quota_windows=self.quota_windows(), include_departures=True)
         entries.extend(self.store.adaptive.timeline(start, end))
+        config = self.nutrition_page.config
+        active = {"meal"} if config["enabled"] else set()
+        if config["water"]:
+            active.update(("water", "drink"))
+        if config["caffeine"]:
+            active.add("caffeine")
+        if active:
+            for row in self.store.nutrition.rows(NUTRITION_TYPES[0], start.date(), end.date()):
+                moment = datetime.fromisoformat(row["at"])
+                if row["kind"] in active and start <= moment < end:
+                    label = MEALS[row["meal"]] if row["kind"] == "meal" else KINDS_NUTRITION[row["kind"]]
+                    details = "\n".join(filter(None, ("实际记录", row["place"], row["note"])))
+                    entries.append(ScheduleEntry(row["id"], f"{label} · {row['name']}", "nutrition", moment, None, details))
         return sorted(entries, key=lambda row: (row.start, row.end or row.start, row.id)), dense
 
     def planning_constraints(self, day):
@@ -1401,7 +1422,8 @@ class CampusWindow(QWidget):
     def check_adaptive_notices(self, now, second):
         if self.adaptive_last_check == second or not (
                 self.adaptive_reminder_action.isChecked()
-                or (self.pet_plan_reminders() and self.desktop_pet.options.enabled and self.desktop_pet.options.bubbles)):
+                or (self.pet_plan_reminders() and self.desktop_pet.options.enabled and self.desktop_pet.options.bubbles)
+                or (self.nutrition_page.config["enabled"] and self.nutrition_page.config["meals_alert"])):
             return
         self.adaptive_last_check = second
         try:
@@ -1410,7 +1432,13 @@ class CampusWindow(QWidget):
             if future and self.store.adaptive.claim_day(now.date()):
                 self.adaptive_notice("today", count=len(future))
             for row in self.store.adaptive.notices(now):
-                self.adaptive_notice("rest" if row["kind"] in ("rest", "meal") else "start", name=row["title"])
+                config = self.nutrition_page.config
+                meal = next((key for key, name in MEALS.items() if name == row["title"]), None)
+                if config["enabled"] and config["meals_alert"] and row["kind"] == "meal" and meal in config["windows"]:
+                    if self.store.nutrition.claim(f"{now.date()}:{meal}", now):
+                        self.nutrition_page.notify(f"nutrition.{meal}")
+                else:
+                    self.adaptive_notice("rest" if row["kind"] in ("rest", "meal") else "start", name=row["title"])
         except sqlite3.Error:
             logging.exception("Could not read adaptive notices")
 
@@ -1429,6 +1457,9 @@ class CampusWindow(QWidget):
         elif entry.kind == "course":
             self.load_terms(preferred=entry.term_id or "legacy")
             self.jump_to_schedule_day(entry.start.date(), entry.id)
+        elif entry.kind == "nutrition":
+            self.switch(NUTRITION_PAGE)
+            self.nutrition_page.refresh(entry.id)
         elif entry.kind == "todo":
             self.open_todo(entry.id)
         elif entry.kind == "quota":
@@ -2009,6 +2040,7 @@ class CampusWindow(QWidget):
         if path:
             if self.perform(lambda: self.store.import_json(path)):
                 self.sleep_page.refresh()
+                self.nutrition_page.refresh()
 
     def import_html(self, *, parent=None):
         parent = parent or self
@@ -2074,6 +2106,7 @@ class CampusWindow(QWidget):
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
             self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
         self.sleep_page.tell_pet(now)
+        self.nutrition_page.tick(now)
         try:
             if self.reminder_action.isChecked():
                 reminders = self.store.claim_reminders(now) + final_notices

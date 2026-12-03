@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from .adaptive_plan import (
     BLOCK_KINDS, STRATEGIES, Constraint, PlanBlock, PlanningOptions, build_plan, hard_conflicts, overlapping, plan_with_attendance, strategy_limits,
 )
+from .nutrition import meal_slots
 from .planning_context import assignment_tasks, evening_blocks, planning_tasks, recovery_advice, sleep_adjustments, sleep_planning
 from .interface_copy import exec_window_dialog, message
 
@@ -355,10 +356,15 @@ class PlanDialog(QDialog):
             strategy = self.strategy.currentData()
             if strategy == "auto":
                 strategy = assessment.strategy
+            nutrition = self.store.nutrition.config()
             options = PlanningOptions(self.opens.time().toPython(), self.closes.time().toPython(),
                                       self.focus_minutes.value(), self.break_minutes.value(), self.budget.value(),
                                       self.meals.isChecked(), self.personal.value(), self.wake_time.time().toPython(),
                                       self.breakfast_delay.value())
+            if nutrition["enabled"]:
+                options = replace(options, meal_windows=meal_slots(nutrition))
+            if nutrition["water"] and nutrition["water_alert"]:
+                options = replace(options, hydration_breaks=True)
             todo_reserved = {key: reserved[key] + focused.get(key, 0) for key in reserved.keys() | focused.keys()}
             tasks = [*planning_tasks(self.store.todos.rows(), todo_reserved),
                      *assignment_tasks(self.store.events(), focused, reserved)]

@@ -1,5 +1,12 @@
 # CampusWidgets 更新日志
 
+## 0.23.0 · 三餐四季 · Meals Through Seasons
+
+- 新增本地饮食健康页。记录三餐、加餐、饮水与咖啡因，管理带品牌和来源的食品库及餐食组合。历史记录保留食品快照，空白数据保留为未知。
+- 提供区间统计、营养参考、饮食支出及饮食与睡眠、专注、日程的综合趋势。相关性基于已记录的配对样本。
+- 支持自定义用餐窗口、饮水提醒及睡前咖啡因参考提醒，复用时间轴、番茄钟、日程和角色主题。饮食数据可通过本地 JSON 备份或从回收站恢复。
+- 参考 [WHO 健康饮食](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)、[CDC 饮水资料](https://www.cdc.gov/healthy-weight-growth/water-healthy-drinks/) 和 [咖啡因与睡眠实验](https://pmc.ncbi.nlm.nih.gov/articles/PMC3805807/)。
+
 ## 0.22.9
 
 - 桌宠站立或坐在窗口边缘时随支撑窗口移动。一般置顶时，桌宠与任务栏重叠会调整到任务栏上方。

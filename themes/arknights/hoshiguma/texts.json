@@ -1,5 +1,11 @@
 {
   "normal": {
+    "nutrition.breakfast": "博士，轮到「早餐」。把当前进度留在巡夜本上，腾出这段时间。",
+    "nutrition.lunch": "博士，轮到「午餐」。把当前进度留在巡夜本上，腾出这段时间。",
+    "nutrition.dinner": "博士，轮到「晚餐」。把当前进度留在巡夜本上，腾出这段时间。",
+    "nutrition.water": "博士，轮到「饮水时间」。把当前进度留在巡夜本上，腾出这段时间。",
+    "nutrition.rest": "博士，轮到「喝点水，休息片刻」。把当前进度留在巡夜本上，腾出这段时间。",
+    "nutrition.caffeine": "博士，轮到「睡前咖啡因参考提醒」。把当前进度留在巡夜本上，腾出这段时间。 想喝点什么，可以挑一杯不含咖啡因的。",
     "plan.today": "博士，巡夜本已经列好今天的 {count} 项安排。先看离现在最近的一项。",
     "plan.start": "博士，「{name}」到点了。在巡夜本上记下起点，先做第一步。",
     "plan.rest": "博士，轮到「{name}」。把当前进度留在巡夜本上，腾出这段时间。",
@@ -66,6 +72,12 @@
     "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。"
   },
   "dialect": {
+    "nutrition.breakfast": "而家係「早餐」，坐低唞陣都得。",
+    "nutrition.lunch": "而家係「午餐」，坐低唞陣都得。",
+    "nutrition.dinner": "而家係「晚餐」，坐低唞陣都得。",
+    "nutrition.water": "而家係「饮水时间」，坐低唞陣都得。",
+    "nutrition.rest": "而家係「喝点水，休息片刻」，坐低唞陣都得。",
+    "nutrition.caffeine": "而家係「睡前咖啡因参考提醒」，坐低唞陣都得。 想喝点什么，可以挑一杯不含咖啡因的。",
     "plan.today": "博士，今日有 {count} 項行程，巡更本幫你寫好咗。",
     "plan.start": "「{name}」到鐘喇，我陪你先行嗰一步。",
     "plan.rest": "而家係「{name}」，坐低唞陣都得。",

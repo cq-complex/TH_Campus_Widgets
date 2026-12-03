@@ -145,6 +145,7 @@ class PomodoroTimer:
 
 class PomodoroPanel(QGroupBox):
     completed = Signal(str, str)
+    break_started = Signal()
     changed = Signal()
     study_completed = Signal(str)
     study_requested = Signal(str)
@@ -337,6 +338,7 @@ class PomodoroPanel(QGroupBox):
         if self.update_clock(now):
             return
         self.dismiss_summary(refresh=False)
+        start_break = self.session.phase == "break" and self.session.deadline is None and self.session.paused is None
         if self.session.deadline is not None:
             self.finish_segment(now)
         else:
@@ -344,6 +346,8 @@ class PomodoroPanel(QGroupBox):
         self.session.toggle(now, self.duration())
         self.save_progress()
         self.ready = False
+        if start_break and self.session.deadline is not None:
+            self.break_started.emit()
         if self.session.deadline is None:
             self.interval.stop()
         else:

@@ -15,6 +15,7 @@ from .event_options import (
 from .timetable import Timetable
 from .todo import TodoStore
 from .sleep_store import SleepStore
+from .nutrition import NutritionStore, TYPES as NUTRITION_TYPES
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 EXAM_KINDS = ("quiz", "exam")
@@ -242,6 +243,7 @@ class Store:
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
         self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
+        self.nutrition = NutritionStore(self.db, self._write_transaction, self._archive)
         self.adaptive = AdaptiveStore(self.db, self._write_transaction, self.planning_task)
 
     def planning_task(self, key):
@@ -575,6 +577,8 @@ class Store:
                 for task in (record, *payload["children"]):
                     task["course_id"] = self.timetable.catalog.resolve(task["course_id"], preserve_unknown=True)
                 self.todos.restore(record, payload["children"])
+            elif kind in NUTRITION_TYPES:
+                self.nutrition.restore(kind, record)
             elif kind in ("sleep", "sleep_daily"):
                 self.sleep.restore(record, daily=kind == "sleep_daily")
             elif kind == "term":
@@ -641,6 +645,8 @@ class Store:
                                    show_on_desktop=row.get("show_on_desktop", False), repeat=row.get("repeat"))
             if "sleep" in payload:
                 self.sleep.import_data(payload["sleep"])
+            if "nutrition" in payload:
+                self.nutrition.import_data(payload["nutrition"])
         return len(records["courses"]), len(records["events"])
 
     def export_json(self, path):
@@ -653,6 +659,7 @@ class Store:
         sleep = self.sleep.export()
         if any(sleep.values()):
             payload["sleep"] = sleep
+        payload["nutrition"] = self.nutrition.export()
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def course_quiz_records(self, course_id):

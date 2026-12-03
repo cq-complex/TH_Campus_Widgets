@@ -1,0 +1,64 @@
+import json
+import unittest
+from datetime import date, datetime, time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from campuswidgets.adaptive_plan import PlanTask, PlanningOptions, build_plan
+from campuswidgets.data import Store
+from campuswidgets.nutrition import TYPES, associations, intake, known_totals
+from campuswidgets.retention import Retention
+
+
+class NutritionTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(Path(":memory:"))
+        self.addCleanup(self.store.db.close)
+        self.journal = self.store.nutrition
+        self.now = datetime(2035, 1, 2, 9)
+
+    def test_snapshot_units_and_unknown_values(self):
+        for base, unit, amount in ((100, "g", 50), (100, "mL", 50), (1, "份", .5), (2, "袋", 1)):
+            with self.subTest(unit=unit):
+                food = dict(name="样品", unit=unit, base=base, amount=amount, source="食品包装",
+                            nutrients=[["能量", "kcal", 120], ["蛋白质", "g", None], ["钠", "mg", 0]])
+                key = self.journal.save(TYPES[1], food)
+                snapshot = next(row for row in self.journal.rows(TYPES[1]) if row["id"] == key)
+                entry = self.journal.save(TYPES[0], dict(name="样品", kind="meal", at=self.now.isoformat(), items=[snapshot]))
+                self.journal.save(TYPES[1], dict(food, id=key, nutrients=[["能量", "kcal", 500]]))
+                stored = next(row for row in self.journal.rows(TYPES[0]) if row["id"] == entry)
+                self.assertEqual(intake(stored["items"][0]), {("能量", "kcal"): 60, ("钠", "mg"): 0})
+                values, coverage, total = known_totals([stored, dict(stored, items=[dict(snapshot, amount=None)])])
+                self.assertNotIn(("蛋白质", "g"), values)
+                self.assertEqual((coverage[("能量", "kcal")], total), (1, 2))
+
+    def test_full_backup_recycle_and_repeated_import(self):
+        key = self.journal.save(TYPES[0], dict(name="茶", kind="drink", beverage="tea", ml=200, source="用户估算",
+                                               caffeine=25, at=self.now.isoformat()))
+        self.journal.delete(TYPES[0], key, self.now)
+        item, = self.store.recycle_items(Retention(), self.now)
+        self.store.restore_recycled(item["id"], Retention(), self.now)
+        self.assertEqual(self.journal.rows(TYPES[0])[0]["caffeine"], 25)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "backup.json"
+            self.store.export_json(path)
+            target = Store(Path(":memory:"))
+            self.addCleanup(target.db.close)
+            target.import_json(path)
+            target.import_json(path)
+            self.assertEqual(target.nutrition.rows(TYPES[0]), self.journal.rows(TYPES[0]))
+            payload = json.loads(path.read_text(encoding="utf8"))["nutrition"]
+            payload[TYPES[1]] = [{}]
+            with self.assertRaises(ValueError):
+                target.nutrition.import_data(payload)
+
+    def test_planning_and_insufficient_association_data(self):
+        day = date(2035, 1, 2)
+        options = PlanningOptions(opens=time(8), closes=time(20), personal_minutes=0,
+                                  meal_windows=(("午餐", time(12), time(13), 45),), hydration_breaks=True)
+        blocks, _ = build_plan(day, self.now, options, "normal", [PlanTask("task", "学习", 240, 1)], [])
+        lunch, = [block for block in blocks if block.kind == "meal"]
+        self.assertEqual((lunch.start.time(), lunch.minutes), (time(12), 45))
+        self.assertEqual(sum(block.title == "饮水休息" for block in blocks), 2)
+        self.assertIn("不足", associations([(1, 2)]))
+        self.assertIn("n=7", associations([(index, index) for index in range(7)]))
