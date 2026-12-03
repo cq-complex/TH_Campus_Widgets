@@ -46,7 +46,7 @@ class DesktopPet(QWidget):
     options_changed = Signal(object)
     surface_shown = Signal()
 
-    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, agenda=lambda _: ""):
+    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, platform_frame=None, agenda=lambda _: ""):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -60,6 +60,7 @@ class DesktopPet(QWidget):
         self.target_screen = screen
         self.obstacle = obstacle
         self.platform_rectangles = platform_rectangles
+        self.platform_frame = platform_frame
         self.skins = pet_skins(ENGINE)
         self.options = PetOptions()
         self.skin = None
@@ -97,7 +98,7 @@ class DesktopPet(QWidget):
         self.screen_frame_key = None
         self.screen_frame = QImage()
         self.bubble.installEventFilter(self)
-        self.timer = QTimer(self, interval=20, timerType=Qt.TimerType.PreciseTimer)
+        self.timer = QTimer(self, interval=16, timerType=Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
         self.configure(PetOptions.load(settings), persist=False)
 
@@ -109,6 +110,8 @@ class DesktopPet(QWidget):
         self.options = options
         if options.shimeji_motion != previous.shimeji_motion:
             self.shimeji.remainder = 0.0
+        if not options.follow_window:
+            self.support = None
         if not options.throw_on_release:
             self.throw_velocity = None
         if not options.bubbles:
@@ -208,11 +211,20 @@ class DesktopPet(QWidget):
         ratio = screen.devicePixelRatio()
         key = (screen.name(), geometry.getRect(), ratio, contact, floor)
         now = monotonic()
+        top = screen.availableGeometry().top() + contact
         if now >= self.platform_deadline or key != self.platform_key:
             self.platform_deadline = now + PLATFORM_REFRESH
             self.platform_key = key
-            self.platforms = window_platforms(self.platform_rectangles(), geometry.getRect(), ratio,
-                                              screen.availableGeometry().top() + contact, floor)
+            self.platforms = window_platforms(self.platform_rectangles(), geometry.getRect(), ratio, top, floor)
+            return self.platforms
+        if self.support is not None and self.platform_frame is not None:
+            handle = self.support.window
+            frame = self.platform_frame(handle)
+            if frame is not None:
+                current = window_platforms((frame,), geometry.getRect(), ratio, top, floor)
+                if not current or (current[0].origin, current[0].y) != (self.support.origin, self.support.y):
+                    others = (edge for edge in self.platforms if edge.window != handle)
+                    self.platforms = (*others, *current)
         return self.platforms
 
     def move_pet(self, distance, *, elapsed=0.0, keyboard=0):
@@ -230,8 +242,9 @@ class DesktopPet(QWidget):
             self.level = safe_floor
             self.position = floor_low + (floor_high - floor_low) * 0.18
         half = self.width() / 2
-        platforms = self.visible_platforms(screen, contact, floor)
-        if self.throw_velocity is None and self.fall_speed == 0:
+        grounded_on_floor = self.level >= safe_floor and self.fall_speed == 0 and self.throw_velocity is None
+        platforms = () if grounded_on_floor else self.visible_platforms(screen, contact, floor)
+        if self.options.follow_window and self.throw_velocity is None and self.fall_speed == 0:
             moved = follow_platform(self.support, self.position + half, platforms)
             if moved is not None:
                 centered, self.level = moved
@@ -269,7 +282,7 @@ class DesktopPet(QWidget):
                 self.level = safe_floor
                 self.position = max(floor_low, min(floor_high, self.position))
         self.support = None
-        if self.throw_velocity is None and self.fall_speed == 0 and self.level < floor:
+        if self.options.follow_window and self.throw_velocity is None and self.fall_speed == 0 and self.level < floor:
             self.support = next((edge for edge in platforms if edge.window is not None
                                  and edge.y == self.level and edge.contains(self.position + half)), None)
         draw_x, draw_y = self.position, self.level

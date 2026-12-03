@@ -78,6 +78,9 @@ class WindowsWindowOrder:
         self.window_pid = user32.GetWindowThreadProcessId
         self.window_pid.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
         self.window_pid.restype = wintypes.DWORD
+        self.find_window_ex = user32.FindWindowExW
+        self.find_window_ex.argtypes = (wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR)
+        self.find_window_ex.restype = wintypes.HWND
         self.window_monitor = user32.MonitorFromWindow
         self.window_monitor.argtypes = (wintypes.HWND, wintypes.DWORD)
         self.window_monitor.restype = wintypes.HANDLE
@@ -234,17 +237,25 @@ class WindowsWindowOrder:
                             ((style & self.WS_CAPTION) == self.WS_CAPTION or style & self.WS_THICKFRAME)
                             and not self.get_window(window, self.GW_OWNER)
                         ))):
-                    cloaked = wintypes.DWORD()
-                    self.dwm_attribute(window, self.DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
-                    if not cloaked.value:
-                        rect = wintypes.RECT()
-                        visible = self.dwm_attribute(window, self.DWMWA_EXTENDED_FRAME_BOUNDS,
-                                                     ctypes.byref(rect), ctypes.sizeof(rect)) == 0
-                        if visible or self.get_rect(window, ctypes.byref(rect)):
-                            if rect.right - rect.left >= 64 and rect.bottom - rect.top >= 48:
-                                result.append((rect.left, rect.top, rect.right, rect.bottom, window))
+                    frame = self.platform_frame(window)
+                    if frame:
+                        result.append(frame)
             window = self.get_window(window, self.GW_HWNDNEXT)
         return result
+
+    def platform_frame(self, window):
+        if not self.is_visible(window) or self.is_minimized(window):
+            return None
+        cloaked = wintypes.DWORD()
+        self.dwm_attribute(window, self.DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+        if cloaked.value:
+            return None
+        rect = wintypes.RECT()
+        visible = self.dwm_attribute(window, self.DWMWA_EXTENDED_FRAME_BOUNDS,
+                                     ctypes.byref(rect), ctypes.sizeof(rect)) == 0
+        if (visible or self.get_rect(window, ctypes.byref(rect))) and rect.right - rect.left >= 64 and rect.bottom - rect.top >= 48:
+            return rect.left, rect.top, rect.right, rect.bottom, window
+        return None
 
     def overlaps(self, window, bounds):
         if not self.is_visible(window) or self.is_minimized(window):
@@ -277,31 +288,29 @@ class WindowsWindowOrder:
             self.raise_without_focus(window)
             self.raise_without_focus(window, after=self.HWND_NOTOPMOST)
 
+    def taskbar_windows(self):
+        for class_name in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            candidate = self.find_window_ex(None, None, class_name, None)
+            while candidate:
+                yield candidate
+                candidate = self.find_window_ex(None, candidate, class_name, None)
+
     def keep_pet_above_taskbar(self, window, own_windows=(), *, force=False):
         bounds = wintypes.RECT()
         if not self.get_rect(window, ctypes.byref(bounds)):
             return
-        candidate = self.get_top_window(None)
-        seen = set()
-        name = ctypes.create_unicode_buffer(256)
-        while candidate and candidate not in seen:
-            seen.add(candidate)
-            if candidate != window and self.overlaps(candidate, bounds):
-                name.value = ""
-                self.window_class(candidate, name, len(name))
-                if name.value.casefold() in ("shell_traywnd", "shell_secondarytraywnd"):
-                    if not force and candidate not in self.windows_above(window):
-                        return
-                    previous = self.get_window(candidate, self.GW_HWNDPREV)
-                    if previous != window:
-                        if not self.is_topmost(candidate):
-                            self.keep_below_topmost(window, own_windows, force=True)
-                        elif previous and self.is_topmost(previous):
-                            self.raise_without_focus(window, after=previous)
-                        else:
-                            self.raise_without_focus(window)
-                    return
-            candidate = self.get_window(candidate, self.GW_HWNDNEXT)
+        for candidate in self.taskbar_windows():
+            if not self.is_topmost(candidate) or not self.overlaps(candidate, bounds):
+                continue
+            if not force and candidate not in self.windows_above(window):
+                return
+            previous = self.get_window(candidate, self.GW_HWNDPREV)
+            if previous != window:
+                if previous and self.is_topmost(previous):
+                    self.raise_without_focus(window, after=previous)
+                else:
+                    self.raise_without_focus(window)
+            return
         self.keep_below_topmost(window, own_windows, force=force)
 
     def is_topmost(self, window):

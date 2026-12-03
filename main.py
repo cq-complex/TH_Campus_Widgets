@@ -1151,20 +1151,43 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
     return app_result
 
 
+_error_popup_open = False
+
+
 def report_error(exc_type, error, traceback):
+    global _error_popup_open
     logging.error("Unhandled application error", exc_info=(exc_type, error, traceback))
-    QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+    if _error_popup_open:
+        return
+    _error_popup_open = True
+    try:
+        QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
+    finally:
+        _error_popup_open = False
 
 
 def verify_nutrition(window):
     from unittest.mock import patch
     from campuswidgets.nutrition import TYPES
     from campuswidgets.nutrition_page import EntryEditor, FoodEditor
-    from campuswidgets.window import NUTRITION_PAGE
+    from campuswidgets.window import NUTRITION_PAGE, PAGE_TABS
 
     page = window.nutrition_page
+    if len(PAGE_TABS) != window.pages.count() or len(window.tabs) != window.pages.count():
+        raise RuntimeError("Navigation, page names and stacked pages do not match")
+    for index, (group, _) in enumerate(PAGE_TABS):
+        window.switch(index)
+        if group != window.group:
+            raise RuntimeError("Incorrect group after switching pages")
     window.switch(NUTRITION_PAGE)
+    page.tabs.setCurrentIndex(1)
     food = FoodEditor(page, {})
+    window.last_view = None
+    QTimer.singleShot(0, window.tick)
+    QTimer.singleShot(50, food.reject)
+    window.exec_dialog(food)
+    if window.last_view is None:
+        raise RuntimeError("Timer refresh failed while the food editor was open")
     food.name.setText("测试酸奶")
     food.unit.setText("mL")
     food.base.setText("100")
@@ -1711,7 +1734,7 @@ def verify_companion_movement(app, window, preferences):
         return (round(geometry.x() + (x - geometry.x()) * ratio),
                 round(geometry.y() + (y - geometry.y()) * ratio))
 
-    real_platforms = pet.platform_rectangles
+    real_platforms, real_frame = pet.platform_rectangles, pet.platform_frame
     if window.window_order:
         probe = QWidget()
         probe.resize(240, 140)
@@ -1770,19 +1793,26 @@ def verify_companion_movement(app, window, preferences):
         previous_x = pet.position
         shifted_first = native(center.x() - 106, platform_top - 25)
         shifted_last = native(center.x() + 194, platform_top + 125)
-        pet.platform_rectangles = lambda: [(*shifted_first, *shifted_last, 42)]
-        pet.platform_deadline = 0
-        pet.move_pet(0, elapsed=0.05)
+        pet.platform_frame = lambda handle: (*shifted_first, *shifted_last, handle)
+        pet.platform_deadline = monotonic() + 60
+        pet.move_pet(0, elapsed=0.016)
         if abs(pet.level - (platform_top - 25)) > 1 or abs(pet.position - previous_x - 24) > 1:
             raise RuntimeError("The seated pet did not follow the window upwards and sideways")
         pet.platform_rectangles = lambda: [(*first, *last, 42)]
         pet.platform_deadline = 0
         pet.move_pet(0, elapsed=0.05)
-        pet.platform_rectangles = lambda: ()
+        preferences.pet_follow_window.setChecked(False)
+        preferences.apply_button.click()
+        if pet.options.follow_window or pet.support is not None:
+            raise RuntimeError("Settings could not disable window following")
+        pet.platform_rectangles = lambda: [(*shifted_first, *shifted_last, 42)]
         pet.platform_deadline = 0
         pet.move_pet(0, elapsed=0.05)
         if not platform_top < pet.level < work.bottom() + 1:
-            raise RuntimeError("The companion did not fall when its supporting window disappeared")
+            raise RuntimeError("The companion did not fall after the window moved with following disabled")
+        preferences.pet_follow_window.setChecked(True)
+        preferences.apply_button.click()
+        pet.platform_frame = lambda _: None
         pet.request("relax")
         pet.platform_rectangles = lambda: [(*first, *last)]
         drag_and_release(momentum=True)
@@ -1808,7 +1838,7 @@ def verify_companion_movement(app, window, preferences):
         preferences.pet_throw.setChecked(True)
         preferences.apply_button.click()
     finally:
-        pet.platform_rectangles = real_platforms
+        pet.platform_rectangles, pet.platform_frame = real_platforms, real_frame
         pet.platform_deadline = 0
 
 

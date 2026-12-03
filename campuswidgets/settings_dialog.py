@@ -349,6 +349,9 @@ class SettingsDialog(QDialog):
         self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)
         self.pet_throw.setToolTip("关闭后，桌宠会从松手位置自然下落。")
         form.addRow(self.pet_throw)
+        self.pet_follow_window = QCheckBox("随支撑窗口移动", checked=options.follow_window)
+        self.pet_follow_window.setToolTip("关闭后仍可站在窗口上，窗口移开时桌宠会自然下落。")
+        form.addRow(self.pet_follow_window)
         self.pet_motion = QComboBox()
         self.pet_motion.addItems(("CampusWidgets 原有逻辑", "Shimeji 风格"))
         self.pet_motion.setCurrentIndex(int(options.shimeji_motion))
@@ -377,6 +380,7 @@ class SettingsDialog(QDialog):
             self.pet_bubbles.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             self.pet_throw.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             self.pet_motion.setEnabled(self.pet_throw.isEnabled())
+            self.pet_follow_window.setEnabled(self.pet_throw.isEnabled())
             if skin:
                 ratio = self.pet_thumbnail.devicePixelRatioF()
                 size = round(106 * ratio)
@@ -407,7 +411,7 @@ class SettingsDialog(QDialog):
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
-            shimeji_motion=self.pet_motion.currentIndex() == 1,
+            shimeji_motion=self.pet_motion.currentIndex() == 1, follow_window=self.pet_follow_window.isChecked(),
         )
 
     def save_pet(self):

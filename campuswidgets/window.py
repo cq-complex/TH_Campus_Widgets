@@ -58,9 +58,15 @@ from .widgets import WidgetsPanel
 from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 
-TODO_PAGE, WIDGETS_PAGE = 3, 4
-SLEEP_PAGE = 5
-NUTRITION_PAGE = 6
+PAGE_TABS = (
+    ("courses", "课程"), ("events", "事件"), ("days", "倒数日"), ("todos", "todo.tab"),
+    ("widgets", "小部件"), ("sleep", "睡眠管理"), ("nutrition", "饮食健康"),
+)
+PAGE_INDEX = {group: index for index, (group, _) in enumerate(PAGE_TABS)}
+TODO_PAGE = PAGE_INDEX["todos"]
+WIDGETS_PAGE = PAGE_INDEX["widgets"]
+SLEEP_PAGE = PAGE_INDEX["sleep"]
+NUTRITION_PAGE = PAGE_INDEX["nutrition"]
 
 
 class ReminderEditor(QWidget):
@@ -464,8 +470,8 @@ class CampusWindow(QWidget):
 
         navigation = QHBoxLayout()
         self.tabs = []
-        for index, label in enumerate(("课程", "事件", "倒数日", self.copy_text("todo.tab"), "小部件", "睡眠管理", "饮食健康")):
-            button = QPushButton(label)
+        for index, (group, label) in enumerate(PAGE_TABS):
+            button = QPushButton(self.copy_text(label) if group == "todos" else label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
             navigation.addWidget(button)
@@ -566,7 +572,7 @@ class CampusWindow(QWidget):
         self.desktop_pet = DesktopPet(
             settings, lambda: self.widgets.options, self.screen,
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
-            self.desktop_pet_platform_rects, agenda=self.random_pet_agenda,
+            self.desktop_pet_platform_rects, platform_frame=self.desktop_pet_platform_frame, agenda=self.random_pet_agenda,
         )
         self.pet_notices = PetNoticeClock()
         self.last_pet_notice_check = None
@@ -729,7 +735,7 @@ class CampusWindow(QWidget):
 
     @property
     def group(self):
-        return ("courses", "events", "days", "todos", "widgets", "sleep")[self.pages.currentIndex()]
+        return PAGE_TABS[self.pages.currentIndex()][0]
 
     def switch(self, index):
         if self.pages.currentIndex() != index:
@@ -848,6 +854,10 @@ class CampusWindow(QWidget):
                   for row in quota_entries(self.quota_windows(), now, now + timedelta(days=8))]
         groups = [group for group in (todos, events, courses, resets) if group]
         return choice(choice(groups)) if groups else ""
+
+    def desktop_pet_platform_frame(self, handle):
+        order = getattr(self, "window_order", None)
+        return order.platform_frame(handle) if order is not None else None
 
     def desktop_pet_platform_rects(self):
         order = getattr(self, "window_order", None)

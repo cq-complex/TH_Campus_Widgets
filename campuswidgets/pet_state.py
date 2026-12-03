@@ -26,6 +26,7 @@ class PetOptions:
     bubbles: bool = True
     throw_on_release: bool = True
     shimeji_motion: bool = False
+    follow_window: bool = True
 
     @classmethod
     def load(cls, settings):

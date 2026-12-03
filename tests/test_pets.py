@@ -350,9 +350,12 @@ class DesktopPetTests(unittest.TestCase):
             file = str(Path(directory) / "settings.ini")
             settings = QSettings(file, QSettings.Format.IniFormat)
             self.assertTrue(PetOptions.load(settings).throw_on_release)
-            replace(PetOptions(), throw_on_release=False).save(settings)
+            self.assertTrue(PetOptions.load(settings).follow_window)
+            replace(PetOptions(), throw_on_release=False, follow_window=False).save(settings)
             settings.sync()
-            self.assertFalse(PetOptions.load(QSettings(file, QSettings.Format.IniFormat)).throw_on_release)
+            loaded = PetOptions.load(QSettings(file, QSettings.Format.IniFormat))
+            self.assertFalse(loaded.throw_on_release)
+            self.assertFalse(loaded.follow_window)
 
     def test_preview_crops_only_outer_transparency(self):
         image = QImage(7, 11, QImage.Format.Format_ARGB32)
@@ -438,10 +441,7 @@ class DesktopPetTests(unittest.TestCase):
             {10: 20, 20: 30}.get(key) if relation == order.GW_HWNDNEXT else {20: 10}.get(key))
         order.overlaps = lambda *_: True
         order.is_topmost = lambda key: key in (10, 20)
-        names = {10: "Tool", 20: "Shell_SecondaryTrayWnd"}
-        def window_class(key, buffer, size):
-            buffer.value = names.get(key, "")
-        order.window_class = window_class
+        order.taskbar_windows = lambda: iter((20,))
         order.raise_without_focus = Mock()
         order.keep_pet_above_taskbar(30, force=True)
         order.raise_without_focus.assert_called_once_with(30, after=10)
