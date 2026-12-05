@@ -84,6 +84,7 @@ class DesktopPet(QWidget):
         self.keys = set()
         self.direction = 1
         self.reader = None
+        self.loop_interaction = False
         self.clip = None
         self.frame = QImage()
         self.placeholder = QImage()
@@ -148,7 +149,8 @@ class DesktopPet(QWidget):
                 self.place_floating(self.settings.value("pet/floating_position", type=QPoint) if
                                     self.settings.contains("pet/floating_position") else None)
             self.move_pet(0)
-        elif options.floating != previous.floating:
+        elif options.floating != previous.floating or (
+                options.floating and options.floating_animated != previous.floating_animated):
             corner = self.pos()
             self.keys.clear()
             self.finish_pointer()
@@ -157,6 +159,7 @@ class DesktopPet(QWidget):
             self.shimeji.remainder = 0.0
             now = monotonic()
             self.state.idle(now)
+            self.loop_interaction = False
             self.stop_sound()
             self.set_animation("relax", now)
             if options.floating:
@@ -176,6 +179,7 @@ class DesktopPet(QWidget):
 
     def stop(self):
         self.timer.stop()
+        self.loop_interaction = False
         self.support = None
         self.clear_bubble()
         self.keys.clear()
@@ -487,7 +491,7 @@ class DesktopPet(QWidget):
                 return
             scheduled = max(now - 0.05, self.next_frame)
             if not reader.canRead():
-                if self.clip in ONE_SHOTS:
+                if self.clip in ONE_SHOTS and not self.loop_interaction:
                     self.state.animation_ended(now)
                     scheduled = now
                 self.set_animation(self.state.state, scheduled)
@@ -521,6 +525,8 @@ class DesktopPet(QWidget):
         if self.pointer_start is not None and not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
             self.finish_pointer()
         if self.options.floating:
+            if self.options.floating_animated:
+                self.advance_animation(now)
             return
         if self.pointer_start is not None and self.options.shimeji_motion:
             cursor = QCursor.pos()
@@ -549,9 +555,12 @@ class DesktopPet(QWidget):
             if self.direction != facing:
                 self.update()
 
-    def request(self, action):
-        if self.options.floating or not self.timer.isActive() or (action == "run" and not self.options.run_enabled):
+    def request(self, action, *, loop=False):
+        if not self.timer.isActive() or (action == "run" and not self.options.run_enabled):
             return
+        if self.options.floating and (not self.options.floating_animated or action not in ("relax", "interact")):
+            return
+        self.loop_interaction = bool(loop and self.options.floating and action == "interact")
         if action == "interact":
             self.speak(action)
         now = monotonic()
@@ -725,15 +734,21 @@ class DesktopPet(QWidget):
         for action, label in (("relax", "站立"), ("move", "行走"), ("run", "奔跑"), ("interact", "交互"),
                               ("sit", "坐下"), ("sleep", "睡觉"), ("special", "特殊动作")):
             item = menu.addAction(label)
-            item.setEnabled(not self.options.floating and (
-                action == "relax" or (action in self.available and (action != "run" or self.options.run_enabled))))
+            allowed = not self.options.floating or (self.options.floating_animated and action in ("relax", "interact"))
+            item.setEnabled(allowed and (action == "relax" or (
+                action in self.available and (action != "run" or self.options.run_enabled))))
             item.triggered.connect(lambda _, key=action: self.request(key))
+        if self.options.floating and self.options.floating_animated and "interact" in self.available:
+            menu.addAction("循环播放交互", lambda: self.request("interact", loop=True))
         menu.addSeparator()
-        for floating, label in ((False, "站立模式"), (True, "浮窗模式")):
+        for floating, animated, label in ((False, False, "站立模式"), (True, False, "浮窗模式（静止）"),
+                                         (True, True, "浮窗模式（动态）")):
             mode = menu.addAction(label)
             mode.setCheckable(True)
-            mode.setChecked(self.options.floating == floating)
-            mode.triggered.connect(lambda _, value=floating: self.configure(replace(self.options, floating=value)))
+            mode.setChecked(self.options.floating == floating and (
+                not floating or self.options.floating_animated == animated))
+            mode.triggered.connect(lambda _, f=floating, a=animated:
+                                   self.configure(replace(self.options, floating=f, floating_animated=a)))
         size_menu = QMenu("桌宠大小", menu)
         menu.addMenu(size_menu)
         for percent in sorted({50, 75, 100, 125, 150, 200, self.options.size_percent}):

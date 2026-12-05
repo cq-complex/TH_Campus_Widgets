@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 from .theme_engine import ACCENTS, ENGINE, text
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
-from .quota import QUOTA_NOT_STARTED, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
+from .quota import QUOTA_NOT_STARTED, QUOTA_RESET_LEADS, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
 from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder, pending_wake_greeting
 from .timetable import week_number
@@ -27,11 +27,20 @@ class WidgetOptions:
     quota_enabled: bool = False
     quota_overlay: bool = False
     quota_interval: int = 60
+    quota_color_short: int = QUOTA_RESET_LEADS["5 小时"]
+    quota_color_weekly: int = QUOTA_RESET_LEADS["每周"]
+    quota_pet_short: int = QUOTA_RESET_LEADS["5 小时"]
+    quota_pet_weekly: int = QUOTA_RESET_LEADS["每周"]
     codex_path: str = ""
     pomodoro_enabled: bool = True
     pomodoro_overlay: bool = True
     pomodoro_summary_seconds: int = 5
     pomodoro_progress_mode: str = "increase"
+
+    def quota_leads(self, *, pet=False):
+        short, weekly = (self.quota_pet_short, self.quota_pet_weekly) if pet else (
+            self.quota_color_short, self.quota_color_weekly)
+        return {"5 小时": short, "每周": weekly}
 
     @classmethod
     def load(cls, settings):
@@ -44,6 +53,10 @@ class WidgetOptions:
                 values[key] = getattr(cls, key)
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
+        for key in ("color", "pet"):
+            for suffix, limit in (("short", QUOTA_WINDOW_SECONDS["5 小时"]), ("weekly", QUOTA_WINDOW_SECONDS["每周"])):
+                field = f"quota_{key}_{suffix}"
+                values[field] = min(limit, max(0, values[field]))
         values["pomodoro_summary_seconds"] = min(60, max(0, values["pomodoro_summary_seconds"]))
         if values["pomodoro_progress_mode"] not in PROGRESS_MODES:
             values["pomodoro_progress_mode"] = cls.pomodoro_progress_mode
@@ -183,7 +196,9 @@ class WidgetsPanel(QWidget):
             return "\n".join(filter(None, (reader.status, unavailable)))
         stamp = f"{reader.updated:%m-%d %H:%M:%S}"
         level = max(quota_level(window.remaining) for window in reader.windows)
-        near = [window.label for window in reader.windows if window.nearing_reset(now) and window.remaining > 0]
+        leads = self.options.quota_leads()
+        near = [window.label for window in reader.windows
+                if window.nearing_reset(now, leads.get(window.label, 0)) and window.remaining > 0]
         reset_note = ""
         if near and not reader.restricted:
             note = text(self.tone, "quota_reset")
@@ -200,9 +215,10 @@ class WidgetsPanel(QWidget):
 
     def quota_countdown_rows(self, now):
         rows = []
+        leads = self.options.quota_leads()
         for window in self.reader.windows:
             if window.reset is not None:
-                rows.append((window.label, seconds_left(now, window.reset), window.reset_lead, now >= window.reset))
+                rows.append((window.label, seconds_left(now, window.reset), leads.get(window.label, 0), now >= window.reset))
             elif window.not_started and window.label in QUOTA_WINDOW_SECONDS:
                 rows.append((window.label, QUOTA_WINDOW_SECONDS[window.label], 0, QUOTA_NOT_STARTED))
         return rows

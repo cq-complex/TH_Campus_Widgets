@@ -300,12 +300,21 @@ class SettingsDialog(QDialog):
         form.addRow(self.quota_enabled)
         form.addRow(self.quota_overlay)
         form.addRow("自动查询间隔", self.quota_interval)
+        self.quota_threshold_inputs = {}
+        for suffix, label, hours in (("short", "5 小时", 5), ("weekly", "每周", 168)):
+            for key, purpose in (("color", "变绿"), ("pet", "桌宠提醒")):
+                field = f"quota_{key}_{suffix}"
+                threshold = DurationInput(getattr(options, field), maximum_hours=hours)
+                threshold.setToolTip("按距离额度重置的剩余时间触发。填 0 可关闭此项。")
+                self.quota_threshold_inputs[field] = (threshold, hours * 3600)
+                form.addRow(f"{label}额度 · 重置前{purpose}", threshold)
         form.addRow("Codex 程序", executable)
         for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
                        self.wake_time, self.wake_greeting):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
-        for widget in (self.quota_overlay, self.quota_interval):
+        for widget in (self.quota_overlay, self.quota_interval,
+                       *(editor for editor, _ in self.quota_threshold_inputs.values())):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
         self.quota_result = QLabel(wordWrap=True)
@@ -358,9 +367,9 @@ class SettingsDialog(QDialog):
         self.pet_motion.setToolTip("Shimeji 风格会在抛出和下落时加入空气阻力。")
         form.addRow("抛出／下落方式", self.pet_motion)
         self.pet_display_mode = QComboBox()
-        self.pet_display_mode.addItems(("站立模式", "浮窗模式"))
-        self.pet_display_mode.setCurrentIndex(int(options.floating))
-        self.pet_display_mode.setToolTip("浮窗模式可自由拖动静止的桌宠。")
+        self.pet_display_mode.addItems(("站立模式", "浮窗模式（静止）", "浮窗模式（动态）"))
+        self.pet_display_mode.setCurrentIndex(1 + int(options.floating_animated) if options.floating else 0)
+        self.pet_display_mode.setToolTip("浮窗可自由拖动。动态浮窗播放待机和交互动画，位置保持固定。")
         form.addRow("桌宠模式", self.pet_display_mode)
         self.pet_actions_mode = QComboBox()
         self.pet_actions_mode.addItems(("原有动作", "Shimeji 风格动作"))
@@ -417,7 +426,7 @@ class SettingsDialog(QDialog):
     def sync_pet_options(self, options):
         self.pet_enabled.setChecked(options.enabled)
         self.pet_size.setValue(options.size_percent)
-        self.pet_display_mode.setCurrentIndex(int(options.floating))
+        self.pet_display_mode.setCurrentIndex(1 + int(options.floating_animated) if options.floating else 0)
 
     def pet_options(self):
         return PetOptions(
@@ -428,7 +437,8 @@ class SettingsDialog(QDialog):
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
             shimeji_motion=self.pet_motion.currentIndex() == 1, follow_window=self.pet_follow_window.isChecked(),
             run_enabled=self.pet_run.isChecked(), shimeji_actions=self.pet_actions_mode.currentIndex() == 1,
-            floating=self.pet_display_mode.currentIndex() == 1,
+            floating=self.pet_display_mode.currentIndex() > 0,
+            floating_animated=self.pet_display_mode.currentIndex() == 2,
         )
 
     def save_pet(self):
@@ -457,6 +467,7 @@ class SettingsDialog(QDialog):
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
             codex_path=self.codex_path.text().strip(),
+            **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},
         )
 
     def save_widgets(self):

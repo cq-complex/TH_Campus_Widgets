@@ -1907,6 +1907,27 @@ def verify_companion_movement(app, window, preferences):
         pet.tick()
         if not pet.options.floating or pet.pos() != position or pet.clip != "relax" or pet.next_frame != next_frame:
             raise RuntimeError("Floating pet moved or animated after a drag and action requests")
+        preferences.pet_display_mode.setCurrentIndex(2)
+        preferences.apply_button.click()
+        position = pet.pos()
+        first_frame = pet.frame.cacheKey()
+        from unittest.mock import patch
+        with patch("campuswidgets.pet_window.monotonic", return_value=pet.next_frame + .001):
+            pet.tick()
+        if pet.pos() != position or pet.frame.cacheKey() == first_frame:
+            raise RuntimeError("Animated floating pet did not play its idle clip in place")
+        pet.request("interact", loop=True)
+        for _ in range(240):
+            pet.advance_animation(pet.next_frame + .001)
+        if pet.clip != "interact" or pet.pos() != position:
+            raise RuntimeError("Floating interaction did not loop in place")
+        pet.request("interact")
+        for _ in range(240):
+            if pet.clip == "relax":
+                break
+            pet.advance_animation(pet.next_frame + .001)
+        if pet.clip != "relax" or pet.pos() != position:
+            raise RuntimeError("Stopping the floating interaction did not restore idle")
         preferences.pet_display_mode.setCurrentIndex(0)
         preferences.apply_button.click()
     finally:

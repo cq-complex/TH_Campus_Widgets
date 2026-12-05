@@ -17,6 +17,7 @@ QUOTA_LEVELS = ("充足", "足够", "告急", "即将用尽", "耗尽")
 QUOTA_LEVEL_COLORS = ("#40b777", "#d6aa28", "#eb873a", "#e9474b", "#e9474b")
 QUOTA_RESET_LABELS = ("5 小时", "每周")
 QUOTA_WINDOW_SECONDS = {"5 小时": 5 * 3600, "每周": 7 * 86400}
+QUOTA_RESET_LEADS = {"5 小时": 180, "每周": 10800}
 QUOTA_NOT_STARTED = "未开始使用"
 INITIALIZE_TIMEOUT_MS = 20000
 REQUEST_TIMEOUT_MS = 30000
@@ -49,10 +50,12 @@ class QuotaWindow:
 
     @property
     def reset_lead(self):
-        return {"5 小时": 180, "每周": 10800}.get(self.label, 0)
+        return QUOTA_RESET_LEADS.get(self.label, 0)
 
-    def nearing_reset(self, now):
-        return bool(self.reset and 0 < (self.reset - now).total_seconds() <= self.reset_lead)
+    def nearing_reset(self, now, lead=None):
+        if lead is None:
+            lead = self.reset_lead
+        return bool(not self.not_started and self.reset and 0 < (self.reset - now).total_seconds() <= lead)
 
 
 def due_quota_resets(windows, now, attempted):
@@ -64,8 +67,9 @@ def due_quota_resets(windows, now, attempted):
     return due
 
 
-def quota_pet_notices(state, now, windows=(), *, fresh=True):
+def quota_pet_notices(state, now, windows=(), *, fresh=True, near_leads=None):
     """Track only confirmed active windows, keyed by their reported reset timestamp."""
+    near_leads = QUOTA_RESET_LEADS if near_leads is None else near_leads
     state = {label: dict(entry) for label, entry in state.items()}
     cues = []
     timestamp = now.timestamp()
@@ -98,7 +102,7 @@ def quota_pet_notices(state, now, windows=(), *, fresh=True):
             if quota_level(window.remaining) >= 3 and deadline > entry.get("red_notified", 0):
                 cues.append(("quota_red", values))
                 entry["red_notified"] = deadline
-        if (entry.get("active") == deadline and window.nearing_reset(now)
+        if (entry.get("active") == deadline and window.nearing_reset(now, near_leads.get(window.label, 0))
                 and deadline > entry.get("near_notified", 0)):
             cues.append(("quota_near_reset", dict(values, status=window.status_label, time=f"{window.reset:%H:%M:%S}")))
             entry["near_notified"] = deadline

@@ -33,6 +33,7 @@ class PetOptions:
     run_enabled: bool = False
     shimeji_actions: bool = False
     floating: bool = False
+    floating_animated: bool = False
 
     @classmethod
     def load(cls, settings):

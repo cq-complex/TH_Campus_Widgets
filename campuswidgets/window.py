@@ -818,7 +818,8 @@ class CampusWindow(QWidget):
     def check_quota_pet_notices(self, now, *, fresh=False):
         if not self.widgets.options.quota_enabled:
             return
-        state, cues = quota_pet_notices(self.quota_pet_state, now, self.quota_windows(), fresh=fresh)
+        state, cues = quota_pet_notices(self.quota_pet_state, now, self.quota_windows(), fresh=fresh,
+                                       near_leads=self.widgets.options.quota_leads(pet=True))
         if state != self.quota_pet_state:
             self.quota_pet_state = state
             self.settings.setValue("quota/pet_notices", state)
