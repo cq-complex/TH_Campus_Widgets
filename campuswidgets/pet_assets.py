@@ -53,6 +53,8 @@ class PetSkin:
     cache_files: tuple[Path, ...] = ()
     frames: dict[str, tuple[int, int, int, int]] = field(default_factory=dict)
     native_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
+    facing: int = 1
+    baselines: dict[str, int] = field(default_factory=dict)
 
     @property
     def label(self):
@@ -159,13 +161,15 @@ def read_animation_cache(folder, *, strict, verify_sources):
         return None
 
 
-def animation_layout(caches, special_transform=(1, 0, 0)):
+def animation_layout(caches, transforms=None):
+    """Place every action on one shared canvas; transforms scale and shift each clip."""
     if not caches:
         return (160, 160), (80, 160), 1.0, {}
     ratio = max(cache.pixel_ratio for cache in caches.values())
+    transforms = transforms or {}
     extents = {}
     for action, cache in caches.items():
-        zoom, dx, dy = special_transform if action == "special" else (1, 0, 0)
+        zoom, dx, dy = transforms.get(action, (1, 0, 0))
         density = ratio / cache.pixel_ratio
         scale = density * zoom
         x, y = (round(value * scale) for value in cache.anchor)
@@ -178,8 +182,41 @@ def animation_layout(caches, special_transform=(1, 0, 0)):
     return (half * 2, bottom - top), (half, -top), ratio, frames
 
 
+def validate_transform(value, *, scale_limit=(0.5, 1.5)):
+    if (not isinstance(value, (list, tuple)) or len(value) != 3
+            or type(value[0]) not in (int, float) or not scale_limit[0] <= value[0] <= scale_limit[1]
+            or any(type(part) is not int or abs(part) > 250 for part in value[1:])):
+        return None
+    return tuple(value)
+
+
+def merge_tuning(declared, tuning, action, *, strict=False, strict_error=""):
+    """Combine the declared transform of an action with per-action user tuning."""
+    resolved = (1, 0, 0)
+    if declared is not None:
+        resolved = validate_transform(declared)
+        if resolved is None:
+            if strict:
+                raise ValueError(f"Invalid companion special action transform: {strict_error}")
+            logging.warning("Ignoring invalid companion special action transform: %s", strict_error)
+            resolved = (1, 0, 0)
+    overrides = {}
+    if isinstance(tuning, dict):
+        entry = tuning.get("actions", {}).get(action, {})
+        if isinstance(entry, dict):
+            overrides = {key: entry[key] for key in ("scale", "dx", "dy") if entry.get(key) is not None}
+    if not overrides:
+        return resolved
+    scale, dx, dy = overrides.get("scale", resolved[0]), overrides.get("dx", resolved[1]), overrides.get("dy", resolved[2])
+    merged = validate_transform((scale, dx, dy), scale_limit=(0.5, 2.0))
+    if merged is None:
+        logging.warning("Ignoring invalid companion tuning transform: %s/%s", strict_error, action)
+        return resolved
+    return merged
+
+
 def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED,
-              locate_skin=None, verify_sources=True, promotion_bases=None, skin_metadata=None):
+              locate_skin=None, verify_sources=True, promotion_bases=None, skin_metadata=None, tuning=None):
     if not FORM_ID.fullmatch(form) or not SKIN_ID.fullmatch(skin):
         raise ValueError("Invalid companion form or skin ID")
     prefix = "/".join((theme.game, theme.id, form))
@@ -216,15 +253,28 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         if strict:
             raise ValueError(f"Missing relax animation: {key}")
         logging.warning("Missing relax animation: %s", key)
-    owner_metadata = (skin_metadata or {}).get(owners.get("special"))
-    transform = owner_metadata.get("special_transform", [1, 0, 0]) if isinstance(owner_metadata, dict) else [1, 0, 0]
-    if (not isinstance(transform, list) or len(transform) != 3 or type(transform[0]) not in (int, float)
-            or not 0.5 <= transform[0] <= 1.5 or any(type(value) is not int or abs(value) > 250 for value in transform[1:])):
-        if strict:
-            raise ValueError(f"Invalid companion special action transform: {key}")
-        logging.warning("Ignoring invalid companion special action transform: %s", key)
-        transform = [1, 0, 0]
-    size, anchor, pixel_ratio, frames = animation_layout(caches, transform)
+    tuning_actions = tuning.get("actions", {}) if isinstance(tuning, dict) else {}
+    transforms = {}
+    for action, cache in caches.items():
+        declared = None
+        if action == "special":
+            metadata = (skin_metadata or {}).get(owners.get(action))
+            declared = metadata.get("special_transform", [1, 0, 0]) if isinstance(metadata, dict) else [1, 0, 0]
+        transforms[action] = merge_tuning(declared, tuning, action, strict=strict, strict_error=key)
+    size, anchor, pixel_ratio, frames = animation_layout(caches, transforms)
+
+    baselines = {}
+    for action, cache in caches.items():
+        entry = tuning_actions.get(action)
+        raw = entry.get("baseline") if isinstance(entry, dict) else None
+        if raw is None:
+            continue
+        if type(raw) is not int or not 0 < raw < cache.size[1]:
+            if strict:
+                raise ValueError(f"Invalid companion tuned baseline: {key}/{action}")
+            logging.warning("Ignoring invalid companion tuned baseline: %s/%s", key, action)
+            continue
+        baselines[action] = frames[action][1] + round(raw * pixel_ratio / cache.pixel_ratio)
 
     voice_folders = tuple(folder_by_skin.values())
     sound = None
@@ -244,15 +294,20 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
     for dialogue in dialogue_files:
         lines.update(read_pet_lines(dialogue, strict=strict))
 
+    sit_entry = tuning_actions.get("sit") if isinstance(tuning_actions, dict) else None
+    sit_baseline = sit_entry.get("baseline") if isinstance(sit_entry, dict) else None
     if "sit" in caches:
         source = owners["sit"]
-        if source != skin:
+        if source != skin and sit_baseline is None:
             definition = (skin_metadata or {}).get(source)
             seat_y = definition.get("seat_y") if isinstance(definition, dict) else None
         cache = caches["sit"]
-        if seat_y is not None:
-            if type(seat_y) is int and 0 < seat_y < cache.size[1]:
-                seat_y = frames["sit"][1] + round(seat_y * pixel_ratio / cache.pixel_ratio)
+        raw = sit_baseline if sit_baseline is not None else seat_y
+        if raw is not None:
+            if type(raw) is int and 0 < raw < cache.size[1]:
+                seat_y = frames["sit"][1] + round(raw * pixel_ratio / cache.pixel_ratio)
+                if sit_baseline is not None:
+                    baselines["sit"] = seat_y
             else:
                 if strict:
                     raise ValueError(f"Invalid companion seat anchor: {key}")
@@ -260,48 +315,59 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
                 seat_y = None
     else:
         seat_y = None
+    tuned_speed = tuning.get("walk_speed") if isinstance(tuning, dict) else None
+    if tuned_speed is not None:
+        walk_speed = tuned_speed
     if type(walk_speed) is not int or not 10 <= walk_speed <= 200:
         if strict:
             raise ValueError(f"Invalid companion walking speed: {key}")
         walk_speed = DEFAULT_WALK_SPEED
+    facing = tuning.get("facing") if isinstance(tuning, dict) else None
     return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips, sound, seat_y, walk_speed,
                    pixel_ratio, lines, dialogue_files, tuple(dict.fromkeys(cache_files)), frames,
-                   {action: cache.size for action, cache in caches.items()})
+                   {action: cache.size for action, cache in caches.items()},
+                   facing if facing in (1, -1) else 1, baselines)
 
 
-def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True):
-    """Index whole skins by ID; a provider may supply a complete skin folder for that ID."""
+def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True, extra=None, tuning=None):
+    """Index whole skins by ID; a provider may supply a complete skin folder for that ID.
+
+    `extra` yields (theme, form, definition) triples for locally managed forms that no
+    packaged manifest declares; `tuning` maps a skin ID to per-action user adjustments.
+    """
     skins = {}
-    for theme in engine.themes.values():
-        for form, definition in theme.pet_skins.items():
-            if (not isinstance(definition, dict) or not isinstance(definition.get("name"), str)
-                    or not isinstance(definition.get("skins"), dict)):
+    forms = [*((theme, form, definition) for theme in engine.themes.values()
+               for form, definition in theme.pet_skins.items()), *(extra or ())]
+    for theme, form, definition in forms:
+        if (not isinstance(definition, dict) or not isinstance(definition.get("name"), str)
+                or not isinstance(definition.get("skins"), dict)):
+            if strict:
+                raise ValueError(f"Invalid companion form: {theme.id}/{form}")
+            logging.warning("Skipping invalid companion form %s/%s", theme.id, form)
+            continue
+        promotions = definition.get("promotion_bases", {})
+        if (not isinstance(promotions, dict) or any(
+                not isinstance(name, str) or not FORM_ID.fullmatch(name) or not isinstance(base, str)
+                or not FORM_ID.fullmatch(base) or base != f"base_{name}" for name, base in promotions.items())):
+            if strict:
+                raise ValueError(f"Invalid companion promotion bases: {theme.id}/{form}")
+            logging.warning("Ignoring invalid companion promotion bases: %s/%s", theme.id, form)
+            promotions = {}
+        for skin, metadata in definition["skins"].items():
+            try:
+                outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
+                seat_y = metadata.get("seat_y") if isinstance(metadata, dict) else None
+                speed = metadata.get("walk_speed", DEFAULT_WALK_SPEED) if isinstance(metadata, dict) else DEFAULT_WALK_SPEED
+                if not isinstance(outfit, str) or not outfit.strip():
+                    raise ValueError("Missing companion outfit name")
+                record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
+                                   walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources,
+                                   promotion_bases=promotions, skin_metadata=definition["skins"],
+                                   tuning=(tuning or {}).get(f"{theme.game}/{theme.id}/{form}/{skin}"))
+            except (OSError, ValueError, KeyError, TypeError) as error:
                 if strict:
-                    raise ValueError(f"Invalid companion form: {theme.id}/{form}")
-                logging.warning("Skipping invalid companion form %s/%s", theme.id, form)
-                continue
-            promotions = definition.get("promotion_bases", {})
-            if (not isinstance(promotions, dict) or any(
-                    not isinstance(name, str) or not FORM_ID.fullmatch(name) or not isinstance(base, str)
-                    or not FORM_ID.fullmatch(base) or base != f"base_{name}" for name, base in promotions.items())):
-                if strict:
-                    raise ValueError(f"Invalid companion promotion bases: {theme.id}/{form}")
-                logging.warning("Ignoring invalid companion promotion bases: %s/%s", theme.id, form)
-                promotions = {}
-            for skin, metadata in definition["skins"].items():
-                try:
-                    outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
-                    seat_y = metadata.get("seat_y") if isinstance(metadata, dict) else None
-                    speed = metadata.get("walk_speed", DEFAULT_WALK_SPEED) if isinstance(metadata, dict) else DEFAULT_WALK_SPEED
-                    if not isinstance(outfit, str) or not outfit.strip():
-                        raise ValueError("Missing companion outfit name")
-                    record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
-                                       walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources,
-                                       promotion_bases=promotions, skin_metadata=definition["skins"])
-                except (OSError, ValueError, KeyError, TypeError) as error:
-                    if strict:
-                        raise
-                    logging.warning("Skipping desktop companion %s/%s: %s", form, skin, error)
-                else:
-                    skins[record.id] = record
+                    raise
+                logging.warning("Skipping desktop companion %s/%s: %s", form, skin, error)
+            else:
+                skins[record.id] = record
     return skins
