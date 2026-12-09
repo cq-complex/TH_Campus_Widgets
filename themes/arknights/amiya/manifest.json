@@ -11,9 +11,10 @@
       "name": "阿米娅",
       "promotion_bases": {"guard": "base_guard", "medic": "base_medic"},
       "skins": {
-        "base": {"name": "默认服装（术师）", "seat_y": 362},
-        "base_guard": {"name": "默认服装（近卫）"},
-        "medic__solo_around_the_world": {"name": "寰宇独奏", "seat_y": 610, "special_transform": [1.20, 115, 0]}
+        "base": {"name": "默认服装（术师）", "seat_y": 362, "resource_version": "0.21.5", "text_version": "0.22.2"},
+        "base_guard": {"name": "默认服装（近卫）", "resource_version": "0.21.5", "text_version": "0.22.2"},
+        "medic__solo_around_the_world": {"name": "寰宇独奏", "seat_y": 610, "special_transform": [1.20, 115, 0],
+                                         "resource_version": "0.21.8"}
       }
     }
   }

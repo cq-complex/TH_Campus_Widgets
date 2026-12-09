@@ -10,11 +10,12 @@
   "pet_skins": {
     "angelina": {
       "name": "安洁莉娜",
-      "skins": {"summer_flower_fa017": {"name": "夏卉 FA017", "seat_y": 323, "walk_speed": 30}}
+      "skins": {"summer_flower_fa017": {"name": "夏卉 FA017", "seat_y": 323, "walk_speed": 30,
+                                        "resource_version": "0.20.5"}}
     },
     "angelina_the_mellow_wish": {
       "name": "予愿安洁莉娜",
-      "skins": {"base": {"name": "默认服装", "seat_y": 343}}
+      "skins": {"base": {"name": "默认服装", "seat_y": 343, "resource_version": "0.20.5", "text_version": "0.22.2"}}
     }
   }
 }

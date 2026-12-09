@@ -108,7 +108,7 @@ def encode(ffmpeg, path, target, *, offset, width, height, top, quality, cancel=
     filters = (
         f"fps={FPS},scale={SIZE}:{SIZE}:flags=lanczos,format=rgba,"
         f"pad=iw:ih*3:0:{SIZE + offset}:color=black@0,"
-        f"crop={width}:{height}:{SIZE // 2 - half_offset(width)}:{SIZE + top}:exact=1,setsar=1"
+        f"crop={width}:{height}:{crop_left(width)}:{SIZE + top}:exact=1,setsar=1"
     )
     process = subprocess.Popen(decode(ffmpeg, path) + [
         "-y", "-vf", filters, "-c:v", "libwebp_anim", "-lossless", "0", "-quality", str(quality),
@@ -128,7 +128,8 @@ def encode(ffmpeg, path, target, *, offset, width, height, top, quality, cancel=
         raise ConversionError(f"FFmpeg failed while encoding {path.name}: {detail}")
 
 
-def half_offset(width):
+def crop_left(width):
+    """Horizontal origin of the centered crop taken from the square source canvas."""
     return (SIZE - width) // 2
 
 

@@ -29,6 +29,7 @@ SKIN_FILE = "skin.json"
 RENDER_DIR = "render"
 SOURCE_SUFFIXES = {".webm", ".wav", ".png", ".json"}
 CACHE_SUFFIXES = {".webp", ".json"}
+MAX_BASELINE = 1020
 VERSION_RE = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
 ID_SEGMENT = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
 
@@ -130,6 +131,7 @@ class PetStore:
     def __init__(self, folder):
         self.folder = Path(folder)
         self._tuning = None
+        self._records = None
 
     # ------------------------------------------------------------------ paths
     def character_folder(self, game, character):
@@ -141,6 +143,10 @@ class PetStore:
     def ensure_folder(self):
         self.folder.mkdir(parents=True, exist_ok=True)
         return self.folder
+
+    def invalidate(self):
+        """Drop the cached directory walk after any write to the store."""
+        self._records = None
 
     # ----------------------------------------------------------------- tuning
     def _load_tuning(self):
@@ -185,10 +191,13 @@ class PetStore:
             scale = entry.get("scale")
             if isinstance(scale, (int, float)) and 0.5 <= scale <= 2.0:
                 cleaned["scale"] = scale
-            for key in ("dx", "dy", "baseline"):
+            for key in ("dx", "dy"):
                 number = entry.get(key)
                 if isinstance(number, int) and abs(number) <= 250:
                     cleaned[key] = number
+            baseline = entry.get("baseline")
+            if isinstance(baseline, int) and 0 < baseline <= MAX_BASELINE:
+                cleaned["baseline"] = baseline
             if cleaned:
                 actions[action] = cleaned
         if actions:
@@ -211,7 +220,7 @@ class PetStore:
             entry["actions"].pop(action, None)
             if not entry["actions"]:
                 entry.pop("actions")
-            if entry in (None, {}, {"walk_speed": None, "facing": None}):
+            if not entry:
                 skins.pop(skin_id, None)
         self._save_tuning()
 
@@ -221,26 +230,30 @@ class PetStore:
 
     # ------------------------------------------------------------------- scan
     def scan(self):
-        records = {}
-        if not self.folder.is_dir():
-            return records
-        for game_dir in sorted(self.folder.iterdir()):
-            if game_dir.name == TUNING_FILE.removesuffix(".json") or not game_dir.is_dir() or game_dir.is_symlink():
-                continue
-            for character_dir in sorted(game_dir.iterdir()):
-                pet = character_dir / "pet"
-                if not character_dir.is_dir() or character_dir.is_symlink() or not pet.is_dir():
-                    continue
-                for form_dir in sorted(pet.iterdir()):
-                    if not form_dir.is_dir() or form_dir.is_symlink():
+        """Every local skin record, keyed by skin ID. Cached until the next write."""
+        if self._records is None:
+            records = {}
+            if self.folder.is_dir():
+                for game_dir in sorted(self.folder.iterdir()):
+                    if not game_dir.is_dir() or game_dir.is_symlink() or not ID_SEGMENT.fullmatch(game_dir.name):
                         continue
-                    for skin_dir in sorted(form_dir.iterdir()):
-                        if not skin_dir.is_dir() or skin_dir.is_symlink():
+                    for character_dir in sorted(game_dir.iterdir()):
+                        pet = character_dir / "pet"
+                        if not character_dir.is_dir() or character_dir.is_symlink():
                             continue
-                        record = self._record_from_folder(game_dir.name, character_dir.name,
-                                                          form_dir.name, skin_dir.name)
-                        records[record.id] = record
-        return records
+                        if not ID_SEGMENT.fullmatch(character_dir.name) or not pet.is_dir():
+                            continue
+                        for form_dir in sorted(pet.iterdir()):
+                            if not form_dir.is_dir() or form_dir.is_symlink():
+                                continue
+                            for skin_dir in sorted(form_dir.iterdir()):
+                                if not skin_dir.is_dir() or skin_dir.is_symlink():
+                                    continue
+                                record = self._record_from_folder(game_dir.name, character_dir.name,
+                                                                  form_dir.name, skin_dir.name)
+                                records[record.id] = record
+            self._records = records
+        return self._records
 
     def _record_from_folder(self, game, character, form, skin):
         folder = self.skin_folder(game, character, form, skin)
@@ -384,17 +397,47 @@ class PetStore:
         metadata["builtin_version"] = __version__
         metadata["imported_at"] = datetime.now().isoformat(timespec="seconds")
         metadata["has_sources"] = any(source.glob("*.webm"))
+        dialogue = source / "dialogue.json"
+        if dialogue.is_file():
+            metadata["text_sha256"] = file_sha256(dialogue)
         self.ensure_folder()
-        shutil.rmtree(target, ignore_errors=True) if target.exists() else None
+        if target.exists():
+            shutil.rmtree(target)
         shutil.copytree(source, target)
         self._prune_unrecognized(target, source)
+        metadata["source_files"] = sorted(path.name for path in target.iterdir()
+                                          if path.is_file() and self.recognized(path))
         atomic_write_json(target / SKIN_FILE, metadata)
-        return self._record_from_folder(game, character, form, skin_name)
+        self.invalidate()
+        record = self._record_from_folder(game, character, form, skin_name)
+        if not self.verify_copy(record, source):
+            raise ValueError(f"内置素材迁移后校验失败：{record.id}")
+        return record
+
+    def verify_copy(self, record, source):
+        """Check that every copied original byte-matches its packaged source file."""
+        for name in sorted(record.metadata.get("source_files") or []):
+            origin, copied = Path(source) / name, record.folder / name
+            if not origin.is_file() and not copied.is_file():
+                continue
+            if not origin.is_file() or not copied.is_file() or file_sha256(origin) != file_sha256(copied):
+                return False
+        return not record.problems
+
+    def pending_builtin(self, skins):
+        """Packaged skins that are not yet stored (or whose stored copy is unusable)."""
+        local = self.scan()
+        result = []
+        for skin_id, skin in sorted(skins.items()):
+            record = local.get(skin_id)
+            if record is None or record.problems or not record.has_sources:
+                result.append((skin_id, skin, record))
+        return result
 
     @staticmethod
-    def _prune_unrecognized(target, source):
+    def _prune_unrecognized(target):
         """Remove files the packaged stage may carry but the store does not need."""
-        for path in sorted(target.rglob("*")):
+        for path in sorted(Path(target).rglob("*")):
             relative = path.relative_to(target)
             if path.is_dir():
                 continue
@@ -423,9 +466,38 @@ class PetStore:
         return [child for child in sorted(form_dir.iterdir())
                 if child.is_dir() and SKIN_ID.fullmatch(child.name)]
 
+    @staticmethod
+    def recognized(path):
+        """True for files the companion engine can actually use."""
+        name = path.name
+        if name in {"default.png", "interact.wav", "dialogue.json", SKIN_FILE}:
+            return True
+        return path.suffix.lower() == ".webm" and path.stem in ACTIONS
+
+    @staticmethod
+    def derive_identity(source):
+        """Read a plausible game/character pair out of a user-selected resource path."""
+        source = Path(source).resolve()
+        for parent in (source, *source.parents):
+            if parent.name == "pet":
+                character, game = parent.parent.name, parent.parent.parent.name
+            elif parent.parent is not None and (parent / "pet").is_dir():
+                character, game = parent.name, parent.parent.name
+            else:
+                continue
+            if ID_SEGMENT.fullmatch(character or ""):
+                return (game if ID_SEGMENT.fullmatch(game or "") else "local", character)
+        return "local", ""
+
     def inspect_import(self, source, *, game, character, existing_skins=None):
         """Classify every skin folder under a user-selected pet folder."""
+        if not ID_SEGMENT.fullmatch(game or "") or not ID_SEGMENT.fullmatch(character or ""):
+            raise ValueError("游戏与角色标识只能由小写字母、数字和下划线组成")
         root = self.detect_pet_root(source)
+        resolved = root.resolve()
+        store = self.folder.resolve() if self.folder.exists() else None
+        if store is not None and store in resolved.parents:
+            raise ValueError("不能把本地资源库自身作为导入来源")
         items = []
         local = self.scan()
         for form_dir in sorted(root.iterdir()):
@@ -476,9 +548,6 @@ class PetStore:
         if not webm and not wav:
             item.status = "invalid"
             item.reasons.append("没有可用的动画或语音文件")
-        for action in ACTIONS:
-            if not any(path.stem == action for path in webm):
-                continue
         dialogue = skin_dir / "dialogue.json"
         if dialogue.is_file():
             try:
@@ -487,11 +556,14 @@ class PetStore:
                 item.status = "invalid"
                 item.reasons.append(f"dialogue.json 无效：{error}")
         known = [path for path in sorted(skin_dir.iterdir()) if path.is_file()
-                 and path.suffix.lower() in SOURCE_SUFFIXES]
+                 and path.name != SKIN_FILE and self.recognized(path)]
         item.unrecognized = [path.name for path in sorted(skin_dir.iterdir())
-                             if path.is_file() and path.suffix.lower() not in SOURCE_SUFFIXES]
+                             if path.is_file() and not self.recognized(path)]
         for path in known:
             item.files[path.name] = file_sha256(path)
+        if not any(name.endswith(".webm") or name.endswith(".wav") for name in item.files):
+            item.status = "invalid"
+            item.reasons.append("没有可识别的动画或语音文件")
         render = skin_dir / RENDER_DIR
         if render.is_dir():
             manifest = render / "manifest.json"
@@ -520,8 +592,6 @@ class PetStore:
         item.outfit = display.get("outfit") or ""
         item.versions = skin_meta.get("versions") or {}
         key = f"{game}/{character}/{item.form}/{item.skin}"
-        if item.form in local and item.skin in local[item.form].split("/")[-1:] + [item.skin]:
-            pass
         if key in local:
             item.existing_id = key
             item.status = "duplicate" if self._import_is_duplicate(item, local[key]) else "update"
@@ -551,7 +621,8 @@ class PetStore:
     def _import_is_duplicate(self, item, record):
         existing = {}
         for path in sorted(record.folder.iterdir()):
-            if path.is_file() and path.suffix.lower() in SOURCE_SUFFIXES:
+            if (path.is_file() and path.name != SKIN_FILE and self.recognized(path)
+                    and path.suffix.lower() in SOURCE_SUFFIXES):
                 existing[path.name] = file_sha256(path)
         return existing == item.files and not item.removed_files
 
@@ -560,7 +631,8 @@ class PetStore:
         target_parent = self.skin_folder(item.game, item.character, item.form)
         target_parent.mkdir(parents=True, exist_ok=True)
         staging = target_parent / f".staging-{item.skin}"
-        shutil.rmtree(staging, ignore_errors=True) if staging.exists() else None
+        if staging.exists():
+            shutil.rmtree(staging)
         staging.mkdir()
         for name in item.files:
             shutil.copy2(item.source / name, staging / name)
@@ -569,23 +641,39 @@ class PetStore:
             shutil.copytree(render, staging / RENDER_DIR)
         return staging
 
-    def finalize_import(self, item, staging, *, force=False):
+    def previous_metadata(self, skin_id):
+        record = self.scan().get(skin_id)
+        return dict(record.metadata) if record is not None else {}
+
+    def finalize_import(self, item, staging):
         """Swap the staged folder into place after conversion, preserving originals on failure."""
-        webm = list(staging.glob("*.webm"))
-        if webm and not self._cache_matches(staging, read_json(staging / RENDER_DIR / "manifest.json")):
-            if not force:
+        manifest = staging / RENDER_DIR / "manifest.json"
+        if list(staging.glob("*.webm")):
+            if not manifest.is_file():
+                raise ValueError("动画缓存缺失，请先生成缓存再完成导入")
+            try:
+                aligned = self._cache_matches(staging, read_json(manifest))
+            except (OSError, ValueError):
+                aligned = False
+            if not aligned:
                 raise ValueError("转换后的缓存未通过校验，已保留原有资源")
-            raise ValueError("缓存校验未通过，不允许强制替换")
         target = self.skin_folder(item.game, item.character, item.form, item.skin)
+        previous = self.previous_metadata(item.key)
+        changed_resource = bool(item.existing_id) and self._resource_changes(item)
+        changed_text = bool(item.existing_id) and self._text_changed(item, previous)
         backup = target.with_name(f".backup-{item.skin}")
         had_target = target.exists()
         self.ensure_folder()
         if had_target:
+            if backup.exists():
+                shutil.rmtree(backup)
             os.replace(target, backup)
         try:
-            metadata = self._build_skin_metadata(item, staging, target if had_target else None)
+            metadata = self._build_skin_metadata(item, staging, previous,
+                                                 changed_resource=changed_resource,
+                                                 changed_text=changed_text)
             atomic_write_json(staging / SKIN_FILE, metadata)
-            self._prune_unrecognized(staging, staging)
+            self._prune_unrecognized(staging)
             os.replace(staging, target)
         except OSError:
             if had_target and backup.exists() and not target.exists():
@@ -593,30 +681,17 @@ class PetStore:
             raise
         finally:
             shutil.rmtree(backup, ignore_errors=True)
+        self.invalidate()
         return self._record_from_folder(item.game, item.character, item.form, item.skin)
 
-    def _build_skin_metadata(self, item, staging, previous):
-        previous_meta = {}
-        if previous is not None:
-            path = previous / SKIN_FILE
-            if path.is_file():
-                try:
-                    previous_meta = read_json(path)
-                except (OSError, ValueError):
-                    previous_meta = {}
-        versions = dict(item.versions) if item.versions else {}
-        if item.existing_id and previous_meta:
-            versions = dict(previous_meta.get("versions") or {}) or versions
-            changed_resource = self._resource_changes(item, previous_meta, staging)
-            if changed_resource:
-                versions["resource_version"] = __version__
-            else:
-                versions.setdefault("resource_version", __version__)
-            versions["text_version"] = __version__ if self._text_changed(item, previous_meta) \
-                else versions.get("text_version") or __version__
-        else:
-            versions.setdefault("resource_version", __version__)
-            versions.setdefault("text_version", __version__)
+    def _build_skin_metadata(self, item, staging, previous_meta, *, changed_resource, changed_text):
+        versions = dict(previous_meta.get("versions") or {}) if previous_meta else {}
+        if not versions:
+            versions = dict(item.versions)
+        if changed_resource or not versions.get("resource_version"):
+            versions["resource_version"] = __version__
+        if changed_text or not versions.get("text_version"):
+            versions["text_version"] = __version__
         versions.setdefault("min_app_version", __version__)
         versions = {key: value for key, value in versions.items() if value}
         metadata = {
@@ -633,16 +708,18 @@ class PetStore:
             "imported_at": datetime.now().isoformat(timespec="seconds"),
             "has_sources": bool(list(staging.glob("*.webm"))),
             "source_files": sorted(item.files),
+            "text_sha256": item.files.get("dialogue.json"),
         }
         return metadata
 
-    def _resource_changes(self, item, previous_meta, staging):
-        previous_files = set(previous_meta.get("source_files") or [])
+    def _resource_changes(self, item):
+        previous_meta = self.previous_metadata(item.key)
+        previous_files = {name for name in (previous_meta.get("source_files") or []) if name != SKIN_FILE}
         current = set(item.files)
         if previous_files != current:
             return True
-        record = self.record(item.existing_id) if item.existing_id else None
-        folder = record.folder if record and record.folder.is_dir() else None
+        record = self.scan().get(item.key)
+        folder = record.folder if record is not None and record.folder.is_dir() else None
         if folder is None:
             return True
         for name in current:
@@ -652,12 +729,13 @@ class PetStore:
         return False
 
     def _text_changed(self, item, previous_meta):
-        record = self.record(item.existing_id) if item.existing_id else None
-        previous_hash = (previous_meta.get("text_sha256")
-                         if isinstance(previous_meta, dict) else None)
         current_hash = item.files.get("dialogue.json")
+        previous_hash = previous_meta.get("text_sha256")
         if previous_hash is None:
-            return True
+            record = self.scan().get(item.key)
+            stored = record.folder / "dialogue.json" if record is not None else None
+            if stored is not None and stored.is_file():
+                previous_hash = file_sha256(stored)
         return previous_hash != current_hash
 
     # ----------------------------------------------------------------- export
@@ -675,8 +753,7 @@ class PetStore:
                                 "form": record.form, "skin": record.skin}
         metadata.setdefault("display", {"character": record.form_name, "outfit": record.outfit})
         originals = sorted(path.name for path in Path(target).iterdir()
-                           if path.is_file() and path.name != SKIN_FILE
-                           and path.suffix.lower() in SOURCE_SUFFIXES)
+                           if path.is_file() and path.name != SKIN_FILE and self.recognized(path))
         metadata["export"] = {
             "exported_at": datetime.now().isoformat(timespec="seconds"),
             "originals": originals,
@@ -707,12 +784,22 @@ class PetStore:
             raise ValueError("本地资源不存在或已删除")
         shutil.rmtree(record.folder)
         self.reset_tuning(skin_id)
-        for parent in (record.folder.parent, record.folder.parent.parent.parent, record.folder.parent.parent.parent.parent):
-            try:
-                parent.rmdir()
-            except OSError:
-                break
+        self.invalidate()
+        self._prune_empty(record.folder.parent)
         return True
+
+    def _prune_empty(self, folder):
+        """Remove directories left empty by a deletion, stopping at the store root."""
+        while folder != self.folder and folder.is_dir():
+            try:
+                next(folder.iterdir())
+            except StopIteration:
+                folder.rmdir()
+            except OSError:
+                return
+            else:
+                return
+            folder = folder.parent
 
     # ------------------------------------------------------------------ cache
     def clean_cache(self, skin_id):
@@ -720,7 +807,23 @@ class PetStore:
         record = self.scan().get(skin_id)
         if record is None:
             return 0
-        return clean_cache(record.folder)
+        freed = clean_cache(record.folder)
+        self.invalidate()
+        return freed
+
+    def rebuild_cache(self, skin_id, ffmpeg, **kwargs):
+        """Regenerate one local skin's render cache from its own sources."""
+        from .pet_cache import build_skin
+        record = self.scan().get(skin_id)
+        if record is None:
+            raise ValueError("本地资源不存在或已删除")
+        manifest = build_skin(record.folder, ffmpeg, **kwargs)
+        self.invalidate()
+        return manifest
+
+    def space(self):
+        """Total bytes held by the local companion library."""
+        return sum(record.disk_usage() for record in self.scan().values())
 
     def integrity(self, skin_id):
         """Verify a local skin's files; returns a list of problems (empty = intact)."""

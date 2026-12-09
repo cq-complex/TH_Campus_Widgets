@@ -112,6 +112,23 @@ def promotion_fallbacks(skin, promotion_bases):
     return tuple(dict.fromkeys(name for name in (promoted_base, "base") if name and name != skin))
 
 
+VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+
+
+def check_version_metadata(skins, *, strict=False, where=""):
+    """Resource and text revisions are optional, but must read as program versions."""
+    for name, entry in (skins or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        for key in ("resource_version", "text_version"):
+            value = entry.get(key)
+            if value is None or (isinstance(value, str) and VERSION_TEXT.fullmatch(value)):
+                continue
+            if strict:
+                raise ValueError(f"Invalid companion {key}: {where}/{name}")
+            logging.warning("Ignoring invalid companion %s: %s/%s", key, where, name)
+
+
 @dataclass(frozen=True)
 class AnimationCache:
     manifest: Path
@@ -353,6 +370,7 @@ def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True, ex
                 raise ValueError(f"Invalid companion promotion bases: {theme.id}/{form}")
             logging.warning("Ignoring invalid companion promotion bases: %s/%s", theme.id, form)
             promotions = {}
+        check_version_metadata(definition["skins"], strict=strict, where=f"{theme.id}/{form}")
         for skin, metadata in definition["skins"].items():
             try:
                 outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
