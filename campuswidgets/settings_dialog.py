@@ -20,6 +20,7 @@ from .event_editor import EventColorDialog
 from .pomodoro import PROGRESS_MODES
 from .pet_state import MAX_PET_SIZE, MIN_PET_SIZE, PetOptions
 from .pet_dialog import PetDialog, crop_pet_thumbnail
+from .pet_resources_dialog import PetResourcesDialog
 from .interface_copy import choose_file, message, rephrase_widgets
 from .retention import RETENTION_FIELDS, Retention
 from .reset_dialog import ResetWarningDialog
@@ -331,17 +332,13 @@ class SettingsDialog(QDialog):
         form.addRow(self.pet_enabled)
         self.pet_skin = QComboBox()
         self.pet_skin.setIconSize(QSize(44, 44))
-        previews = {}
-        for key, skin in pet.skins.items():
-            preview = crop_pet_thumbnail(QImage(str(skin.thumbnail)))
-            previews[key] = preview
-            self.pet_skin.addItem(QIcon(QPixmap.fromImage(preview)), skin.label, key)
-            self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
-        self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
+        previews = self.fill_pet_skins(pet, options.skin_id)
         form.addRow("角色与服装", self.pet_skin)
         self.pet_browser = self.command("浏览桌宠…", self.show_pets)
         self.pet_browser.setEnabled(bool(pet.skins))
         form.addRow(self.pet_browser)
+        self.pet_resources = self.command("桌宠资源管理…", self.show_pet_resources)
+        form.addRow(self.pet_resources)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
         form.addRow("桌宠大小", self.pet_size)
         topmost = self.choice(form, "桌宠置顶方式", {"full": "完全置顶", "normal": "一般置顶"},
@@ -405,9 +402,10 @@ class SettingsDialog(QDialog):
             self.pet_actions_mode.setEnabled(self.pet_throw.isEnabled())
             self.pet_run.setEnabled(bool(skin and "move" in skin.clips and self.pet_enabled.isChecked()))
             if skin:
+                preview = previews.get(key)
                 ratio = self.pet_thumbnail.devicePixelRatioF()
                 size = round(106 * ratio)
-                pixmap = QPixmap.fromImage(previews[key].scaled(
+                pixmap = QPixmap.fromImage((preview or QImage()).scaled(
                     size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
                 pixmap.setDevicePixelRatio(ratio)
                 self.pet_thumbnail.setPixmap(pixmap)
@@ -485,6 +483,31 @@ class SettingsDialog(QDialog):
     def show_themes(self):
         dialog = ThemeDialog(self.window_owner, self)
         dialog.theme_selected.connect(self.apply_preset)
+        try:
+            self.window_owner.exec_dialog(dialog)
+        finally:
+            dialog.deleteLater()
+
+    def fill_pet_skins(self, pet, selected=None):
+        """(Re)build the companion combo, keeping preview images addressable by skin ID."""
+        previews = getattr(self, "pet_previews", {})
+        previews.clear()
+        current = selected if selected is not None else self.pet_skin.currentData()
+        self.pet_skin.blockSignals(True)
+        self.pet_skin.clear()
+        for key, skin in pet.skins.items():
+            preview = crop_pet_thumbnail(QImage(str(skin.thumbnail)))
+            previews[key] = preview
+            self.pet_skin.addItem(QIcon(QPixmap.fromImage(preview)), skin.label, key)
+            self.pet_skin.setItemData(self.pet_skin.count() - 1, skin.label, Qt.ItemDataRole.ToolTipRole)
+        self.pet_skin.blockSignals(False)
+        self.pet_skin.setCurrentIndex(max(0, self.pet_skin.findData(current)))
+        self.pet_previews = previews
+        return previews
+
+    def show_pet_resources(self):
+        dialog = PetResourcesDialog(self.window_owner.desktop_pet, self)
+        dialog.resources_changed.connect(lambda: self.fill_pet_skins(self.window_owner.desktop_pet))
         try:
             self.window_owner.exec_dialog(dialog)
         finally:

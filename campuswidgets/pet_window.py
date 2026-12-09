@@ -47,7 +47,8 @@ class DesktopPet(QWidget):
     options_changed = Signal(object)
     surface_shown = Signal()
 
-    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, platform_frame=None, agenda=lambda _: ""):
+    def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, platform_frame=None,
+                 agenda=lambda _: "", store=None):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -62,7 +63,9 @@ class DesktopPet(QWidget):
         self.obstacle = obstacle
         self.platform_rectangles = platform_rectangles
         self.platform_frame = platform_frame
-        self.skins = pet_skins(ENGINE)
+        self.store = store
+        self.skins = self.store.load_skins(ENGINE) if self.store is not None else pet_skins(ENGINE)
+        self.resource_problems = ()
         self.options = PetOptions()
         self.skin = None
         self.available = set()
@@ -105,8 +108,9 @@ class DesktopPet(QWidget):
         self.configure(PetOptions.load(settings), persist=False)
 
     def configure(self, options, *, persist=True):
-        skin = self.skins.get(options.skin_id) or next(iter(self.skins.values()), None)
-        options = replace(options, enabled=bool(options.enabled and skin), skin_id=skin.id if skin else "",
+        skin = self.skins.get(options.skin_id) if options.skin_id else next(iter(self.skins.values()), None)
+        options = replace(options, enabled=bool(options.enabled and skin),
+                          skin_id=skin.id if skin else options.skin_id,
                           size_percent=pet_size_percent(options.size_percent))
         previous = self.options
         self.options = options
@@ -138,7 +142,7 @@ class DesktopPet(QWidget):
             self.fall_speed = 0.0
             self.screen_name = None
             self.platform_key = None
-            self.direction = 1
+            self.direction = skin.facing
             self.greeting_index = 0
             self.placeholder = QImage(str(skin.thumbnail))
             self.resize_pet()
@@ -176,6 +180,23 @@ class DesktopPet(QWidget):
             self.move_pet(0)
         if options != previous:
             self.options_changed.emit(options)
+
+    def refresh_skins(self):
+        """Re-index packaged and locally managed companions after a resource change.
+
+        Returns ``(loaded, problems, disabled)``; a broken or removed active skin
+        only stops the companion, never the rest of the application.
+        """
+        self.skins = self.store.load_skins(ENGINE) if self.store is not None else pet_skins(ENGINE)
+        problems = self.store.audit(self.skins) if self.store is not None else ()
+        self.resource_problems = tuple(problems)
+        wanted = self.options.skin_id
+        disabled = bool(wanted and self.options.enabled and wanted not in self.skins)
+        if disabled:
+            self.configure(replace(self.options, enabled=False), persist=True)
+        else:
+            self.configure(self.options, persist=False)
+        return self.skins, self.resource_problems, disabled
 
     def stop(self):
         self.timer.stop()
@@ -226,7 +247,12 @@ class DesktopPet(QWidget):
     def contact_height(self):
         if self.frame.isNull():
             return self.height()
-        anchor = self.skin.seat_y if self.clip == "sit" and self.skin.seat_y is not None else self.skin.anchor[1]
+        asset = "move" if self.clip == "run" else self.clip
+        anchor = self.skin.baselines.get(asset)
+        if anchor is None and asset == "sit" and self.skin.seat_y is not None:
+            anchor = self.skin.seat_y
+        if anchor is None:
+            anchor = self.skin.anchor[1]
         return round(self.height() * anchor / self.skin.size[1])
 
     def current_screen(self):

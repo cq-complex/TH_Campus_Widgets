@@ -41,36 +41,62 @@
 
 ## 已完成（按提交顺序更新此节）
 
-### [进行中] 阶段 1：转换引擎与 pet_assets 扩展
-- `campuswidgets/pet_cache.py`（新增）：scan/encode/plan_actions/build_skin/valid_cache/clean_cache/find_ffmpeg；回调 on_stage/on_progress；cancel 事件；失败抛 `ConversionError`；保持 ACTIONS 顺序与发行 manifest 一致；half_offset=(SIZE-width)//2 与原 crop 数学等价。
+### 阶段 1：转换引擎与 pet_assets 扩展 ✅
+- `campuswidgets/pet_cache.py`（新增）：scan/encode/plan_actions/build_skin/valid_cache/clean_cache/find_ffmpeg；回调 on_stage/on_progress；cancel 事件；失败抛 `ConversionError`；保持 ACTIONS 顺序与发行 manifest 一致；`crop_left(width) = (SIZE - width) // 2` 与原 crop 数学等价（曾出现新封装与发行缓存字节不一致，已修复并由测试锁定）。
 - `campuswidgets/pet_assets.py`（修改）：
   - `PetSkin` 新增 `facing: int = 1`、`baselines: dict[str, int]`（画布坐标）。
   - `animation_layout(caches, transforms)` 改为按动作变换 dict（原 special_transform 仅 special 使用的行为保持）。
   - 新增 `validate_transform` / `merge_tuning`（declared 仅 special 传入；tuning 覆盖 scale/dx/dy，越界回退默认）。
   - `read_skin(..., tuning=None)`：tuning 覆盖 walk_speed/facing/动作变换/按动作 baseline（含 sit 覆盖 seat_y）；无 tuning 时行为与旧版完全一致。
   - `pet_skins(engine, *, strict, locate_skin, verify_sources, extra=None, tuning=None)`：统一遍历内置+extra。
-- 验证：`tests.test_pets` 26 项 OK；validate 通过。（全量回归在阶段完成后重跑）
+- `tools/build_pet_cache.py` 改为 pet_cache 薄封装（110 行 → 37 行），重跑基线确认输出不变。
+- 内置 3 个 manifest 已补 `resource_version` / `text_version`（form 级 `min_app_version`）。
+
+### 阶段 2：本地资源库 `campuswidgets/pet_store.py`（新增，Qt-free）✅
+`PetStore` 提供 `scan/record/status/locate_skin/declarations/load_skins/audit/tuning/set_tuning/reset_tuning/reset_tuning_action/inspect_import/stage_import/apply_import/migrate_builtin/builtin_folder/export_skin/delete_skin/clean_cache/rebuild_cache/integrity`。
+- 布局：`<LOCALAPPDATA>/CampusWidgets/pets/<game>/<character>/pet/<form>/<skin>/` + `render/` + `skin.json`；微调独立存 `<pets>/tuning.json`（`schema_version=1`）。
+- `locate_skin` 是本地优先闸门：需要元数据完整 **且** `cache_ready`，否则回落内置素材（保证需求 11/15/16）。
+- `status()`：已停用 / 仅语音与文案 / 缺少素材 / 缓存就绪 / 缓存待生成。无 FFmpeg 导入 → 复制原件并标记 `cache_pending`，重建成功后才启用（需求 2/7/13）。
+- `export_skin()` 的 `export.originals` 只列原始素材，缓存另记 `render_cache` / `render_cache_regenerable`。
+
+### 阶段 3：接入桌宠窗口与设置 ✅
+- `campuswidgets/pet_window.py`：持有 `store`，`load_skins/refresh_skins/audit`，按动作 `baselines` 计算 contact_height，初始 `facing`，素材损坏时安全停用且不影响其他模块。
+- `campuswidgets/window.py`：创建 `PetStore` 并注入桌宠（`pet_store=...`）。
+- `campuswidgets/settings_dialog.py`：新增「桌宠资源管理…」入口。
+- `campuswidgets/pet_dialog.py`：新增「本地导入」页签，本地专属角色不再 KeyError；无内置主题时禁用「同时应用对应主题」。
+
+### 阶段 4：`campuswidgets/pet_resources_dialog.py`（新增）✅
+资源库表格（来源/版本/安装状态/占用空间）、导入预览与确认、迁移内置（进度+完整性检查）、导出、删除（使用中+继承依赖检查）、清理与重建缓存（后台 `ConvertWorker` 线程，可取消）、打开资源目录，以及逐动作微调 + 实时预览。
+- 预览已改为通过 `pet_skins(..., locate_skin=store.locate_skin, extra=store.declarations(ENGINE), strict=False)` 以候选微调重新解析皮肤，再按 `skin.frames[action]` + 单一画布缩放比例绘制，接触线取 `baselines`/`seat_y`/`anchor[1]`；与 `pet_window.paintEvent` 的几何一致（`run` → `move`）。
+- 微调表单与保存共用 `field_pairs()`，`candidate_tuning()` 只用于预览不落盘。
+
+### 阶段 5：测试与冒烟 ✅
+- `tests/test_pet_store.py`（新增，21 项）：导入分类与确认、缓存复用/清理/重建、打包回退、本地遮蔽与陈旧缓存回退、阿米娅式两层升变继承（`promotion_bases`、`dependents`）、同一角色两个本地形态、真实 `migrate_builtin`、微调独立保存/更新存活/单动作恢复/边界、删除、清单守卫、转换几何锁定。
+- 测试暴露并修复 12 个缺陷：`_prune_unrecognized` 参数错误（迁移直接崩）、`declarations()` 折叠多形态、`migrate_builtin` 复制父形态 17MB 目录、`detect_pet_root` staticmethod 引用 `self`（导入功能完全不可用）、`stage_import` 参数数量错误、**重启后微调静默丢失（写盘缺 `schema_version`）**、`cache_pending` 未随重建/清理更新、仅语音服装被误判「已停用」（default.png / manifest 无条件要求）、仅改文本会递增 `resource_version`、重复/歧义的无效导入原因、`.staging-*` 目录出现在库中、store 自身目录可被当作导入源。
+- `main.py` 新增 `verify_pet_resource_store()`（迁移 → 语音+内置动画组合 → 微调独立保存 → 导出 → 重导入识别为 duplicate → 对话框与预览跟随表单 → 删除后回退内置），在 `verify_desktop_companion` 中紧跟 `verify_amiya_companions` 调用。
 
 ## 下一步（按序）
 
-1. `tools/build_pet_cache.py` 改为 pet_cache 薄封装并重跑基线对比确认输出不变。
-2. `campuswidgets/pet_store.py`：PetStore（scan/locate_skin/declarations/tuning/audit/迁移/导入预览/更新/导出/删除+依赖/缓存清理/空间统计）；WIP 测试。
-3. 内置 3 个 manifest 加版本字段；`validate.py` 校验。
-4. `pet_window.py` 接入 store、reload_skins、按动作 baseline 的 contact_height、初始 facing、安全停用；`window.py` 创建 store 并传入。
-5. `pet_resources_dialog.py` + `settings_dialog.py` 入口 + `pet_dialog.py` 本地页签。
-6. `tests/test_pet_store.py`；全量回归。
-7. `main.py` 冒烟扩展（迁移→微调→导出→重导入→删除回退，全程无 FFmpeg 依赖）。
-8. 文档与版本号 0.23.5；构建 EXE；交互验证；Commit。
+1. 版本已升至 0.23.5；文档（AGENTS/README/ROADMAP/CHANGELOG）已更新。
+2. 构建 `dist/0.23.5/CampusWidgets.exe`，实际启动验证并报告新旧体积。
+3. 交互验收由用户完成；未通过项回到此处记录。
+4. 后续接手者入口：`campuswidgets/pet_store.py`（模型与闸门）→ `campuswidgets/pet_resources_dialog.py`（UI）→ `main.py::verify_pet_resource_store`（端到端冒烟）→ `tests/test_pet_store.py`（回归）。
+5. 0.24.0 才移除内置媒体；本版不得提前删除 `themes/**/pet`。
 
 ## 已知问题 / 注意事项
 
 - `git ls-files` 检查 themes 时 grep 模式以 `/` 开头会被 MSYS 路径转换吞掉（此前误判"素材未跟踪"，实际全部跟踪）。
-- `PySide6 QImage.constBits()` 返回定长 memoryview，不要 `.setsize()`（对比脚本曾踩坑）。
+- `PySide6 QImage.constBits()` 返回定长 memoryview，不要 `.setsize()`（对比脚本曾踩坑）；`QImageReader` 取图用 `.read()`，没有 `.image()`。
 - 冒烟测试断言 `preferences.pet_skin.count() == 7`：store 为空时枚举不得变化；本地 store 目录在冒烟临时目录内。
-- `PetDialog` 的 `PRESETS[skin.id.split("/")[1]]` 对本地专属角色会 KeyError，需守卫。
+- 仅动效微调（未改素材）时**不要**触发全量 `pet_skins` 哈希校验：预览使用默认 `strict=False, verify_sources=True`（非严格模式已跳过全部哈希）。
+- 被篡改的本地缓存不会写警告日志——store 层是静默回退内置，测试里不要在这种断言上用 `assertLogs`。
 - 转换基准耗时：单套 43–135s；UI 必须显示进度且可取消。
 
 ## 测试结果记录
 
 - 修改前：194 tests OK（0.23.4 基线）。
 - 阶段 1 后：tests.test_pets 26 项 OK（改动仅 pet_assets/pet_cache）。
+- 阶段 5 后（版本仍为 0.23.4 时）：`Ran 215 tests in 60.169s OK`。
+- 版本号改为 0.23.5 后重跑：`.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` → `Ran 215 tests in 54.102s OK`；`-m campuswidgets.theme_engine.validate` → exit 0。
+- `QT_QPA_PLATFORM=offscreen .venv/Scripts/python.exe main.py --smoke-test` → exit 0（含桌宠资源库全链路）。
+

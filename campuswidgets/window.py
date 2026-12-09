@@ -35,6 +35,7 @@ from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
 from .event_editor import EventOptionsEditor, event_color_defaults
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
+from .pet_store import PetStore
 from .pet_window import DesktopPet
 from .quota import quota_pet_notices
 from .pet_notices import PetNoticeClock
@@ -382,9 +383,10 @@ class TitleBar(QWidget):
 class CampusWindow(QWidget):
     appearance_changed = Signal()
 
-    def __init__(self, store, settings, startup, icon, *, compatibility=False):
+    def __init__(self, store, settings, startup, icon, *, compatibility=False, pet_store=None):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.store, self.settings, self.startup = store, settings, startup
+        self.pet_store = PetStore(pet_store) if pet_store is not None else None
         self.theme_rotation = ThemeRotation(settings, datetime.now())
         self.exiting = False
         self.compatibility = compatibility
@@ -573,6 +575,7 @@ class CampusWindow(QWidget):
             settings, lambda: self.widgets.options, self.screen,
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
             self.desktop_pet_platform_rects, platform_frame=self.desktop_pet_platform_frame, agenda=self.random_pet_agenda,
+            store=self.pet_store,
         )
         self.pet_notices = PetNoticeClock()
         self.last_pet_notice_check = None

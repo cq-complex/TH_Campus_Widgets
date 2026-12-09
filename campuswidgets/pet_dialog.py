@@ -45,31 +45,23 @@ class PetDialog(QDialog):
         by_theme = defaultdict(list)
         for skin in pet.skins.values():
             by_theme[skin.id.split("/")[1]].append(skin)
+        packaged = set()
         for title, themes in THEME_GROUPS.items():
             forms = defaultdict(list)
             for theme in themes:
+                packaged.add(theme)
                 for skin in by_theme[theme]:
                     forms[skin.id.rsplit("/", 1)[0]].append(skin)
             if not forms:
                 continue
-            scroll = QScrollArea(widgetResizable=True)
-            scroll.setFrameShape(QFrame.Shape.NoFrame)
-            page = QWidget()
-            stack = QVBoxLayout(page)
-            for skins in forms.values():
-                group = QGroupBox(skins[0].name)
-                grid = QGridLayout(group)
-                for index, skin in enumerate(skins):
-                    card = self.make_card(skin, pet.options.enabled and skin.id == pet.options.skin_id)
-                    grid.addWidget(card, index // columns, index % columns)
-                    if skin.id == pet.options.skin_id:
-                        self.current_page = scroll
-                for column in range(columns):
-                    grid.setColumnStretch(column, 1)
-                stack.addWidget(group)
-            stack.addStretch()
-            scroll.setWidget(page)
-            self.tabs.addTab(scroll, title)
+            self.add_tab(title, forms, pet, columns)
+        local = defaultdict(list)
+        for character, skins in by_theme.items():
+            if character not in packaged:
+                for skin in skins:
+                    local[skin.id.rsplit("/", 1)[0]].append(skin)
+        if local:
+            self.add_tab("本地导入", local, pet, columns)
         if pet.options.skin_id in self.cards:
             self.tabs.setCurrentWidget(self.current_page)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -77,6 +69,26 @@ class PetDialog(QDialog):
         close.rejected.connect(self.reject)
         outer.addWidget(close)
         self.resize(width, min(530, screen.height() - 36))
+
+    def add_tab(self, title, forms, pet, columns):
+        scroll = QScrollArea(widgetResizable=True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        page = QWidget()
+        stack = QVBoxLayout(page)
+        for skins in forms.values():
+            group = QGroupBox(skins[0].name)
+            grid = QGridLayout(group)
+            for index, skin in enumerate(skins):
+                card = self.make_card(skin, pet.options.enabled and skin.id == pet.options.skin_id)
+                grid.addWidget(card, index // columns, index % columns)
+                if skin.id == pet.options.skin_id:
+                    self.current_page = scroll
+            for column in range(columns):
+                grid.setColumnStretch(column, 1)
+            stack.addWidget(group)
+        stack.addStretch()
+        scroll.setWidget(page)
+        self.tabs.addTab(scroll, title)
 
     def make_card(self, skin, selected):
         card = QFrame()
@@ -101,8 +113,13 @@ class PetDialog(QDialog):
         select.clicked.connect(lambda: self.choose(skin.id, False))
         actions.addWidget(select)
         together = QPushButton("同时应用对应主题", autoDefault=False)
-        together.setToolTip(PRESETS[skin.id.split("/")[1]][0])
-        together.clicked.connect(lambda: self.choose(skin.id, True))
+        preset = PRESETS.get(skin.id.split("/")[1])
+        if preset is None:
+            together.setEnabled(False)
+            together.setToolTip("本地导入的角色没有对应的内置主题")
+        else:
+            together.setToolTip(preset[0])
+            together.clicked.connect(lambda: self.choose(skin.id, True))
         actions.addWidget(together)
         layout.addLayout(actions, 1)
         return card

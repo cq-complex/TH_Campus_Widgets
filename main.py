@@ -182,7 +182,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 logging.exception("Could not repair the startup entry")
         if smoke:
             settings.setValue("appearance", {"color": "green", "tone": "endfield_zhuangfangyi"})
-        window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility)
+        window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility,
+                              pet_store=Path(folder) / "pets")
         if not smoke:
             listener = InstanceListener(instance_folder or folder, window.close_application, window)
         if smoke:
@@ -1537,6 +1538,7 @@ def verify_desktop_companion(app, window, preferences):
     verify_companion_sleep(pet)
     verify_angelina_companions(window, preferences)
     verify_amiya_companions(app, window, preferences)
+    verify_pet_resource_store(app, window, preferences)
     preferences.pet_enabled.setChecked(False)
     preferences.apply_button.click()
     if pet.isVisible() or pet.timer.isActive() or window.settings.value("pet/enabled", type=bool):
@@ -1633,6 +1635,75 @@ def verify_amiya_companions(app, window, preferences):
             raise RuntimeError("Amiya's outfit did not use the expected voice directories")
     finally:
         pet.sound = play
+
+
+def verify_pet_resource_store(app, window, preferences):
+    import json
+    from tempfile import TemporaryDirectory
+
+    from campuswidgets.pet_resources_dialog import PetResourcesDialog
+    from campuswidgets.theme_engine import ENGINE
+
+    store, desktop = window.pet_store, window.desktop_pet
+    key = "arknights/amiya/amiya/base_guard"
+    original = desktop.options.skin_id
+    if store is None or store.scan():
+        raise RuntimeError("Smoke test found no local companion resource library")
+    skins, problems, disabled = desktop.refresh_skins()
+    if len(skins) != 7 or problems or disabled:
+        raise RuntimeError("Refreshing the local library changed the packaged companion index")
+    record = store.migrate_builtin(desktop.skins[key], ENGINE)
+    if record is None or record.id != key or store.status(record) != "仅语音与文案" or store.integrity(key):
+        raise RuntimeError("A built-in companion was not migrated into the local library")
+    desktop.refresh_skins()
+    preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(key))
+    preferences.apply_button.click()
+    app.processEvents()
+    caster = desktop.skins["arknights/amiya/amiya/base"]
+    if (desktop.skin.id != key or desktop.skin.sound != record.folder / "interact.wav"
+            or desktop.skin.clips != caster.clips or preferences.pet_skin.count() != 7):
+        raise RuntimeError("A migrated companion did not combine its local voice with packaged animation")
+    store.set_tuning(key, {"walk_speed": 90, "facing": -1, "actions": {"relax": {"scale": 1.25, "dy": -10}}})
+    desktop.refresh_skins()
+    if (desktop.skin.walk_speed != 90 or desktop.skin.facing != -1
+            or (record.folder / "tuning.json").exists() or not (store.folder / "tuning.json").is_file()):
+        raise RuntimeError("Companion tuning was not stored apart from its resources")
+    with TemporaryDirectory() as folder:
+        target = store.export_skin(store.record(key), Path(folder))
+        exported = json.loads((target / "skin.json").read_text(encoding="utf-8"))
+        if (sorted(exported["export"]["originals"]) != ["dialogue.json", "interact.wav"]
+                or exported["export"]["render_cache"] or not exported["export"]["render_cache_regenerable"]):
+            raise RuntimeError("Exporting a companion mislabelled its generated animation cache")
+        items = store.inspect_import(target.parent.parent, game="arknights", character="amiya")
+        if [(item.skin, item.status) for item in items] != [("base_guard", "duplicate")]:
+            raise RuntimeError("Re-importing an exported companion was not recognised as a duplicate")
+    dialog = PetResourcesDialog(desktop, preferences)
+    try:
+        dialog.refresh()
+        if (dialog.table.rowCount() != len(store.scan()) or dialog.skin_choice.count() != 7
+                or str(store.folder) not in dialog.header.text()):
+            raise RuntimeError("The companion resource library did not show its own records")
+        dialog.action_choice.setCurrentIndex(dialog.action_choice.findData("relax"))
+        dialog.scale_custom.setChecked(True)
+        dialog.scale_value.setValue(1.6)
+        preview = dialog.current_skin()
+        tuned = dialog.resolve(key, dialog.candidate_tuning(preview))
+        before, after = preview.frames["relax"], tuned.frames["relax"]
+        if (dialog.preview.pixmap().isNull() or dialog.preview.pixmap().width() < 1
+                or abs(after[2] * 1.25 - before[2] * 1.6) > 4):
+            raise RuntimeError("The companion tuning preview did not follow the editing form")
+    finally:
+        dialog.deleteLater()
+    store.delete_skin(key)
+    skins, problems, disabled = desktop.refresh_skins()
+    if len(skins) != 7 or problems or disabled or store.scan() or store.tuning(key):
+        raise RuntimeError("Deleting a local companion also removed the packaged skins")
+    if ENGINE.themes["amiya"].folder not in desktop.skin.sound.parents:
+        raise RuntimeError("Deleting a local companion did not fall back to its packaged voice")
+    preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(original))
+    preferences.apply_button.click()
+    if desktop.options.skin_id != original or not desktop.isVisible():
+        raise RuntimeError("The companion resource smoke test did not restore the selected skin")
 
 
 def verify_angelina_companions(window, preferences):
