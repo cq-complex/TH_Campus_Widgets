@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from statistics import median
+from tempfile import mkdtemp
 
 SIZE = 1000
 REFERENCE_SIZE = 400
@@ -115,7 +116,13 @@ def encode(ffmpeg, path, target, *, offset, width, height, top, quality, cancel=
         "-compression_level", str(COMPRESSION_LEVEL), "-pix_fmt", "bgra", "-loop", "1", str(target),
     ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
-        _, stderr = process.communicate()
+        while True:
+            try:
+                _, stderr = process.communicate(timeout=0.2 if cancel is not None else None)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel.is_set():
+                    raise ConversionError("cancelled")
     except BaseException:
         process.terminate()
         process.wait(timeout=5)
@@ -133,24 +140,22 @@ def crop_left(width):
     return (SIZE - width) // 2
 
 
-def valid_cache(folder, actions):
-    """Return True when the existing render cache already matches every source."""
-    from .pet_assets import asset_hash
-    manifest = folder / "render" / "manifest.json"
-    if not manifest.is_file():
-        return False
+def valid_cache(folder, actions, *, allow_cache_only=False):
+    """Verify geometry, action coverage and hashes before using a render cache."""
+    from .pet_assets import ACTIONS, asset_hash, read_animation_cache
     try:
-        metadata = json.loads(manifest.read_text(encoding="utf-8"))
-        if metadata.get("schema_version") != 1 or not isinstance(metadata.get("clips"), dict):
+        cache = read_animation_cache(folder, strict=True, verify_sources=False)
+        if cache is None or not cache.clips or not set(actions) <= cache.clips.keys():
             return False
-        for action in actions:
+        metadata = json.loads(cache.manifest.read_text(encoding="utf-8"))
+        if not metadata["clips"].keys() <= set(ACTIONS):
+            return False
+        for action in cache.clips:
             source = folder / f"{action}.webm"
-            entry = metadata["clips"].get(action)
-            if not isinstance(entry, dict) or not (folder / "render" / f"{action}.webp").is_file():
-                return False
-            if asset_hash(source) != entry.get("source_sha256"):
-                return False
-            if asset_hash(folder / "render" / f"{action}.webp") != entry.get("cache_sha256"):
+            if source.is_file():
+                if asset_hash(source) != metadata["clips"][action].get("source_sha256"):
+                    return False
+            elif not allow_cache_only:
                 return False
         return True
     except (OSError, ValueError, KeyError, TypeError):
@@ -191,8 +196,11 @@ def build_skin(folder, ffmpeg, *, cancel=None, on_stage=None, on_progress=None,
     top = min(y1 + offsets[key] for key, group in boxes.items() for _, y1, _, _ in group) - padding
     bottom = max(y2 + offsets[key] for key, group in boxes.items() for _, _, _, y2 in group) + padding
     width, height = half * 2, bottom - top
+    from .pet_store import install_directory
     render = folder / "render"
-    render.mkdir(exist_ok=True)
+    if render.is_dir() and any(clip.stem not in sources for clip in render.glob("*.webp")):
+        raise ConversionError("部分动画没有原始文件，已保留原有缓存")
+    staging = Path(mkdtemp(prefix=".staging-render-", dir=folder))
     index = {"schema_version": CACHE_SCHEMA, "size": [width, height], "anchor": [half, foot - top],
              "pixel_ratio": SIZE / REFERENCE_SIZE,
              "encoding": {"codec": "webp", "source_canvas": SIZE, "fps": FPS,
@@ -200,21 +208,23 @@ def build_skin(folder, ffmpeg, *, cancel=None, on_stage=None, on_progress=None,
              "clips": {}}
     if on_stage is not None:
         on_stage("encode", len(plan.actions))
-    for position, (key, path) in enumerate(sources.items()):
-        target = render / f"{key}.webp"
-        quality = special_quality if key == "special" else COLOR_QUALITY
-        if on_progress is not None:
-            on_progress(key, position, len(plan.actions))
-        encode(ffmpeg, path, target, offset=offsets[key], width=width, height=height, top=top,
-               quality=quality, cancel=cancel)
-        index["clips"][key] = {"source_sha256": asset_hash(path), "cache_sha256": asset_hash(target)}
-        if quality != COLOR_QUALITY:
-            index["clips"][key]["color_quality"] = quality
-    (render / "manifest.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
-    missing = [action for action in ACTIONS if (folder / f"{action}.webm").is_file()
-               and action not in index["clips"]]
-    if missing:
-        raise ConversionError(f"Conversion did not cover every action: {missing}")
+    try:
+        for position, (key, path) in enumerate(sources.items()):
+            target = staging / f"{key}.webp"
+            quality = special_quality if key == "special" else COLOR_QUALITY
+            if on_progress is not None:
+                on_progress(key, position, len(plan.actions))
+            encode(ffmpeg, path, target, offset=offsets[key], width=width, height=height, top=top,
+                   quality=quality, cancel=cancel)
+            index["clips"][key] = {"source_sha256": asset_hash(path), "cache_sha256": asset_hash(target)}
+            if quality != COLOR_QUALITY:
+                index["clips"][key]["color_quality"] = quality
+        (staging / "manifest.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        if cancel is not None and cancel.is_set():
+            raise ConversionError("cancelled")
+        install_directory(staging, render)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return index
 
 

@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
 )
 
 from .interface_copy import exec_window_dialog
-from .pet_assets import ACTIONS, pet_skins
+from .pet_assets import ACTIONS, pet_skins, promotion_fallbacks
+from .pet_store import redirected
 from .pet_cache import ConversionError, build_skin, find_ffmpeg
 from .theme_engine import ENGINE
 
@@ -49,11 +50,11 @@ class ConvertWorker(QThread):
         self.cancelled.set()
 
     def run(self):
-        for label, folder in self.jobs:
+        for label, folder, anchor in self.jobs:
             if self.cancelled.is_set():
                 return
             try:
-                build_skin(Path(folder), self.ffmpeg, cancel=self.cancelled,
+                build_skin(Path(folder), self.ffmpeg, cancel=self.cancelled, anchor_source=anchor,
                            on_stage=lambda stage, _count, label=label:
                            self.stage.emit(label, STAGES.get(stage, stage)))
             except (ConversionError, OSError, ValueError) as error:
@@ -100,6 +101,8 @@ class ImportPreviewDialog(QDialog):
         self.resize(640, 420)
         self.items = []
         self.rescan()
+        self.game_field.editingFinished.connect(self.rescan)
+        self.character_field.editingFinished.connect(self.rescan)
 
     def rescan(self):
         for row in range(self.table.rowCount()):
@@ -124,7 +127,7 @@ class ImportPreviewDialog(QDialog):
             self.table.insertRow(index)
             box = QCheckBox()
             box.setChecked(item.status != "duplicate" and item.importable)
-            box.setEnabled(item.importable)
+            box.setEnabled(item.importable and item.status != "duplicate")
             holder = QWidget()
             layout = QHBoxLayout(holder)
             layout.setContentsMargins(0, 0, 0, 0)
@@ -282,7 +285,7 @@ class PetResourcesDialog(QDialog):
                 cell.setToolTip("；".join(record.problems))
             self.table.setItem(row, 5, cell)
             self.table.setItem(row, 6, QTableWidgetItem(human_size(record.disk_usage())))
-        pending = len(self.store.pending_builtin(self.pet.skins))
+        pending = len(self.store.pending_builtin(pet_skins(ENGINE)))
         self.status_line.setText(
             f"本地素材 {len(records)} 套，占用 {human_size(self.store.space())}；"
             f"内置素材尚未迁移 {pending} 套。")
@@ -314,28 +317,30 @@ class PetResourcesDialog(QDialog):
         for item in items:
             try:
                 staging = self.store.stage_import(item)
-            except OSError as error:
+            except (OSError, ValueError) as error:
                 QMessageBox.warning(self, "导入素材", f"{item.label}：{error}")
                 continue
-            if ffmpeg is None and not item.has_valid_cache:
+            has_animation = any(name.endswith(".webm") for name in item.files)
+            if item.has_valid_cache or not has_animation or ffmpeg is None:
                 try:
-                    self.store.finalize_import(item, staging, pending=True)
-                    deferred += 1
+                    pending = has_animation and not item.has_valid_cache
+                    self.store.finalize_import(item, staging, pending=pending)
+                    deferred += int(pending)
                 except (OSError, ValueError) as error:
                     shutil.rmtree(staging, ignore_errors=True)
                     QMessageBox.warning(self, "导入素材", f"{item.label}：{error}")
                 continue
             self.jobs[item.key] = (item, staging)
-            jobs.append((item.key, staging))
+            anchor = self.anchor_source(item.key, item.promotion_bases, item.source.parent)
+            jobs.append((item.key, staging, anchor))
         if jobs:
             self.start_worker(jobs, "导入")
-        elif deferred:
-            self.after_change(f"{deferred} 套素材已复制到本地资源目录。未找到可用的 FFmpeg，"
-                              "动画缓存将在检测到 FFmpeg 后可一键重建，期间桌宠继续使用内置素材。")
+        else:
+            self.after_change(f"{deferred} 套素材等待生成动画缓存。" if deferred else "")
 
     # -------------------------------------------------------------- migration
     def migrate_builtin(self):
-        pending = self.store.pending_builtin(self.pet.skins)
+        pending = self.store.pending_builtin(pet_skins(ENGINE))
         if not pending:
             QMessageBox.information(self, "迁移内置素材", "所有内置桌宠素材都已保存在本地资源目录。")
             return
@@ -359,10 +364,13 @@ class PetResourcesDialog(QDialog):
                 record = self.store.migrate_builtin(skin, ENGINE)
                 if record is None:
                     existing = self.store.scan().get(skin_id)
-                    if existing is not None and existing.origin != "builtin_migrated":
+                    if existing is not None and self.store.locate_skin(skin_id) is not None:
+                        record = existing
+                    elif existing is not None and existing.origin != "builtin_migrated":
                         failures.append(f"{skin_id}：本地已有导入的素材，未覆盖")
                         continue
-                    record = self.store.migrate_builtin(skin, ENGINE, overwrite=True)
+                    else:
+                        record = self.store.migrate_builtin(skin, ENGINE, overwrite=True)
                 problems = self.store.integrity(record.id) if record is not None else ["未写入本地素材"]
                 if problems:
                     failures.append(f"{skin_id}：{'；'.join(problems)}")
@@ -401,7 +409,7 @@ class PetResourcesDialog(QDialog):
         if ffmpeg is None:
             QMessageBox.warning(self, "重建动画缓存", "未找到 FFmpeg。请在上方指定 ffmpeg 可执行文件路径。")
             return
-        records = [record for record in self.selected_records() if record.has_sources]
+        records = [record for record in self.selected_records() if record.has_sources and not record.problems]
         if not records:
             QMessageBox.information(self, "重建动画缓存", "请选择包含原始动画（webm）的素材。")
             return
@@ -409,8 +417,30 @@ class PetResourcesDialog(QDialog):
         self.jobs = {}
         for record in records:
             self.jobs[record.id] = (None, record.folder)
-            jobs.append((record.id, record.folder))
+            promotions = record.metadata.get("form_config", {}).get("promotion_bases", {})
+            jobs.append((record.id, record.folder, self.anchor_source(record.id, promotions)))
         self.start_worker(jobs, "重建")
+
+    def anchor_source(self, skin_id, promotions, source_form=None):
+        game, character, form, skin = skin_id.split("/")
+        theme = ENGINE.themes.get(character)
+        if theme is not None and theme.game == game:
+            definition = theme.pet_skins.get(form, {})
+            promotions = definition.get("promotion_bases", promotions)
+            bundled = theme.folder / "pet" / form
+        else:
+            bundled = None
+        if not promotions:
+            return None
+        local = self.store.skin_folder(game, character, form, skin).parent
+        for fallback in promotion_fallbacks(skin, promotions):
+            for root in (source_form, local, bundled):
+                if root is not None:
+                    candidate = root / fallback / "relax.webm"
+                    if (candidate.is_file() and not redirected(candidate) and not redirected(candidate.parent)
+                            and candidate.resolve().is_relative_to(root.resolve())):
+                        return candidate
+        return None
 
     def clean_selected(self):
         records = self.selected_records()
@@ -420,7 +450,7 @@ class PetResourcesDialog(QDialog):
         for record in records:
             try:
                 freed += self.store.clean_cache(record.id)
-            except OSError as error:
+            except (OSError, ValueError) as error:
                 QMessageBox.warning(self, "清理动画缓存", f"{record.id}：{error}")
         self.after_change(f"已清理 {len(records)} 套素材的动画缓存，释放 {human_size(freed)}。"
                           "原始素材未受影响，可随时重建。")
@@ -496,12 +526,22 @@ class PetResourcesDialog(QDialog):
     def on_worker_done(self):
         self.progress.close()
         self.worker = None
+        for item, staging in self.jobs.values():
+            if item is not None:
+                shutil.rmtree(staging, ignore_errors=True)
+        self.jobs.clear()
         text = f"{self.purpose}完成：{self.done_jobs} 项"
         if self.failures:
             text += "，失败 " + str(len(self.failures)) + " 项：\n" + "\n".join(self.failures)
         self.after_change(text)
         if self.failures:
             QMessageBox.warning(self, "桌宠资源", text)
+
+    def reject(self):
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel()
+            return
+        super().reject()
 
     def after_change(self, message=""):
         skins, problems, disabled = self.pet.refresh_skins()

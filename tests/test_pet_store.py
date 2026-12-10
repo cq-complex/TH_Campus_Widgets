@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
+from shutil import copytree
 from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
 from types import SimpleNamespace
 from unittest import main, TestCase
+from unittest.mock import patch
 
 from campuswidgets import __version__, pet_cache
 from campuswidgets.pet_assets import pet_skins
@@ -89,7 +91,7 @@ class ImportTests(StoreTestCase):
         items = store.inspect_import(root, game="local", character="cat")
         self.assertEqual([item.skin for item in items], ["base", "broken", "outfit"])
         self.assertEqual([item.status for item in items], ["new", "invalid", "new"])
-        self.assertEqual(items[1].reasons, ["缺少 default.png", "没有可用的动画或语音文件"])
+        self.assertEqual(items[1].reasons, ["没有可识别的动画、语音或文案文件"])
         self.assertEqual(items[0].unrecognized, ["readme.txt"])
         self.assertEqual(items[0].label, "form · base")
         self.assertEqual(items[1].label, "form · broken")
@@ -284,6 +286,48 @@ class CacheTests(StoreTestCase):
 
 
 class LocalSkinTests(StoreTestCase):
+    def test_voice_only_base_supports_an_imported_skin_in_an_existing_form(self):
+        pet = self.temp() / "pet"
+        form = pet / "exusiai_the_new_covenant"
+        voice = form / "base"
+        voice.mkdir(parents=True)
+        (voice / "interact.wav").write_bytes(b"same form voice")
+        atomic_write_json(voice / "dialogue.json", TEXT)
+        write_skin(form / "new_outfit", actions=("relax",), sound=False, text=TEXT_ALT)
+        store = PetStore(self.temp() / "pets")
+        self.import_items(store, pet, game="arknights", character="exusiai", existing=pet_skins(ENGINE))
+        key = "arknights/exusiai/exusiai_the_new_covenant"
+        inherited = store.load_skins(ENGINE)[key + "/new_outfit"]
+        self.assertEqual(inherited.sound, store.record(key + "/base").folder / "interact.wav")
+        self.assertEqual(inherited.lines["interact"], tuple(TEXT["lines"]["interact"]))
+
+    def test_packaged_migration_retains_non_selectable_voice_dependencies(self):
+        from build_windows import stage_runtime_themes
+        from campuswidgets.theme_engine import ThemeEngine
+
+        packaged = self.temp() / "themes"
+        stage_runtime_themes(Path(__file__).resolve().parents[1] / "themes", packaged)
+        engine = ThemeEngine(packaged)
+        store = PetStore(self.temp() / "pets")
+        before = pet_skins(engine)
+        for skin in before.values():
+            store.migrate_builtin(skin, engine)
+        self.assertFalse(store.pending_builtin(before))
+        media_free = self.temp() / "themes"
+        copytree(packaged, media_free, ignore=lambda _folder, names: {"pet"}.intersection(names))
+        after = PetStore(store.folder).load_skins(ThemeEngine(media_free))
+        self.assertEqual(before.keys(), after.keys())
+        for key, skin in before.items():
+            recovered = after[key]
+            self.assertEqual(recovered.lines, skin.lines)
+            self.assertEqual(recovered.sound.read_bytes(), skin.sound.read_bytes())
+            self.assertEqual(recovered.clips.keys(), skin.clips.keys())
+            self.assertTrue(all(path.is_relative_to(store.folder) for path in recovered.runtime_files()))
+        key = "arknights/amiya/amiya/base"
+        with self.assertRaisesRegex(ValueError, "唯一可播放副本"):
+            store.clean_cache(key)
+        self.assertTrue(store.cache_ready(key))
+
     def test_local_skin_shadows_packaged_and_falls_back_when_stale(self):
         key = "arknights/exusiai/exusiai_the_new_covenant/base"
         packaged = pet_skins(ENGINE, strict=True)[key]
@@ -406,7 +450,7 @@ class TuningTests(StoreTestCase):
 
         skin = store.load_skins(fake_engine())[key]
         self.assertEqual((skin.walk_speed, skin.facing), (120, -1))
-        self.assertEqual(skin.baselines, {"sit": skin.frames["sit"][1] + 60,
+        self.assertEqual(skin.baselines, {"sit": skin.frames["sit"][1] + 84,
                                           "relax": skin.frames["relax"][1] + 40})
 
         (pet / "form" / "base" / "sit.webm").write_bytes(b"a new sit animation")
@@ -415,7 +459,7 @@ class TuningTests(StoreTestCase):
         self.assertEqual(store.tuning(key)["actions"]["sit"], {"scale": 1.4, "dx": -30, "dy": 40,
                                                                "baseline": 60})
         self.assertEqual(store.load_skins(fake_engine())[key].baselines["sit"],
-                         store.load_skins(fake_engine())[key].frames["sit"][1] + 60)
+                         store.load_skins(fake_engine())[key].frames["sit"][1] + 84)
 
         store.reset_tuning_action(key, "relax")
         self.assertEqual(sorted(store.tuning(key)["actions"]), ["sit"])
@@ -487,6 +531,27 @@ class DeleteTests(StoreTestCase):
 
 
 class ManifestGuardTests(StoreTestCase):
+    def test_invalid_manifest_cannot_replace_an_existing_skin(self):
+        pet = self.temp() / "pet"
+        skin = write_skin(pet / "form" / "base")
+        store = PetStore(self.temp() / "pets")
+        record, = self.import_items(store, pet)[1]
+        atomic_write_json(skin / "skin.json", [])
+        malformed, = store.inspect_import(pet, game="local", character="cat")
+        self.assertFalse(malformed.importable)
+        (skin / "skin.json").unlink()
+        (skin / "relax.webm").write_bytes(b"incomplete update")
+        item, = store.inspect_import(pet, game="local", character="cat")
+        with self.assertRaisesRegex(ValueError, "已保留原有资源"):
+            store.finalize_import(item, store.stage_import(item), pending=True)
+        write_cache(skin, ("relax", "sit"))
+        item, = store.inspect_import(pet, game="local", character="cat")
+        with patch.object(store, "_build_skin_metadata", side_effect=ValueError("interrupted")):
+            with self.assertRaisesRegex(ValueError, "interrupted"):
+                store.finalize_import(item, store.stage_import(item))
+        self.assertEqual((record.folder / "relax.webm").read_bytes(), b"base:relax")
+        self.assertTrue(store.cache_ready(record.id))
+
     def test_invalid_metadata_disables_only_that_skin(self):
         pet = self.temp() / "cat" / "pet"
         write_skin(pet / "form" / "base")
@@ -505,7 +570,7 @@ class ManifestGuardTests(StoreTestCase):
         self.assertIn("skin.json 无法读取", " ".join(store.record(broken.id).problems))
         self.assertIsNone(store.locate_skin(broken.id))
         loaded = store.load_skins(fake_engine())
-        self.assertEqual(sorted(loaded), ["local/cat/form/other"])
+        self.assertFalse(loaded)
         problems = dict(store.audit(loaded))
         self.assertIn("资源未被程序加载", " ".join(problems[broken.id]))
         self.assertIn("需要 CampusWidgets 99.0.0", " ".join(problems[future.id]))
@@ -540,7 +605,7 @@ class ConversionGeometryTests(TestCase):
         class Process:
             returncode = 0
 
-            def communicate(self):
+            def communicate(self, timeout=None):
                 return b"", b""
 
             def terminate(self):

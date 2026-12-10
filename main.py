@@ -174,7 +174,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             store.add_demo()
         if compatibility:
             validate_copied_store(store)
-        startup = CompatibilityStartup() if compatibility else WindowsStartup(__file__)
+        startup = CompatibilityStartup() if smoke or compatibility else WindowsStartup(__file__)
         if not smoke and not at_login and not compatibility:
             try:
                 startup.repair_existing()
@@ -1139,7 +1139,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             logging.info("CampusWidgets stopped")
             logging.getLogger().removeHandler(handler)
             handler.close()
-        if window is not None and window.reset_requested and not compatibility:
+        if window is not None and window.reset_requested and not (smoke or compatibility):
             roaming = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "CampusWidgets"
             settings.sync()
             failures = remove_data_files((folder, roaming))

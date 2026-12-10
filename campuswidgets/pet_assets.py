@@ -238,24 +238,31 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         raise ValueError("Invalid companion form or skin ID")
     prefix = "/".join((theme.game, theme.id, form))
     key = f"{prefix}/{skin}"
-    base_path = theme.folder / "pet" / form
+    base_path = theme.folder / "pet" / form if theme.folder is not None else None
 
-    def resolve(name):
-        return (locate_skin(f"{prefix}/{name}") if locate_skin else None) or base_path / name
+    def bundled(name):
+        return base_path / name if base_path is not None else None
 
-    own_folder = resolve(skin)
     if promotion_bases:
         fallback = promotion_fallbacks(skin, promotion_bases)
     else:
         fallback = ("base",) if skin != "base" else ()
-    folder_by_skin = {skin: own_folder, **{name: resolve(name) for name in fallback}}
-    visual_folders = folder_by_skin if promotion_bases else {skin: own_folder}
-    thumbnails = (folder / "default.png" for folder in visual_folders.values())
+    folder_by_skin = {name: (locate_skin(f"{prefix}/{name}") if locate_skin else None) or bundled(name)
+                      for name in (skin, *fallback)}
+    own_folder = folder_by_skin[skin]
+    visual_folders = {}
+    for name in (folder_by_skin if promotion_bases else (skin,)):
+        folder = folder_by_skin[name]
+        visual_folders[name] = (folder if folder is not None and (folder / "render" / "manifest.json").is_file()
+                                else bundled(name))
+    thumbnails = (folder / "default.png" for folder in visual_folders.values() if folder is not None)
     thumbnail = next((path for path in thumbnails if path.is_file()), None)
     if thumbnail is None:
         raise ValueError(f"Missing companion thumbnail: {key}")
     clips, owners, caches, cache_files = {}, {}, {}, []
     for candidate, folder in visual_folders.items():
+        if folder is None:
+            continue
         cache = read_animation_cache(folder, strict=strict, verify_sources=verify_sources)
         if cache is None:
             continue
@@ -291,9 +298,9 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
                 raise ValueError(f"Invalid companion tuned baseline: {key}/{action}")
             logging.warning("Ignoring invalid companion tuned baseline: %s/%s", key, action)
             continue
-        baselines[action] = frames[action][1] + round(raw * pixel_ratio / cache.pixel_ratio)
+        baselines[action] = frames[action][1] + round(raw * frames[action][3] / cache.size[1])
 
-    voice_folders = tuple(folder_by_skin.values())
+    voice_folders = tuple(folder for folder in folder_by_skin.values() if folder is not None)
     sound = None
     dialogue_candidates = voice_folders
     for index, folder in enumerate(voice_folders):
@@ -303,7 +310,7 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
             dialogue_candidates = voice_folders[index:]
             break
     else:
-        if fallback:
+        if fallback and own_folder is not None:
             dialogue_candidates = voice_folders[1:]
     dialogue_files = tuple(path for folder in reversed(dialogue_candidates)
                            if (path := folder / "dialogue.json").is_file())
@@ -322,7 +329,7 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         raw = sit_baseline if sit_baseline is not None else seat_y
         if raw is not None:
             if type(raw) is int and 0 < raw < cache.size[1]:
-                seat_y = frames["sit"][1] + round(raw * pixel_ratio / cache.pixel_ratio)
+                seat_y = frames["sit"][1] + round(raw * frames["sit"][3] / cache.size[1])
                 if sit_baseline is not None:
                     baselines["sit"] = seat_y
             else:
@@ -353,9 +360,20 @@ def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True, ex
     packaged manifest declares; `tuning` maps a skin ID to per-action user adjustments.
     """
     skins = {}
-    forms = [*((theme, form, definition) for theme in engine.themes.values()
-               for form, definition in theme.pet_skins.items()), *(extra or ())]
-    for theme, form, definition in forms:
+    forms = {(theme.game, theme.id, form): (theme, definition) for theme in engine.themes.values()
+             for form, definition in theme.pet_skins.items()}
+    for theme, form, definition in extra or ():
+        key = (theme.game, theme.id, form)
+        if key in forms:
+            original_theme, original = forms[key]
+            entries = dict(original["skins"])
+            for name, entry in definition["skins"].items():
+                prior = entries.get(name, {})
+                entries[name] = {**prior, **entry} if isinstance(prior, dict) else entry
+            forms[key] = (original_theme, {**original, "skins": entries})
+        else:
+            forms[key] = (theme, definition)
+    for (_, _, form), (theme, definition) in forms.items():
         if (not isinstance(definition, dict) or not isinstance(definition.get("name"), str)
                 or not isinstance(definition.get("skins"), dict)):
             if strict:
