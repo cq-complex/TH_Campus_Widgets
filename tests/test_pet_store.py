@@ -208,6 +208,21 @@ class ImportTests(StoreTestCase):
 
 
 class CacheTests(StoreTestCase):
+    def test_failed_worker_only_cleans_staged_updates(self):
+        from campuswidgets.pet_resources_dialog import PetResourcesDialog
+
+        root = self.temp()
+        installed = write_skin(root / "installed")
+        staged = write_skin(root / "staged")
+        dialog = SimpleNamespace(done_jobs=0, progress=SimpleNamespace(setValue=lambda value: None),
+                                 failures=[], jobs={"installed": (None, installed),
+                                                    "staged": (object(), staged)})
+        PetResourcesDialog.on_completion(dialog, "installed", False, "conversion failed")
+        PetResourcesDialog.on_completion(dialog, "staged", False, "conversion failed")
+        self.assertTrue((installed / "relax.webm").is_file())
+        self.assertFalse(staged.exists())
+        self.assertEqual(len(dialog.failures), 2)
+
     def test_broken_cache_is_rejected_then_rebuilt(self):
         pet = self.temp() / "cat" / "pet"
         write_skin(pet / "form" / "base")
@@ -286,6 +301,36 @@ class CacheTests(StoreTestCase):
 
 
 class LocalSkinTests(StoreTestCase):
+    def test_lappland_pending_skin_can_be_renamed_rebuilt_and_reimported(self):
+        form = self.temp() / "pet" / "lappland"
+        voice = form / "base"
+        voice.mkdir(parents=True)
+        (voice / "interact.wav").write_bytes(b"same form voice")
+        atomic_write_json(voice / "dialogue.json", TEXT)
+        skin = write_skin(form / "refined_horrormare", sound=False, cache=False)
+        store = PetStore(self.temp() / "pets")
+        base, = store.inspect_import(voice, game="arknights", character="lappland")
+        store.finalize_import(base, store.stage_import(base))
+        item, = store.inspect_import(skin, game="arknights", character="lappland")
+        record = store.finalize_import(item, store.stage_import(item), pending=True)
+        self.assertIn(record.id, store.scan())
+        self.assertNotIn(record.id, store.load_skins(ENGINE))
+        store.set_outfit_name(record.id, "典雅噩兆")
+        (record.folder / "render").mkdir()
+        store = PetStore(store.folder)
+        self.assertFalse(store.record(record.id).problems)
+        item, = store.inspect_import(skin, game="arknights", character="lappland")
+        self.assertEqual(item.status, "update")
+        with patch.object(pet_cache, "build_skin", side_effect=lambda folder, *_args, **_kw:
+                          write_cache(folder, ("relax", "sit"))):
+            store.rebuild_cache(record.id, "ffmpeg-not-installed")
+        loaded = store.load_skins(ENGINE)[record.id]
+        self.assertEqual(loaded.outfit, "典雅噩兆")
+        self.assertIn("拉普兰德", loaded.name)
+        self.assertEqual(loaded.sound, store.record(base.key).folder / "interact.wav")
+        self.assertFalse(store.record(record.id).metadata["cache_pending"])
+        self.assertEqual(store.inspect_import(skin, game="arknights", character="lappland")[0].status, "duplicate")
+
     def test_voice_only_base_supports_an_imported_skin_in_an_existing_form(self):
         pet = self.temp() / "pet"
         form = pet / "exusiai_the_new_covenant"

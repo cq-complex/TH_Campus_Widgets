@@ -86,7 +86,7 @@ def scan(ffmpeg, path, *, cancel=None, on_frame=None):
                 boxes.append(bounds(frame.translate(AFFECTS_BOUNDS)))
                 if on_frame is not None:
                     on_frame(len(boxes))
-        finally:
+        except BaseException:
             process.stdout.close()
             if process.poll() is None:
                 process.terminate()
@@ -94,7 +94,9 @@ def scan(ffmpeg, path, *, cancel=None, on_frame=None):
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     process.kill()
-            code = process.wait()
+            raise
+        process.stdout.close()
+        code = process.wait()
         if cancel is not None and cancel.is_set():
             raise ConversionError("cancelled")
         if code:

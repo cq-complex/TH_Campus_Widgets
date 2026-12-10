@@ -27,6 +27,11 @@ STAGES = {"scan": "分析透明区", "encode": "编码动画", "reuse": "复用�
 PREVIEW_BOX = (240, 208)
 
 
+def associated_character(game, character):
+    theme = ENGINE.themes.get(character)
+    return theme.name if theme is not None and theme.game == game else ""
+
+
 def human_size(value):
     for unit, limit in (("GB", 1024 ** 3), ("MB", 1024 ** 2), ("KB", 1024)):
         if value >= limit:
@@ -78,17 +83,19 @@ class ImportPreviewDialog(QDialog):
         self.character_name = QLineEdit()
         form.addRow("游戏标识", self.game_field)
         form.addRow("角色标识", self.character_field)
-        form.addRow("角色名称", self.character_name)
+        self.character_name.setReadOnly(True)
+        form.addRow("关联角色", self.character_name)
         outer.addLayout(form)
         self.note = QLabel("只有勾选的条目会被导入。已有素材不会被覆盖，除非勾选“更新”。")
         self.note.setWordWrap(True)
         outer.addWidget(self.note)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(("选择", "资源", "状态", "说明"))
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(("选择", "资源", "皮肤名称", "状态", "说明"))
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 48)
         self.table.setColumnWidth(1, 220)
-        self.table.setColumnWidth(2, 72)
+        self.table.setColumnWidth(2, 130)
+        self.table.setColumnWidth(3, 72)
         outer.addWidget(self.table, 1)
         self.summary = QLabel("")
         outer.addWidget(self.summary)
@@ -109,6 +116,8 @@ class ImportPreviewDialog(QDialog):
             self.table.removeRow(0)
         self.game_field.setText(self.game_field.text().strip().lower())
         self.character_field.setText(self.character_field.text().strip().lower())
+        self.character_name.setText(associated_character(self.game_field.text(), self.character_field.text())
+                                    or "未识别")
         try:
             self.items = self.owner.store.inspect_import(
                 self.source, game=self.game_field.text(), character=self.character_field.text(),
@@ -120,8 +129,6 @@ class ImportPreviewDialog(QDialog):
         if not self.items:
             self.summary.setText("所选文件夹中没有符合 pet/<形态>/<服装>/ 结构的素材。")
             return
-        if not self.character_name.text().strip():
-            self.character_name.setText(self.items[0].form_name or self.character_field.text())
         counts = {}
         for index, item in enumerate(self.items):
             self.table.insertRow(index)
@@ -135,11 +142,15 @@ class ImportPreviewDialog(QDialog):
             layout.addWidget(box)
             self.table.setCellWidget(index, 0, holder)
             self.table.setItem(index, 1, QTableWidgetItem(f"{item.label}\n{item.form}/{item.skin}"))
-            self.table.setItem(index, 2, QTableWidgetItem(STATUS_LABELS.get(item.status, item.status)))
+            previous = self.owner.store.scan().get(item.key)
+            name = QLineEdit(item.outfit or (previous.outfit if previous else item.skin))
+            name.setEnabled(box.isEnabled())
+            self.table.setCellWidget(index, 2, name)
+            self.table.setItem(index, 3, QTableWidgetItem(STATUS_LABELS.get(item.status, item.status)))
             notes = list(item.reasons)
             if item.unrecognized:
                 notes.append("忽略文件：" + "、".join(item.unrecognized))
-            self.table.setItem(index, 3, QTableWidgetItem("；".join(notes) or "可导入"))
+            self.table.setItem(index, 4, QTableWidgetItem("；".join(notes) or "可导入"))
             counts[item.status] = counts.get(item.status, 0) + 1
         self.counts = counts
         self.checks = [self.table.cellWidget(row, 0).findChild(QCheckBox) for row in range(self.table.rowCount())]
@@ -148,7 +159,12 @@ class ImportPreviewDialog(QDialog):
             duplicate=counts.get("duplicate", 0), invalid=counts.get("invalid", 0)))
 
     def chosen(self):
-        return [item for item, box in zip(self.items, getattr(self, "checks", [])) if box.isChecked()]
+        chosen = []
+        for row, (item, box) in enumerate(zip(self.items, getattr(self, "checks", []))):
+            if box.isChecked():
+                item.outfit = self.table.cellWidget(row, 2).text().strip() or item.skin
+                chosen.append(item)
+        return chosen
 
     def accept(self):
         items = self.chosen()
@@ -231,11 +247,12 @@ class PetResourcesDialog(QDialog):
         open_folder.clicked.connect(self.open_store_folder)
         tools.addWidget(open_folder)
         outer.addLayout(tools)
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(("资源", "标识", "来源", "资源版本", "文本版本", "状态", "占用"))
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels(("皮肤名称", "标识", "来源", "资源版本", "文本版本", "状态", "占用", "关联角色"))
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.cellDoubleClicked.connect(self.edit_record)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
         outer.addWidget(self.table, 1)
@@ -274,7 +291,7 @@ class PetResourcesDialog(QDialog):
         self.records = records
         for row, record in enumerate(records):
             versions = record.versions
-            self.table.setItem(row, 0, QTableWidgetItem(f"{record.form_name} · {record.outfit}"))
+            self.table.setItem(row, 0, QTableWidgetItem(record.outfit))
             self.table.setItem(row, 1, QTableWidgetItem(record.id))
             self.table.setItem(row, 2, QTableWidgetItem(ORIGINS.get(record.origin, record.origin or "未知")))
             self.table.setItem(row, 3, QTableWidgetItem(versions.get("resource_version", "—")))
@@ -285,6 +302,8 @@ class PetResourcesDialog(QDialog):
                 cell.setToolTip("；".join(record.problems))
             self.table.setItem(row, 5, cell)
             self.table.setItem(row, 6, QTableWidgetItem(human_size(record.disk_usage())))
+            self.table.setItem(row, 7, QTableWidgetItem(associated_character(record.game, record.character) or "—"))
+            self.table.item(row, 0).setToolTip(f"{record.form_name} · {record.outfit}")
         pending = len(self.store.pending_builtin(pet_skins(ENGINE)))
         self.status_line.setText(
             f"本地素材 {len(records)} 套，占用 {human_size(self.store.space())}；"
@@ -295,9 +314,32 @@ class PetResourcesDialog(QDialog):
         rows = sorted({index.row() for index in self.table.selectedIndexes()})
         return [self.records[row] for row in rows if row < len(self.records)]
 
+    def edit_record(self, row, _column):
+        if self.worker is not None or not 0 <= row < len(self.records):
+            return
+        record = self.records[row]
+        dialog = QDialog(self)
+        dialog.setWindowTitle("编辑桌宠资源")
+        form = QFormLayout(dialog)
+        name = QLineEdit(record.outfit)
+        form.addRow("皮肤名称", name)
+        form.addRow("关联角色", QLabel(associated_character(record.game, record.character) or "未识别"))
+        form.addRow("资源标识", QLabel(record.id))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if exec_window_dialog(dialog) == QDialog.DialogCode.Accepted:
+            try:
+                self.store.set_outfit_name(record.id, name.text())
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "编辑桌宠资源", str(error))
+            else:
+                self.after_change()
+
     # ------------------------------------------------------------------ import
     def choose_import(self):
-        source = QFileDialog.getExistingDirectory(self, "选择角色的 pet 文件夹（或角色文件夹）")
+        source = QFileDialog.getExistingDirectory(self, "选择角色、pet 或单个皮肤文件夹")
         if not source:
             return
         game, character = self.store.derive_identity(source)
@@ -321,6 +363,17 @@ class PetResourcesDialog(QDialog):
                 QMessageBox.warning(self, "导入素材", f"{item.label}：{error}")
                 continue
             has_animation = any(name.endswith(".webm") for name in item.files)
+            if has_animation and not item.has_valid_cache and ffmpeg is not None and item.key not in self.store.scan():
+                try:
+                    record = self.store.finalize_import(item, staging, pending=True)
+                except (OSError, ValueError) as error:
+                    shutil.rmtree(staging, ignore_errors=True)
+                    QMessageBox.warning(self, "导入素材", f"{item.label}：{error}")
+                    continue
+                self.jobs[item.key] = (None, record.folder)
+                anchor = self.anchor_source(item.key, item.promotion_bases, item.source.parent)
+                jobs.append((item.key, record.folder, anchor))
+                continue
             if item.has_valid_cache or not has_animation or ffmpeg is None:
                 try:
                     pending = has_animation and not item.has_valid_cache
@@ -409,7 +462,8 @@ class PetResourcesDialog(QDialog):
         if ffmpeg is None:
             QMessageBox.warning(self, "重建动画缓存", "未找到 FFmpeg。请在上方指定 ffmpeg 可执行文件路径。")
             return
-        records = [record for record in self.selected_records() if record.has_sources and not record.problems]
+        records = [record for record in self.selected_records()
+                   if record.has_sources and not record.problems and not self.store.requires_newer_app(record)]
         if not records:
             QMessageBox.information(self, "重建动画缓存", "请选择包含原始动画（webm）的素材。")
             return
@@ -507,21 +561,23 @@ class PetResourcesDialog(QDialog):
 
     def on_completion(self, label, ok, message):
         self.done_jobs += 1
-        self.progress.setValue(self.done_jobs)
         item, staging = self.jobs.pop(label, (None, None))
         if not ok:
             self.failures.append(f"{label}：{message}")
-            if staging is not None:
+            if item is not None and staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
-            return
-        if item is not None:
+        elif item is not None:
             try:
                 self.store.finalize_import(item, staging)
             except (OSError, ValueError) as error:
                 shutil.rmtree(staging, ignore_errors=True)
                 self.failures.append(f"{label}：{error}")
         else:
-            self.store.invalidate()
+            try:
+                self.store.finish_rebuild(label)
+            except (OSError, ValueError) as error:
+                self.failures.append(f"{label}：{error}")
+        self.progress.setValue(self.done_jobs)
 
     def on_worker_done(self):
         self.progress.close()

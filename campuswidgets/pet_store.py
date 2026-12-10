@@ -344,8 +344,6 @@ class PetStore:
         if (folder.is_dir() and any(redirected(child) for child in folder.iterdir())) or (
                 render.is_dir() and any(redirected(child) for child in render.iterdir())):
             record.problems.append("资源包含重定向路径")
-        if render.is_dir() and not (render / "manifest.json").is_file():
-            record.problems.append("render 缓存清单缺失")
         return record
 
     def record(self, skin_id):
@@ -429,8 +427,12 @@ class PetStore:
                 if form_config.get("promotion_bases"):
                     promotions = form_config["promotion_bases"]
             theme = builtin.get((game, character, form)) or SimpleNamespace(folder=None, game=game, id=character)
+            related = engine.themes.get(character)
+            form_name = records[0].form_name
+            if related is not None and related.game == game and form_name in (form, character):
+                form_name = related.name
             result.append((theme, form,
-                           {"name": records[0].form_name, "skins": skins,
+                           {"name": form_name, "skins": skins,
                             "promotion_bases": promotions or {}}))
         return result
 
@@ -625,7 +627,10 @@ class PetStore:
         """Classify every skin folder under a user-selected pet folder."""
         if not ID_SEGMENT.fullmatch(game or "") or not ID_SEGMENT.fullmatch(character or ""):
             raise ValueError("游戏与角色标识只能由小写字母、数字和下划线组成")
-        root = self.detect_pet_root(source)
+        source = Path(source)
+        direct_skin = (source.parent.parent.name == "pet" and FORM_ID.fullmatch(source.parent.name)
+                       and SKIN_ID.fullmatch(source.name) and source.is_dir())
+        root = source.parent.parent if direct_skin else self.detect_pet_root(source)
         resolved = root.resolve()
         if root.absolute() != resolved:
             raise ValueError("导入来源包含重定向路径")
@@ -638,9 +643,13 @@ class PetStore:
         for form_dir in sorted(root.iterdir()):
             if not form_dir.is_dir() or redirected(form_dir) or not FORM_ID.fullmatch(form_dir.name):
                 continue
+            if direct_skin and form_dir != source.parent:
+                continue
             skin_dirs = self._skin_dirs(form_dir)
             promotion_bases = self.derive_promotion_bases(form_dir, skin_dirs)
             for skin_dir in skin_dirs:
+                if direct_skin and skin_dir != source:
+                    continue
                 item = self._inspect_skin(form_dir, skin_dir, game=game, character=character,
                                           promotion_bases=promotion_bases, local=local,
                                           existing_skins=existing_skins or {})
@@ -680,8 +689,6 @@ class PetStore:
             item.status = "invalid"
             item.reasons.append("素材目录或文件包含重定向路径")
             return item
-        webm = list(skin_dir.glob("*.webm"))
-        wav = list(skin_dir.glob("*.wav"))
         dialogue = skin_dir / "dialogue.json"
         if dialogue.is_file():
             try:
@@ -754,8 +761,6 @@ class PetStore:
             item.reasons.append("将覆盖内置资源（本地优先）")
         if item.status == "new" and not item.form_name:
             item.form_name = item.form
-        if item.status == "new" and not item.outfit:
-            item.outfit = item.skin
         return item
 
     @staticmethod
@@ -765,6 +770,8 @@ class PetStore:
         return valid_cache(skin_dir, actions, allow_cache_only=True)
 
     def _import_is_duplicate(self, item, record):
+        if record.problems:
+            return False
         existing = {}
         for path in sorted(record.folder.iterdir()):
             if (path.is_file() and path.name != SKIN_FILE and self.recognized(path)
@@ -772,7 +779,7 @@ class PetStore:
                 existing[path.name] = file_sha256(path)
         if item.layout and item.layout != record.metadata.get("layout", {}):
             return False
-        if item.has_valid_cache and not self.cache_ready(record.id):
+        if (item.has_valid_cache or record.has_sources) and not self.cache_ready(record.id):
             return False
         return existing == item.files and not item.removed_files
 
@@ -858,7 +865,7 @@ class PetStore:
             "identity": {"game": item.game, "character": item.character,
                          "form": item.form, "skin": item.skin},
             "display": {"character": item.form_name or item.form,
-                        "outfit": item.outfit or item.skin},
+                        "outfit": item.outfit or previous_meta.get("display", {}).get("outfit") or item.skin},
             "form_config": {"promotion_bases": item.promotion_bases or {}},
             "layout": {**(previous_meta.get("layout") or {}), **item.layout},
             "versions": versions,
@@ -871,6 +878,16 @@ class PetStore:
             "text_sha256": item.files.get("dialogue.json"),
         }
         return metadata
+
+    def set_outfit_name(self, skin_id, name):
+        record = self.scan().get(skin_id)
+        if record is None or record.problems or self.requires_newer_app(record):
+            raise ValueError("此资源的清单无法编辑")
+        self._check_target(record.folder / SKIN_FILE)
+        metadata = dict(record.metadata)
+        metadata["display"] = {**metadata.get("display", {}), "outfit": name.strip() or record.skin}
+        atomic_write_json(record.folder / SKIN_FILE, metadata)
+        self.invalidate()
 
     def _resource_changes(self, item):
         previous_meta = self.previous_metadata(item.key)
@@ -1010,12 +1027,17 @@ class PetStore:
         """Regenerate one local skin's render cache from its own sources."""
         from .pet_cache import build_skin
         record = self.scan().get(skin_id)
-        if record is None:
+        if record is None or record.problems or self.requires_newer_app(record):
             raise ValueError("本地资源不存在或已删除")
         manifest = build_skin(record.folder, ffmpeg, **kwargs)
-        self.invalidate()
-        self._mark_cache(skin_id, pending=False)
+        self.finish_rebuild(skin_id)
         return manifest
+
+    def finish_rebuild(self, skin_id):
+        self.invalidate()
+        if not self.cache_ready(skin_id):
+            raise ValueError("重建后的动画缓存未通过校验")
+        self._mark_cache(skin_id, pending=False)
 
     def space(self):
         """Total bytes held by the local companion library."""
