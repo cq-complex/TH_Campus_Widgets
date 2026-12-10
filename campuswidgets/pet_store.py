@@ -21,7 +21,8 @@ from tempfile import mkdtemp
 from time import sleep
 
 from . import __version__
-from .pet_assets import (ACTIONS, FORM_ID, SKIN_ID, asset_hash, pet_skins, promotion_fallbacks, read_pet_lines)
+from .pet_assets import (ACTIONS, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, FORM_ID, SKIN_ID,
+                         asset_hash, pet_skins, promotion_fallbacks, read_pet_lines)
 
 STORE_SCHEMA = 1
 SKIN_SCHEMA = 1
@@ -160,6 +161,7 @@ class ImportItem:
     versions: dict = field(default_factory=dict)
     layout: dict = field(default_factory=dict)
     existing_id: str = ""
+    association: dict = field(default_factory=dict)
 
     @property
     def key(self):
@@ -235,6 +237,13 @@ class PetStore:
                 result["walk_speed"] = value["walk_speed"]
         if value.get("facing") in (1, -1):
             result["facing"] = value["facing"]
+        scale = value.get("resource_scale")
+        if type(scale) in (int, float) and 0.5 <= scale <= 3.0 and scale != 1.0:
+            result["resource_scale"] = scale
+        gap = value.get("bubble_gap")
+        if (type(gap) is int and BUBBLE_GAP_RANGE[0] <= gap <= BUBBLE_GAP_RANGE[1]
+                and gap != BUBBLE_GAP_DEFAULT):
+            result["bubble_gap"] = gap
         actions = {}
         entries = value.get("actions")
         for action, entry in (entries.items() if isinstance(entries, dict) else ()):
@@ -402,9 +411,12 @@ class PetStore:
                    for form in theme.pet_skins}
         declarations = []
         for record in self.scan().values():
-            if record.problems or self.locate_skin(record.id) is None or not self.cache_ready(record.id):
-                continue
             key = (record.game, record.character, record.form)
+            if self.locate_skin(record.id) is None:
+                continue
+            declared = key in builtin and record.skin in builtin[key].pet_skins[record.form]["skins"]
+            if not declared and not self.cache_ready(record.id):
+                continue
             declarations.append((key, record))
         grouped = {}
         for key, record in declarations:
@@ -416,6 +428,11 @@ class PetStore:
             for record in sorted(records, key=lambda item: item.skin):
                 layout = record.metadata.get("layout") or {}
                 entry = {"name": record.outfit}
+                display = record.metadata.get("display", {})
+                if display.get("character") and display["character"] not in (form, character):
+                    entry["character_name"] = display["character"]
+                if "related_theme" in display:
+                    entry["related_theme"] = display["related_theme"]
                 if layout.get("seat_y") is not None:
                     entry["seat_y"] = layout["seat_y"]
                 if layout.get("walk_speed") is not None:
@@ -428,9 +445,7 @@ class PetStore:
                     promotions = form_config["promotion_bases"]
             theme = builtin.get((game, character, form)) or SimpleNamespace(folder=None, game=game, id=character)
             related = engine.themes.get(character)
-            form_name = records[0].form_name
-            if related is not None and related.game == game and form_name in (form, character):
-                form_name = related.name
+            form_name = related.name if related is not None and related.game == game else form
             result.append((theme, form,
                            {"name": form_name, "skins": skins,
                             "promotion_bases": promotions or {}}))
@@ -743,6 +758,8 @@ class PetStore:
         display = skin_meta.get("display") or {}
         item.form_name = display.get("character") or ""
         item.outfit = display.get("outfit") or ""
+        if "related_theme" in display:
+            item.association["related_theme"] = display["related_theme"]
         item.versions = skin_meta.get("versions") or {}
         item.layout = skin_meta.get("layout") or {}
         minimum = item.versions.get("min_app_version")
@@ -759,8 +776,6 @@ class PetStore:
             item.existing_id = key
             item.status = "update"
             item.reasons.append("将覆盖内置资源（本地优先）")
-        if item.status == "new" and not item.form_name:
-            item.form_name = item.form
         return item
 
     @staticmethod
@@ -778,6 +793,9 @@ class PetStore:
                     and path.suffix.lower() in SOURCE_SUFFIXES):
                 existing[path.name] = file_sha256(path)
         if item.layout and item.layout != record.metadata.get("layout", {}):
+            return False
+        if item.association and item.association != {
+                k: record.metadata.get("display", {}).get(k) for k in item.association}:
             return False
         if (item.has_valid_cache or record.has_sources) and not self.cache_ready(record.id):
             return False
@@ -864,8 +882,10 @@ class PetStore:
             "schema_version": SKIN_SCHEMA,
             "identity": {"game": item.game, "character": item.character,
                          "form": item.form, "skin": item.skin},
-            "display": {"character": item.form_name or item.form,
-                        "outfit": item.outfit or previous_meta.get("display", {}).get("outfit") or item.skin},
+            "display": {**previous_meta.get("display", {}),
+                        "character": item.form_name or previous_meta.get("display", {}).get("character") or item.form,
+                        "outfit": item.outfit or previous_meta.get("display", {}).get("outfit") or item.skin,
+                        **item.association},
             "form_config": {"promotion_bases": item.promotion_bases or {}},
             "layout": {**(previous_meta.get("layout") or {}), **item.layout},
             "versions": versions,
@@ -880,12 +900,26 @@ class PetStore:
         return metadata
 
     def set_outfit_name(self, skin_id, name):
+        self.set_display(skin_id, {"outfit": name})
+
+    def set_display(self, skin_id, fields):
         record = self.scan().get(skin_id)
         if record is None or record.problems or self.requires_newer_app(record):
             raise ValueError("此资源的清单无法编辑")
         self._check_target(record.folder / SKIN_FILE)
         metadata = dict(record.metadata)
-        metadata["display"] = {**metadata.get("display", {}), "outfit": name.strip() or record.skin}
+        display = dict(metadata.get("display", {}))
+        if "outfit" in fields:
+            display["outfit"] = fields["outfit"].strip() or record.skin
+        if "character" in fields:
+            display["character"] = fields["character"].strip() or record.form
+        if "related_theme" in fields:
+            related = fields["related_theme"]
+            if related == "":
+                display.pop("related_theme", None)
+            else:
+                display["related_theme"] = related
+        metadata["display"] = display
         atomic_write_json(record.folder / SKIN_FILE, metadata)
         self.invalidate()
 

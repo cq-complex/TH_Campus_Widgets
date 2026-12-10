@@ -22,6 +22,7 @@ DRAW_SCALE = 0.72
 KEY_WALK_MULTIPLIER = 1.6
 PLATFORM_REFRESH = 0.15
 MARGIN = 8
+VISIBLE_ALPHA = bytes(0 if value < 24 else 1 for value in range(256))
 if sys.platform == "win32":
     import winsound
 else:
@@ -93,6 +94,7 @@ class DesktopPet(QWidget):
         self.placeholder = QImage()
         self.played_sound = False
         self.bubble = PetBubble(self)
+        self.bubble_rows = {}
         self.bubble_deadline = 0
         self.bubble_queue = deque()
         self.fullscreen_hidden = False
@@ -203,6 +205,7 @@ class DesktopPet(QWidget):
         self.loop_interaction = False
         self.support = None
         self.clear_bubble()
+        self.bubble_rows.clear()
         self.keys.clear()
         self.pointer_start = self.pointer_offset = None
         self.dragging = False
@@ -237,7 +240,7 @@ class DesktopPet(QWidget):
             self.played_sound = True
 
     def resize_pet(self):
-        scale = DRAW_SCALE * self.options.size_percent / (100 * self.skin.pixel_ratio)
+        scale = DRAW_SCALE * self.options.size_percent * self.skin.resource_scale / (100 * self.skin.pixel_ratio)
         width, height = (max(1, round(value * scale)) for value in self.skin.size)
         if self.position is not None:
             self.position += (self.width() - width) / 2
@@ -440,6 +443,27 @@ class DesktopPet(QWidget):
         self.bubble_deadline = 0
         self.bubble.hide()
 
+    def bubble_anchor(self):
+        rect = self.frameGeometry()
+        if self.frame.isNull():
+            return rect
+        action = "move" if self.clip == "run" else self.clip
+        visible = self.bubble_rows.get(action)
+        if visible is None:
+            alpha = self.frame.convertToFormat(QImage.Format.Format_Alpha8)
+            pixels = alpha.constBits()
+            stride, width = alpha.bytesPerLine(), alpha.width()
+            rows = [row for row in range(alpha.height())
+                    if bytes(pixels[row * stride:row * stride + width]).translate(VISIBLE_ALPHA).strip(b"\0")]
+            if not rows:
+                return rect
+            visible = self.bubble_rows[action] = (rows[0], rows[-1] + 1)
+        _, y, _, height = self.skin.frames[action]
+        scale = rect.height() / self.skin.size[1]
+        top, bottom = (rect.top() + round((y + row * height / self.frame.height()) * scale)
+                       for row in visible)
+        return QRect(rect.left(), top, rect.width(), max(1, bottom - top))
+
     def speak(self, cue, **values):
         if not self.options.bubbles or not self.timer.isActive() or self.fullscreen_hidden or self.fullscreen_silent:
             return
@@ -466,7 +490,7 @@ class DesktopPet(QWidget):
     def follow_bubble(self):
         screen = self.current_screen()
         if self.bubble_deadline and self.isVisible() and screen is not None:
-            self.bubble.follow(screen.availableGeometry(), self.frameGeometry(), self.obstacle())
+            self.bubble.follow(screen.availableGeometry(), self.bubble_anchor(), self.obstacle(), self.skin.bubble_gap)
         elif self.bubble.isVisible():
             self.bubble.hide()
 

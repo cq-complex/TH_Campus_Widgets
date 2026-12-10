@@ -4,7 +4,8 @@ from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygon
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-GAP = 4
+from .pet_assets import BUBBLE_GAP_DEFAULT
+
 TAIL = 7
 
 
@@ -25,18 +26,18 @@ class PetBubble(QWidget):
         self.below = False
         self.tip_x = 24
 
-    def follow(self, work, pet_rect, obstacle):
+    def follow(self, work, pet_rect, obstacle, gap=BUBBLE_GAP_DEFAULT):
         width = min(275, work.width())
         self.label.setFixedWidth(max(1, width - 22))
         height = self.label.heightForWidth(self.label.width()) + 16 + TAIL
         center = pet_rect.center().x()
         x = max(work.left(), min(center - width // 2, work.right() + 1 - width))
-        above = pet_rect.top() - height - GAP
-        below = pet_rect.bottom() + GAP
+        above = pet_rect.top() - height - gap
+        below = pet_rect.bottom() + 1 + gap
         candidates = [(x, above, False), (x, below, True)]
         if obstacle is not None:
-            candidates[1:1] = [(obstacle.left() - width - GAP, above, False),
-                                (obstacle.right() + GAP, above, False)]
+            candidates[1:1] = [(obstacle.left() - width - BUBBLE_GAP_DEFAULT, above, False),
+                                (obstacle.right() + BUBBLE_GAP_DEFAULT, above, False)]
         for x, y, is_below in candidates:
             rect = QRect(x, y, width, height)
             if work.contains(rect) and (obstacle is None or not obstacle.intersects(rect)):

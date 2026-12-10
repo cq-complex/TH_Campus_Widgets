@@ -1663,9 +1663,12 @@ def verify_pet_resource_store(app, window, preferences):
     if (desktop.skin.id != key or desktop.skin.sound != record.folder / "interact.wav"
             or desktop.skin.clips != caster.clips or preferences.pet_skin.count() != 7):
         raise RuntimeError("A migrated companion did not combine its local voice with packaged animation")
-    store.set_tuning(key, {"walk_speed": 90, "facing": -1, "actions": {"relax": {"scale": 1.25, "dy": -10}}})
+    original_width = desktop.width()
+    store.set_tuning(key, {"walk_speed": 90, "facing": -1, "resource_scale": 1.5, "bubble_gap": -12,
+                           "actions": {"relax": {"scale": 1.25, "dy": -10}, "sit": {"dx": 17}}})
     desktop.refresh_skins()
-    if (desktop.skin.walk_speed != 90 or desktop.skin.facing != -1
+    if (desktop.skin.walk_speed != 90 or desktop.skin.facing != -1 or desktop.skin.resource_scale != 1.5
+            or desktop.width() <= original_width or desktop.skin.bubble_gap != -12
             or (record.folder / "tuning.json").exists() or not (store.folder / "tuning.json").is_file()):
         raise RuntimeError("Companion tuning was not stored apart from its resources")
     with TemporaryDirectory() as folder:
@@ -1692,6 +1695,21 @@ def verify_pet_resource_store(app, window, preferences):
         if (dialog.preview.pixmap().isNull() or dialog.preview.pixmap().width() < 1
                 or abs(after[2] * 1.25 - before[2] * 1.6) > 4):
             raise RuntimeError("The companion tuning preview did not follow the editing form")
+        dialog.action_choice.setCurrentIndex(dialog.action_choice.findData("sit"))
+        if (dialog.scale_custom.isChecked() or dialog.dy_custom.isChecked()
+                or dialog.dy_value.value() != 0 or dialog.dx_value.value() != 17):
+            raise RuntimeError("Tuning values leaked between companion actions")
+        dialog.dx_value.setValue(48)
+        dialog.load_tuning_form()
+        if dialog.dx_value.value() != 17 or dialog.resource_size.value() != 150 or dialog.bubble_gap.value() != -12:
+            raise RuntimeError("Could not reload applied companion tuning")
+        dialog.action_choice.setCurrentIndex(dialog.action_choice.findData("relax"))
+        if dialog.dx_custom.isChecked() or dialog.scale_value.value() != 1.25:
+            raise RuntimeError("Could not restore the previous action's applied tuning")
+        dialog.preview_zoom.setCurrentIndex(dialog.preview_zoom.findData(1))
+        if dialog.preview.pixmap().size().toTuple() != dialog.current_skin().size:
+            raise RuntimeError("Companion 1:1 preview did not use the canvas's native pixel dimensions")
+        dialog.step_preview(1)
     finally:
         dialog.deleteLater()
     store.delete_skin(key)

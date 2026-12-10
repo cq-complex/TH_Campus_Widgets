@@ -4,18 +4,19 @@ from pathlib import Path
 import shutil
 import threading
 
-from PySide6.QtCore import QRectF, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QImageReader, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressDialog,
-    QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
     QApplication,
 )
 
 from .interface_copy import exec_window_dialog
-from .pet_assets import ACTIONS, pet_skins, promotion_fallbacks
+from .pet_assets import ACTIONS, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, pet_skins, promotion_fallbacks
 from .pet_store import redirected
+from .pet_window import DRAW_SCALE
 from .pet_cache import ConversionError, build_skin, find_ffmpeg
 from .theme_engine import ENGINE
 
@@ -24,12 +25,15 @@ ACTION_LABELS = {"relax": "待机", "move": "行走", "run": "奔跑", "sit": "�
 ORIGINS = {"builtin_migrated": "内置迁移", "imported": "本地导入"}
 STATUS_LABELS = {"new": "新增", "update": "更新", "duplicate": "重复", "invalid": "无法识别"}
 STAGES = {"scan": "分析透明区", "encode": "编码动画", "reuse": "复用缓存"}
-PREVIEW_BOX = (240, 208)
-
-
-def associated_character(game, character):
-    theme = ENGINE.themes.get(character)
-    return theme.name if theme is not None and theme.game == game else ""
+def associated_character(game, character, display=None):
+    if display is not None and "related_theme" in display:
+        theme_id = display["related_theme"]
+        theme = ENGINE.themes.get(theme_id) if isinstance(theme_id, str) else None
+    else:
+        theme = ENGINE.themes.get(character)
+        if theme is not None and theme.game != game:
+            theme = None
+    return theme.name if theme is not None else ""
 
 
 def human_size(value):
@@ -198,6 +202,9 @@ class PetResourcesDialog(QDialog):
         self.worker = None
         self.jobs = {}
         self.records = []
+        self.loading_tuning = False
+        self.preview_key = None
+        self.preview_reader = None
         self.setWindowTitle("桌宠资源管理")
         outer = QVBoxLayout(self)
         if self.store is None:
@@ -215,7 +222,9 @@ class PetResourcesDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("关闭")
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
-        self.resize(720, 520)
+        area = self.screen().availableGeometry()
+        self.resize(min(1100, area.width() - 48), min(760, area.height() - 70))
+        self.setSizeGripEnabled(True)
         self.refresh()
 
     # ------------------------------------------------------------------ library
@@ -302,7 +311,8 @@ class PetResourcesDialog(QDialog):
                 cell.setToolTip("；".join(record.problems))
             self.table.setItem(row, 5, cell)
             self.table.setItem(row, 6, QTableWidgetItem(human_size(record.disk_usage())))
-            self.table.setItem(row, 7, QTableWidgetItem(associated_character(record.game, record.character) or "—"))
+            self.table.setItem(row, 7, QTableWidgetItem(
+                associated_character(record.game, record.character, record.metadata.get("display")) or "—"))
             self.table.item(row, 0).setToolTip(f"{record.form_name} · {record.outfit}")
         pending = len(self.store.pending_builtin(pet_skins(ENGINE)))
         self.status_line.setText(
@@ -322,8 +332,20 @@ class PetResourcesDialog(QDialog):
         dialog.setWindowTitle("编辑桌宠资源")
         form = QFormLayout(dialog)
         name = QLineEdit(record.outfit)
+        character_name = QLineEdit(record.form_name)
+        association = QComboBox()
+        automatic = associated_character(record.game, record.character)
+        association.addItem(f"自动识别 · {automatic}" if automatic else "自动识别", "")
+        association.addItem("不关联", None)
+        for group, theme_ids in ENGINE.groups.items():
+            for theme_id in theme_ids:
+                if theme_id != "default":
+                    association.addItem(f"{group} · {ENGINE.themes[theme_id].name}", theme_id)
+        value = record.metadata.get("display", {}).get("related_theme", "")
+        association.setCurrentIndex(max(0, association.findData(value)))
         form.addRow("皮肤名称", name)
-        form.addRow("关联角色", QLabel(associated_character(record.game, record.character) or "未识别"))
+        form.addRow("角色显示名称", character_name)
+        form.addRow("关联角色", association)
         form.addRow("资源标识", QLabel(record.id))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept)
@@ -331,7 +353,8 @@ class PetResourcesDialog(QDialog):
         form.addRow(buttons)
         if exec_window_dialog(dialog) == QDialog.DialogCode.Accepted:
             try:
-                self.store.set_outfit_name(record.id, name.text())
+                self.store.set_display(record.id, {"outfit": name.text(), "character": character_name.text(),
+                                                   "related_theme": association.currentData()})
             except (OSError, ValueError) as error:
                 QMessageBox.warning(self, "编辑桌宠资源", str(error))
             else:
@@ -625,7 +648,7 @@ class PetResourcesDialog(QDialog):
         self.action_choice = QComboBox()
         for action in ACTIONS:
             self.action_choice.addItem(ACTION_LABELS[action], action)
-        self.action_choice.currentIndexChanged.connect(self.render_preview)
+        self.action_choice.currentIndexChanged.connect(self.load_action_form)
         layout.addWidget(QLabel("动作"), 1, 0)
         layout.addWidget(self.action_choice, 1, 1, 1, 2)
 
@@ -650,32 +673,59 @@ class PetResourcesDialog(QDialog):
         self.speed_value = QSpinBox(minimum=10, maximum=200, suffix=" px/s")
         self.speed_custom = QCheckBox("自定义")
         self.speed_custom.toggled.connect(self.speed_value.setEnabled)
+        self.resource_size = QSpinBox(minimum=50, maximum=300, singleStep=5, value=100, suffix="%")
+        self.bubble_gap = QSpinBox(minimum=BUBBLE_GAP_RANGE[0], maximum=BUBBLE_GAP_RANGE[1],
+                                   singleStep=2, value=BUBBLE_GAP_DEFAULT, suffix=" px")
+        self.bubble_gap.setToolTip("调小可让气泡贴近角色。负值允许气泡与角色部分重叠。")
         form.addRow("动作缩放", self.wrap(self.scale_custom, self.scale_value))
         form.addRow("水平偏移", self.wrap(self.dx_custom, self.dx_value))
         form.addRow("垂直偏移", self.wrap(self.dy_custom, self.dy_value))
         form.addRow("底部基线", self.wrap(self.baseline_custom, self.baseline_value))
         form.addRow("默认朝向", self.facing_choice)
         form.addRow("行走速度", self.wrap(self.speed_custom, self.speed_value))
+        form.addRow("整套素材缩放", self.resource_size)
+        form.addRow("气泡间距", self.bubble_gap)
         for widget in (self.scale_value, self.dx_value, self.dy_value, self.baseline_value,
-                       self.facing_choice, self.speed_value):
+                       self.facing_choice, self.speed_value, self.resource_size):
             if isinstance(widget, QComboBox):
                 widget.currentIndexChanged.connect(self.render_preview)
             else:
                 widget.valueChanged.connect(self.render_preview)
+        for checkbox, widget in self.field_pairs().values():
+            checkbox.toggled.connect(widget.setEnabled)
+            checkbox.toggled.connect(self.render_preview)
         layout.addWidget(box, 2, 0, 3, 2)
 
         self.preview = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        self.preview.setFixedSize(*PREVIEW_BOX)
-        self.preview.setStyleSheet("background: palette(base); border: 1px solid palette(mid);")
-        layout.addWidget(self.preview, 2, 2, 2, 1)
-        self.preview_note = QLabel("预览为当前动作的示意，红色横线是脚部接触线。")
+        self.preview_area = QScrollArea(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.preview_area.setWidget(self.preview)
+        self.preview_area.setMinimumSize(260, 240)
+        self.preview_area.viewport().installEventFilter(self)
+        layout.addWidget(self.preview_area, 2, 2, 2, 1)
+        preview_tools = QHBoxLayout()
+        self.preview_zoom = QComboBox()
+        for title, ratio in (("适应窗口", 0), ("桌面尺寸", -1), ("画布 1:1", 1),
+                             ("150%", 1.5), ("200%", 2)):
+            self.preview_zoom.addItem(title, ratio)
+        self.preview_zoom.currentIndexChanged.connect(self.render_preview)
+        preview_tools.addWidget(self.preview_zoom)
+        for title, delta in (("首帧", 0), ("下一帧", 1)):
+            button = QPushButton(title, autoDefault=False)
+            button.clicked.connect(lambda _checked, step=delta: self.step_preview(step))
+            preview_tools.addWidget(button)
+        self.preview_note = QLabel("红线为脚部接触线。切换动作会读取该动作已应用的数值。")
         self.preview_note.setWordWrap(True)
-        layout.addWidget(self.preview_note, 4, 2, 1, 1)
+        panel = QVBoxLayout()
+        panel.addLayout(preview_tools)
+        panel.addWidget(self.preview_note)
+        layout.addLayout(panel, 4, 2)
 
         buttons = QHBoxLayout()
         save = QPushButton("保存并应用")
         save.setAutoDefault(False)
         save.clicked.connect(self.save_tuning)
+        reload = QPushButton("读取已应用数值", autoDefault=False)
+        reload.clicked.connect(self.load_tuning_form)
         reset_action = QPushButton("恢复此动作")
         reset_action.setAutoDefault(False)
         reset_action.clicked.connect(self.reset_tuning_action)
@@ -683,11 +733,13 @@ class PetResourcesDialog(QDialog):
         reset_all.setAutoDefault(False)
         reset_all.clicked.connect(self.reset_tuning)
         buttons.addWidget(save)
+        buttons.addWidget(reload)
         buttons.addWidget(reset_action)
         buttons.addWidget(reset_all)
         buttons.addStretch()
         layout.addLayout(buttons, 5, 0, 1, 3)
-        layout.setColumnStretch(1, 1)
+        layout.setColumnStretch(2, 1)
+        layout.setRowStretch(2, 1)
         page.setEnabled(True)
         return page
 
@@ -714,48 +766,34 @@ class PetResourcesDialog(QDialog):
     def current_skin(self):
         return self.pet.skins.get(self.skin_choice.currentData())
 
-    def defaults(self, skin_id):
-        """Declared per-skin defaults read from the local metadata or the packaged manifest."""
-        record = self.store.scan().get(skin_id)
-        if record is not None:
-            layout = record.metadata.get("layout") or {}
-            return {key: layout.get(key) for key in ("seat_y", "walk_speed", "special_transform")}
-        parts = skin_id.split("/")
-        if len(parts) != 4:
-            return {}
-        theme = ENGINE.themes.get(parts[1])
-        if theme is None:
-            return {}
-        definition = theme.pet_skins.get(parts[2], {})
-        entry = (definition.get("skins") or {}).get(parts[3], {})
-        if not isinstance(entry, dict):
-            return {}
-        return {key: entry.get(key) for key in ("seat_y", "walk_speed", "special_transform")}
-
     def load_tuning_form(self):
         skin = self.current_skin()
-        if skin is None:
-            return
-        tuning = self.store.tuning(skin.id)
-        actions = tuning.get("actions") or {}
-        entry = actions.get(self.action_choice.currentData()) or {}
-        defaults = self.defaults(skin.id)
-        self.scale_custom.setChecked(entry.get("scale") is not None)
-        self.scale_value.setEnabled(self.scale_custom.isChecked())
-        self.scale_value.setValue(entry.get("scale") or 1.0)
-        self.dx_custom.setChecked(entry.get("dx") is not None)
-        self.dx_value.setEnabled(self.dx_custom.isChecked())
-        self.dx_value.setValue(entry.get("dx") or 0)
-        self.dy_custom.setChecked(entry.get("dy") is not None)
-        self.dy_value.setEnabled(self.dy_custom.isChecked())
-        self.dy_value.setValue(entry.get("dy") or 0)
-        self.baseline_custom.setChecked(entry.get("baseline") is not None)
-        self.baseline_value.setEnabled(self.baseline_custom.isChecked())
-        self.baseline_value.setValue(entry.get("baseline") or defaults.get("seat_y") or 1)
+        tuning = self.store.tuning(skin.id) if skin else {}
+        self.loading_tuning = True
         self.facing_choice.setCurrentIndex({1: 1, -1: 2}.get(tuning.get("facing"), 0))
         self.speed_custom.setChecked(tuning.get("walk_speed") is not None)
         self.speed_value.setEnabled(self.speed_custom.isChecked())
-        self.speed_value.setValue(tuning.get("walk_speed") or defaults.get("walk_speed") or skin.walk_speed)
+        self.speed_value.setValue(tuning.get("walk_speed", skin.walk_speed if skin else 50))
+        self.resource_size.setValue(round(100 * tuning.get("resource_scale", 1.0)))
+        self.bubble_gap.setValue(tuning.get("bubble_gap", BUBBLE_GAP_DEFAULT))
+        self.loading_tuning = False
+        self.load_action_form()
+
+    def load_action_form(self):
+        skin = self.current_skin()
+        action = self.action_choice.currentData()
+        available = skin is not None and action in skin.clips
+        tuning = self.store.tuning(skin.id) if skin else {}
+        entry = (tuning.get("actions") or {}).get(action) or {}
+        defaults = skin.action_defaults.get(action, (1, 0, 0, 1)) if available else (1, 0, 0, 1)
+        self.loading_tuning = True
+        for (key, (checkbox, widget)), default in zip(self.field_pairs().items(), defaults):
+            active = available and key in entry
+            checkbox.setEnabled(available)
+            checkbox.setChecked(active)
+            widget.setEnabled(active)
+            widget.setValue(entry[key] if active else default)
+        self.loading_tuning = False
         self.render_preview()
 
     def field_pairs(self):
@@ -768,16 +806,13 @@ class PetResourcesDialog(QDialog):
         merged = {key: value for key, value in stored.items() if key != "actions"}
         actions = {key: dict(value) for key, value in (stored.get("actions") or {}).items()}
         action = self.action_choice.currentData()
-        entry = dict(actions.get(action) or {})
-        for key, (checkbox, widget) in self.field_pairs().items():
-            if checkbox.isChecked():
-                entry[key] = widget.value() if key == "scale" else int(widget.value())
+        if action in skin.clips:
+            entry = {key: widget.value() for key, (checkbox, widget) in self.field_pairs().items()
+                     if checkbox.isChecked()}
+            if entry:
+                actions[action] = entry
             else:
-                entry.pop(key, None)
-        if entry:
-            actions[action] = entry
-        else:
-            actions.pop(action, None)
+                actions.pop(action, None)
         if actions:
             merged["actions"] = actions
         facing = self.facing_choice.currentData()
@@ -789,6 +824,16 @@ class PetResourcesDialog(QDialog):
             merged["walk_speed"] = int(self.speed_value.value())
         else:
             merged.pop("walk_speed", None)
+        scale = self.resource_size.value() / 100
+        if scale != 1:
+            merged["resource_scale"] = scale
+        else:
+            merged.pop("resource_scale", None)
+        gap = self.bubble_gap.value()
+        if gap != BUBBLE_GAP_DEFAULT:
+            merged["bubble_gap"] = gap
+        else:
+            merged.pop("bubble_gap", None)
         return merged
 
     def resolve(self, skin_id, tuning):
@@ -797,31 +842,68 @@ class PetResourcesDialog(QDialog):
                           extra=self.store.declarations(ENGINE))
         return skins.get(skin_id)
 
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.Resize and hasattr(self, "preview_zoom")
+                and watched is self.preview_area.viewport() and self.preview_zoom.currentData() == 0):
+            self.render_preview()
+        return super().eventFilter(watched, event)
+
+    def step_preview(self, advance):
+        if advance and self.preview_reader is not None and self.preview_reader.canRead():
+            image = self.preview_reader.read()
+            if not image.isNull():
+                self.preview_image = image
+        else:
+            self.preview_key = None
+        self.render_preview()
+
     def render_preview(self):
+        if self.loading_tuning:
+            return
         skin = self.current_skin()
         if skin is None:
             self.preview.setText("没有可用的桌宠")
+            self.preview.adjustSize()
             return
-        action = self.action_choice.currentData()
-        asset = "move" if action == "run" else action
+        asset = self.action_choice.currentData()
+        if asset not in skin.clips:
+            self.preview_key = self.preview_reader = None
+            self.preview.setText("该动作没有可用的动画缓存")
+            self.preview.adjustSize()
+            return
         candidate = self.candidate_tuning(skin)
         resolved = (skin if candidate == self.store.tuning(skin.id)
                     else self.resolve(skin.id, candidate) or skin)
-        frame = resolved.frames.get(asset) or resolved.frames.get("relax")
-        path = resolved.clips.get(asset) or resolved.clips.get("relax")
-        if path is None or frame is None:
-            self.preview.setText("该动作没有可用的动画缓存")
-            return
-        image = QImageReader(str(path)).read()
+        frame = resolved.frames[asset]
+        path = resolved.clips[asset]
+        key = (skin.id, asset, path)
+        if key != self.preview_key:
+            self.preview_key = key
+            self.preview_reader = QImageReader(str(path))
+            self.preview_image = self.preview_reader.read()
+        image = self.preview_image
         if image.isNull():
             self.preview.setText("动画缓存无法读取")
+            self.preview.adjustSize()
             return
         x, y, width, height = frame
-        ratio = min(PREVIEW_BOX[0] / max(1, resolved.size[0]), PREVIEW_BOX[1] / max(1, resolved.size[1]))
+        ratio = self.preview_zoom.currentData()
+        dpi = self.preview_area.devicePixelRatioF()
+        if ratio == 0:
+            viewport = self.preview_area.maximumViewportSize()
+            ratio = dpi * min(max(32, viewport.width() - 4) / resolved.size[0],
+                              max(32, viewport.height() - 4) / resolved.size[1])
+        elif ratio == -1:
+            ratio = dpi * DRAW_SCALE * resolved.resource_scale * self.pet.options.size_percent / (100 * resolved.pixel_ratio)
         anchor_y = resolved.baselines.get(asset)
         if anchor_y is None:
             anchor_y = resolved.seat_y if asset == "sit" and resolved.seat_y is not None else resolved.anchor[1]
-        canvas = QImage(PREVIEW_BOX[0], PREVIEW_BOX[1], QImage.Format.Format_ARGB32_Premultiplied)
+        canvas = QImage(max(1, round(resolved.size[0] * ratio)), max(1, round(resolved.size[1] * ratio)),
+                        QImage.Format.Format_ARGB32_Premultiplied)
+        if canvas.isNull():
+            self.preview.setText("无法分配当前尺寸的预览")
+            self.preview.adjustSize()
+            return
         canvas.fill(Qt.GlobalColor.transparent)
         painter = QPainter(canvas)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -836,42 +918,18 @@ class PetResourcesDialog(QDialog):
         pen.setWidth(2)
         painter.setPen(pen)
         line = round(anchor_y * ratio)
-        painter.drawLine(0, line, PREVIEW_BOX[0], line)
+        painter.drawLine(0, line, canvas.width(), line)
         painter.end()
-        self.preview.setPixmap(QPixmap.fromImage(canvas))
-
-    def collect_tuning(self):
-        action = self.action_choice.currentData()
-        skin = self.current_skin()
-        current = dict(self.store.tuning(skin.id))
-        actions = dict(current.get("actions") or {})
-        entry = dict(actions.get(action) or {})
-        for key, (check, field) in self.field_pairs().items():
-            if check.isChecked():
-                entry[key] = field.value() if key == "scale" else int(field.value())
-            else:
-                entry.pop(key, None)
-        if entry:
-            actions[action] = entry
-        else:
-            actions.pop(action, None)
-        current["actions"] = actions
-        if self.speed_custom.isChecked():
-            current["walk_speed"] = int(self.speed_value.value())
-        else:
-            current.pop("walk_speed", None)
-        facing = self.facing_choice.currentData()
-        if facing:
-            current["facing"] = facing
-        else:
-            current.pop("facing", None)
-        return current
+        pixmap = QPixmap.fromImage(canvas)
+        pixmap.setDevicePixelRatio(dpi)
+        self.preview.setPixmap(pixmap)
+        self.preview.resize(pixmap.deviceIndependentSize().toSize())
 
     def save_tuning(self):
         skin = self.current_skin()
         if skin is None:
             return
-        self.store.set_tuning(skin.id, self.collect_tuning())
+        self.store.set_tuning(skin.id, self.candidate_tuning(skin))
         self.after_change(f"已保存 {skin.label} 的微调。")
 
     def reset_tuning_action(self):

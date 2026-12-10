@@ -11,6 +11,8 @@ from string import Formatter
 ACTIONS = ("relax", "move", "sit", "sleep", "interact", "special")
 CACHE_SCHEMA = 1
 DEFAULT_WALK_SPEED = 50
+BUBBLE_GAP_DEFAULT = 4
+BUBBLE_GAP_RANGE = (-100, 200)
 FORM_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
 SKIN_ID = re.compile(r"[a-z0-9]+(?:_{1,2}[a-z0-9]+)*")
 PET_TEXTS = {
@@ -55,6 +57,10 @@ class PetSkin:
     native_sizes: dict[str, tuple[int, int]] = field(default_factory=dict)
     facing: int = 1
     baselines: dict[str, int] = field(default_factory=dict)
+    resource_scale: float = 1.0
+    theme_id: str | None = None
+    action_defaults: dict[str, tuple[float, int, int, int]] = field(default_factory=dict)
+    bubble_gap: int = BUBBLE_GAP_DEFAULT
 
     @property
     def label(self):
@@ -233,7 +239,8 @@ def merge_tuning(declared, tuning, action, *, strict=False, strict_error=""):
 
 
 def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk_speed=DEFAULT_WALK_SPEED,
-              locate_skin=None, verify_sources=True, promotion_bases=None, skin_metadata=None, tuning=None):
+              locate_skin=None, verify_sources=True, promotion_bases=None, skin_metadata=None, tuning=None,
+              theme_id=None):
     if not FORM_ID.fullmatch(form) or not SKIN_ID.fullmatch(skin):
         raise ValueError("Invalid companion form or skin ID")
     prefix = "/".join((theme.game, theme.id, form))
@@ -279,12 +286,21 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
         logging.warning("Missing relax animation: %s", key)
     tuning_actions = tuning.get("actions", {}) if isinstance(tuning, dict) else {}
     transforms = {}
+    action_defaults = {}
     for action, cache in caches.items():
         declared = None
         if action == "special":
             metadata = (skin_metadata or {}).get(owners.get(action))
             declared = metadata.get("special_transform", [1, 0, 0]) if isinstance(metadata, dict) else [1, 0, 0]
         transforms[action] = merge_tuning(declared, tuning, action, strict=strict, strict_error=key)
+        baseline = cache.anchor[1]
+        if action == "sit":
+            source = owners[action]
+            definition = (skin_metadata or {}).get(source)
+            declared_seat = definition.get("seat_y") if source != skin and isinstance(definition, dict) else seat_y
+            if type(declared_seat) is int and 0 < declared_seat < cache.size[1]:
+                baseline = declared_seat
+        action_defaults[action] = (*(validate_transform(declared) or (1, 0, 0)), baseline)
     size, anchor, pixel_ratio, frames = animation_layout(caches, transforms)
 
     baselines = {}
@@ -347,10 +363,17 @@ def read_skin(theme, form, form_name, skin, outfit, *, strict, seat_y=None, walk
             raise ValueError(f"Invalid companion walking speed: {key}")
         walk_speed = DEFAULT_WALK_SPEED
     facing = tuning.get("facing") if isinstance(tuning, dict) else None
+    resource_scale = tuning.get("resource_scale", 1.0) if isinstance(tuning, dict) else 1.0
+    if type(resource_scale) not in (int, float) or not 0.5 <= resource_scale <= 3.0:
+        resource_scale = 1.0
+    bubble_gap = tuning.get("bubble_gap", BUBBLE_GAP_DEFAULT) if isinstance(tuning, dict) else BUBBLE_GAP_DEFAULT
+    if type(bubble_gap) is not int or not BUBBLE_GAP_RANGE[0] <= bubble_gap <= BUBBLE_GAP_RANGE[1]:
+        bubble_gap = BUBBLE_GAP_DEFAULT
     return PetSkin(key, form_name, outfit, thumbnail, size, anchor, clips, sound, seat_y, walk_speed,
                    pixel_ratio, lines, dialogue_files, tuple(dict.fromkeys(cache_files)), frames,
                    {action: cache.size for action, cache in caches.items()},
-                   facing if facing in (1, -1) else 1, baselines)
+                   facing if facing in (1, -1) else 1, baselines, resource_scale, theme_id, action_defaults,
+                   bubble_gap)
 
 
 def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True, extra=None, tuning=None):
@@ -394,12 +417,22 @@ def pet_skins(engine, *, strict=False, locate_skin=None, verify_sources=True, ex
                 outfit = metadata.get("name") if isinstance(metadata, dict) else metadata
                 seat_y = metadata.get("seat_y") if isinstance(metadata, dict) else None
                 speed = metadata.get("walk_speed", DEFAULT_WALK_SPEED) if isinstance(metadata, dict) else DEFAULT_WALK_SPEED
+                form_name = definition["name"]
+                catalog_theme = engine.themes.get(theme.id)
+                theme_id = theme.id if catalog_theme is not None and catalog_theme.game == theme.game else None
+                if isinstance(metadata, dict):
+                    name = metadata.get("character_name")
+                    if isinstance(name, str) and name.strip():
+                        form_name = name
+                    theme_id = metadata.get("related_theme", theme_id)
+                if not isinstance(theme_id, str) or theme_id not in engine.themes:
+                    theme_id = None
                 if not isinstance(outfit, str) or not outfit.strip():
                     raise ValueError("Missing companion outfit name")
-                record = read_skin(theme, form, definition["name"], skin, outfit, strict=strict, seat_y=seat_y,
+                record = read_skin(theme, form, form_name, skin, outfit, strict=strict, seat_y=seat_y,
                                    walk_speed=speed, locate_skin=locate_skin, verify_sources=verify_sources,
                                    promotion_bases=promotions, skin_metadata=definition["skins"],
-                                   tuning=(tuning or {}).get(f"{theme.game}/{theme.id}/{form}/{skin}"))
+                                   tuning=(tuning or {}).get(f"{theme.game}/{theme.id}/{form}/{skin}"), theme_id=theme_id)
             except (OSError, ValueError, KeyError, TypeError) as error:
                 if strict:
                     raise

@@ -15,7 +15,7 @@ from campuswidgets.pet_assets import PET_TEXTS, asset_hash, pet_skins, promotion
 from campuswidgets.pet_motion import DragMotion, Platform, ShimejiMotion, fall_step, follow_platform, projectile_step, resolve_overlay, window_platforms
 from campuswidgets.pet_notices import PetNoticeClock
 from campuswidgets.pet_state import PetOptions, PetState, in_sleep_period, walk_step
-from campuswidgets.pet_window import walking_area
+from campuswidgets.pet_window import DesktopPet, walking_area
 from campuswidgets.pet_dialog import crop_pet_thumbnail
 from campuswidgets.theme_engine import ENGINE
 
@@ -25,6 +25,18 @@ class DesktopPetTests(unittest.TestCase):
     SUMMER = "arknights/angelina/angelina/summer_flower_fa017"
     MELLOW = "arknights/angelina/angelina_the_mellow_wish/base"
     AMIYA = "arknights/amiya/amiya/"
+
+    def test_bubble_anchor_ignores_transparent_canvas_padding(self):
+        frame = QImage(8, 20, QImage.Format.Format_ARGB32)
+        frame.fill(0)
+        frame.setPixelColor(4, 0, QColor(255, 255, 255, 12))
+        frame.setPixelColor(4, 8, QColor(255, 255, 255, 255))
+        frame.setPixelColor(4, 16, QColor(255, 255, 255, 255))
+        pet = SimpleNamespace(frame=frame, clip="run", bubble_rows={},
+                              skin=SimpleNamespace(frames={"move": (0, 20, 16, 40)}, size=(32, 80)),
+                              frameGeometry=lambda: QRect(10, 100, 64, 160))
+        self.assertEqual(DesktopPet.bubble_anchor(pet), QRect(10, 172, 64, 36))
+        self.assertEqual(pet.bubble_rows, {"move": (8, 17)})
 
     def test_shimeji_cursor_and_fixed_motion_steps(self):
         motion = ShimejiMotion()

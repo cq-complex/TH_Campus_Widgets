@@ -330,6 +330,14 @@ class LocalSkinTests(StoreTestCase):
         self.assertEqual(loaded.sound, store.record(base.key).folder / "interact.wav")
         self.assertFalse(store.record(record.id).metadata["cache_pending"])
         self.assertEqual(store.inspect_import(skin, game="arknights", character="lappland")[0].status, "duplicate")
+        store.set_display(record.id, {"character": "拉普兰德 · 自定义形态", "related_theme": "texas"})
+        store.set_tuning(record.id, {"resource_scale": 1.65, "bubble_gap": -16})
+        reloaded = PetStore(store.folder).load_skins(ENGINE)[record.id]
+        self.assertEqual((reloaded.name, reloaded.theme_id, reloaded.resource_scale),
+                         ("拉普兰德 · 自定义形态", "texas", 1.65))
+        self.assertEqual(reloaded.sound, loaded.sound)
+        self.assertEqual(reloaded.bubble_gap, -16)
+        self.assertEqual(reloaded.native_sizes, loaded.native_sizes)
 
     def test_voice_only_base_supports_an_imported_skin_in_an_existing_form(self):
         pet = self.temp() / "pet"

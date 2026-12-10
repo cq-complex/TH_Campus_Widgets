@@ -531,7 +531,7 @@ class SettingsDialog(QDialog):
         self.pet_enabled.setChecked(True)
         self.pet_size.setValue(draft_size)
         if with_theme:
-            self.apply_preset(key.split("/")[1])
+            self.apply_preset(pet.skins[key].theme_id)
 
     def show_changelog(self):
         path = Path(__file__).resolve().parents[1] / "CHANGELOG.md"

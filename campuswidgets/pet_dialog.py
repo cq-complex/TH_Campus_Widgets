@@ -44,14 +44,14 @@ class PetDialog(QDialog):
         self.cards = {}
         by_theme = defaultdict(list)
         for skin in pet.skins.values():
-            by_theme[skin.id.split("/")[1]].append(skin)
+            by_theme[skin.theme_id].append(skin)
         packaged = set()
         for title, themes in THEME_GROUPS.items():
             forms = defaultdict(list)
             for theme in themes:
                 packaged.add(theme)
                 for skin in by_theme[theme]:
-                    forms[skin.id.rsplit("/", 1)[0]].append(skin)
+                    forms[(skin.id.rsplit("/", 1)[0], skin.name)].append(skin)
             if not forms:
                 continue
             self.add_tab(title, forms, pet, columns)
@@ -59,7 +59,7 @@ class PetDialog(QDialog):
         for character, skins in by_theme.items():
             if character not in packaged:
                 for skin in skins:
-                    local[skin.id.rsplit("/", 1)[0]].append(skin)
+                    local[(skin.id.rsplit("/", 1)[0], skin.name)].append(skin)
         if local:
             self.add_tab("本地导入", local, pet, columns)
         if pet.options.skin_id in self.cards:
@@ -113,7 +113,7 @@ class PetDialog(QDialog):
         select.clicked.connect(lambda: self.choose(skin.id, False))
         actions.addWidget(select)
         together = QPushButton("同时应用对应主题", autoDefault=False)
-        preset = PRESETS.get(skin.id.split("/")[1])
+        preset = PRESETS.get(skin.theme_id)
         if preset is None:
             together.setEnabled(False)
             together.setToolTip("本地导入的角色没有对应的内置主题")
