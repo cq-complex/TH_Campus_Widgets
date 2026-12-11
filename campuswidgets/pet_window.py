@@ -23,6 +23,17 @@ KEY_WALK_MULTIPLIER = 1.6
 PLATFORM_REFRESH = 0.15
 MARGIN = 8
 VISIBLE_ALPHA = bytes(0 if value < 24 else 1 for value in range(256))
+
+
+def visible_frame_rows(frame):
+    if frame.isNull():
+        return None
+    alpha = frame.convertToFormat(QImage.Format.Format_Alpha8)
+    pixels = alpha.constBits()
+    stride, width = alpha.bytesPerLine(), alpha.width()
+    rows = [row for row in range(alpha.height())
+            if bytes(pixels[row * stride:row * stride + width]).translate(VISIBLE_ALPHA).strip(b"\0")]
+    return (rows[0], rows[-1] + 1) if rows else None
 if sys.platform == "win32":
     import winsound
 else:
@@ -450,14 +461,10 @@ class DesktopPet(QWidget):
         action = "move" if self.clip == "run" else self.clip
         visible = self.bubble_rows.get(action)
         if visible is None:
-            alpha = self.frame.convertToFormat(QImage.Format.Format_Alpha8)
-            pixels = alpha.constBits()
-            stride, width = alpha.bytesPerLine(), alpha.width()
-            rows = [row for row in range(alpha.height())
-                    if bytes(pixels[row * stride:row * stride + width]).translate(VISIBLE_ALPHA).strip(b"\0")]
-            if not rows:
+            visible = visible_frame_rows(self.frame)
+            if visible is None:
                 return rect
-            visible = self.bubble_rows[action] = (rows[0], rows[-1] + 1)
+            self.bubble_rows[action] = visible
         _, y, _, height = self.skin.frames[action]
         scale = rect.height() / self.skin.size[1]
         top, bottom = (rect.top() + round((y + row * height / self.frame.height()) * scale)
@@ -534,8 +541,7 @@ class DesktopPet(QWidget):
         return max(0.010, reader.nextImageDelay() / 1000) / (RUN_FACTOR if self.clip == "run" else 1)
 
     def advance_animation(self, now):
-        budget = 3 if self.clip == "run" else 1
-        for _ in range(budget):
+        for _ in range(3):
             reader = self.reader
             if reader is None or now < self.next_frame:
                 return

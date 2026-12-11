@@ -4,19 +4,19 @@ from pathlib import Path
 import shutil
 import threading
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QImageReader, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QProgressDialog,
-    QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSlider, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
     QApplication,
 )
 
 from .interface_copy import exec_window_dialog
 from .pet_assets import ACTIONS, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, pet_skins, promotion_fallbacks
 from .pet_store import redirected
-from .pet_window import DRAW_SCALE
+from .pet_window import DRAW_SCALE, visible_frame_rows
 from .pet_cache import ConversionError, build_skin, find_ffmpeg
 from .theme_engine import ENGINE
 
@@ -205,6 +205,8 @@ class PetResourcesDialog(QDialog):
         self.loading_tuning = False
         self.preview_key = None
         self.preview_reader = None
+        self.preview_path = None
+        self.preview_index = 1
         self.setWindowTitle("桌宠资源管理")
         outer = QVBoxLayout(self)
         if self.store is None:
@@ -717,6 +719,23 @@ class PetResourcesDialog(QDialog):
         self.preview_note.setWordWrap(True)
         panel = QVBoxLayout()
         panel.addLayout(preview_tools)
+        self.preview_bubble = QCheckBox("预览气泡位置")
+        self.preview_bubble.toggled.connect(self.render_preview)
+        self.bubble_gap.valueChanged.connect(self.render_preview)
+        panel.addWidget(self.preview_bubble)
+        frame_tools = QHBoxLayout()
+        self.preview_slider = QSlider(Qt.Orientation.Horizontal)
+        self.preview_frame = QSpinBox(keyboardTracking=False, prefix="第 ", suffix=" 帧")
+        self.preview_total = QLabel()
+        self.preview_seek_timer = QTimer(self, singleShot=True, interval=35)
+        self.preview_seek_timer.timeout.connect(lambda: self.seek_preview(self.preview_frame.value()))
+        for control in (self.preview_slider, self.preview_frame):
+            control.valueChanged.connect(self.preview_position_changed)
+        frame_tools.addWidget(self.preview_slider, 1)
+        frame_tools.addWidget(self.preview_frame)
+        frame_tools.addWidget(self.preview_total)
+        panel.addLayout(frame_tools)
+        self.set_preview_position(0)
         panel.addWidget(self.preview_note)
         layout.addLayout(panel, 4, 2)
 
@@ -849,12 +868,41 @@ class PetResourcesDialog(QDialog):
         return super().eventFilter(watched, event)
 
     def step_preview(self, advance):
-        if advance and self.preview_reader is not None and self.preview_reader.canRead():
+        count = self.preview_frame.maximum()
+        self.seek_preview(self.preview_index + 1 if advance and self.preview_index < count else 1)
+
+    def set_preview_position(self, count, index=1):
+        for control in (self.preview_slider, self.preview_frame):
+            with QSignalBlocker(control):
+                control.setRange(1 if count else 0, count)
+                control.setValue(index if count else 0)
+                control.setEnabled(count > 0)
+        self.preview_total.setText(f"共 {count} 帧")
+
+    def preview_position_changed(self, index):
+        for control in (self.preview_slider, self.preview_frame):
+            with QSignalBlocker(control):
+                control.setValue(index)
+        self.preview_seek_timer.start()
+
+    def seek_preview(self, index):
+        self.preview_seek_timer.stop()
+        if self.preview_reader is None or not 1 <= index <= self.preview_frame.maximum():
+            return
+        if index < self.preview_index:
+            self.preview_reader = QImageReader(str(self.preview_path))
+            self.preview_index = 0
+        limit = min(self.preview_index + 12, index)
+        while self.preview_index < limit:
             image = self.preview_reader.read()
-            if not image.isNull():
-                self.preview_image = image
-        else:
-            self.preview_key = None
+            if image.isNull():
+                break
+            self.preview_image = image
+            self.preview_index += 1
+        if self.preview_index == limit and limit < index:
+            self.preview_position_changed(index)
+            return
+        self.set_preview_position(self.preview_frame.maximum(), self.preview_index)
         self.render_preview()
 
     def render_preview(self):
@@ -862,12 +910,15 @@ class PetResourcesDialog(QDialog):
             return
         skin = self.current_skin()
         if skin is None:
+            self.preview_key = self.preview_reader = None
+            self.set_preview_position(0)
             self.preview.setText("没有可用的桌宠")
             self.preview.adjustSize()
             return
         asset = self.action_choice.currentData()
         if asset not in skin.clips:
             self.preview_key = self.preview_reader = None
+            self.set_preview_position(0)
             self.preview.setText("该动作没有可用的动画缓存")
             self.preview.adjustSize()
             return
@@ -878,9 +929,14 @@ class PetResourcesDialog(QDialog):
         path = resolved.clips[asset]
         key = (skin.id, asset, path)
         if key != self.preview_key:
+            self.preview_seek_timer.stop()
             self.preview_key = key
+            self.preview_path = path
             self.preview_reader = QImageReader(str(path))
+            count = self.preview_reader.imageCount()
             self.preview_image = self.preview_reader.read()
+            self.preview_index = 1
+            self.set_preview_position(max(1, count) if not self.preview_image.isNull() else 0)
         image = self.preview_image
         if image.isNull():
             self.preview.setText("动画缓存无法读取")
@@ -889,16 +945,27 @@ class PetResourcesDialog(QDialog):
         x, y, width, height = frame
         ratio = self.preview_zoom.currentData()
         dpi = self.preview_area.devicePixelRatioF()
+        desktop_ratio = DRAW_SCALE * resolved.resource_scale * self.pet.options.size_percent / (100 * resolved.pixel_ratio)
+        show_bubble = self.preview_bubble.isChecked()
         if ratio == 0:
             viewport = self.preview_area.maximumViewportSize()
             ratio = dpi * min(max(32, viewport.width() - 4) / resolved.size[0],
-                              max(32, viewport.height() - 4) / resolved.size[1])
+                              max(32, viewport.height() - (52 if show_bubble else 4)) / resolved.size[1])
         elif ratio == -1:
-            ratio = dpi * DRAW_SCALE * resolved.resource_scale * self.pet.options.size_percent / (100 * resolved.pixel_ratio)
+            ratio = dpi * desktop_ratio
+        bubble_top = 0
+        padding = 0
+        bubble_height = round(32 * dpi)
+        if show_bubble:
+            rows = visible_frame_rows(image)
+            visible_top = y + rows[0] * height / image.height() if rows else y
+            bubble_top = round((visible_top - resolved.bubble_gap / desktop_ratio) * ratio) - bubble_height
+            padding = max(0, -bubble_top + round(3 * dpi))
         anchor_y = resolved.baselines.get(asset)
         if anchor_y is None:
             anchor_y = resolved.seat_y if asset == "sit" and resolved.seat_y is not None else resolved.anchor[1]
-        canvas = QImage(max(1, round(resolved.size[0] * ratio)), max(1, round(resolved.size[1] * ratio)),
+        canvas = QImage(max(1, round(resolved.size[0] * ratio)),
+                        max(1, round(resolved.size[1] * ratio) + padding, bubble_top + padding + bubble_height if show_bubble else 0),
                         QImage.Format.Format_ARGB32_Premultiplied)
         if canvas.isNull():
             self.preview.setText("无法分配当前尺寸的预览")
@@ -907,7 +974,7 @@ class PetResourcesDialog(QDialog):
         canvas.fill(Qt.GlobalColor.transparent)
         painter = QPainter(canvas)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        bounds = QRectF(x * ratio, y * ratio, width * ratio, height * ratio)
+        bounds = QRectF(x * ratio, y * ratio + padding, width * ratio, height * ratio)
         if self.facing_choice.currentData() == -1:
             pivot = resolved.anchor[0] * ratio
             painter.translate(2 * pivot, 0)
@@ -917,8 +984,18 @@ class PetResourcesDialog(QDialog):
         pen = QPen(QColor(220, 40, 40))
         pen.setWidth(2)
         painter.setPen(pen)
-        line = round(anchor_y * ratio)
+        line = round(anchor_y * ratio) + padding
         painter.drawLine(0, line, canvas.width(), line)
+        if show_bubble:
+            bubble_width = min(canvas.width() - 4, round(140 * dpi))
+            if bubble_width > 0:
+                bubble = QRectF((canvas.width() - bubble_width) / 2, bubble_top + padding,
+                                bubble_width, bubble_height)
+                painter.setPen(QColor("#9d5966"))
+                painter.setBrush(QColor("#fff9f4"))
+                painter.drawRoundedRect(bubble, 7 * dpi, 7 * dpi)
+                painter.setPen(QColor("#282235"))
+                painter.drawText(bubble, Qt.AlignmentFlag.AlignCenter, "气泡预览")
         painter.end()
         pixmap = QPixmap.fromImage(canvas)
         pixmap.setDevicePixelRatio(dpi)

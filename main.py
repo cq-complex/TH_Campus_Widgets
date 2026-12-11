@@ -661,6 +661,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not hide the bedtime clock")
             preferences.show_countdown_current_time.setChecked(True)
             preferences.quota_enabled.setChecked(True)
+            if preferences.quota_provider.currentData() != "codex":
+                raise RuntimeError("Agent quota did not select the existing Codex provider")
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.apply_button.click()
@@ -1710,6 +1712,20 @@ def verify_pet_resource_store(app, window, preferences):
         if dialog.preview.pixmap().size().toTuple() != dialog.current_skin().size:
             raise RuntimeError("Companion 1:1 preview did not use the canvas's native pixel dimensions")
         dialog.step_preview(1)
+        if dialog.preview_frame.maximum() < 3 or dialog.preview_index != 2:
+            raise RuntimeError("The animation preview did not report or advance its frame position")
+        dialog.preview_slider.setValue(7)
+        dialog.seek_preview(7)
+        if dialog.preview_index != 7 or dialog.preview_frame.value() != 7:
+            raise RuntimeError("The preview slider did not select the requested frame")
+        dialog.preview_frame.setValue(3)
+        dialog.seek_preview(3)
+        if dialog.preview_index != 3 or dialog.preview_slider.value() != 3:
+            raise RuntimeError("The frame input did not seek backwards")
+        before_bubble = dialog.preview.pixmap().toImage()
+        dialog.preview_bubble.setChecked(True)
+        if dialog.preview.pixmap().toImage() == before_bubble:
+            raise RuntimeError("The speech bubble was missing from the animation preview")
     finally:
         dialog.deleteLater()
     store.delete_skin(key)

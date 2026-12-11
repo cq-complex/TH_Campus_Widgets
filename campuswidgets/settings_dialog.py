@@ -30,7 +30,7 @@ from .theme_rotation_dialog import ThemeRotationDialog
 from .typography import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 from .course_options import DurationInput
 from .todo import MAX_RECYCLE_HOURS
-from .widgets import WidgetOptions
+from .widgets import QUOTA_PROVIDERS, WidgetOptions
 
 
 class SettingsDialog(QDialog):
@@ -283,8 +283,12 @@ class SettingsDialog(QDialog):
         form.addRow(self.window_owner.copy_text("routine.wake_time"), self.wake_time)
         form.addRow(self.wake_greeting)
 
-        self.quota_enabled = QCheckBox("启用 Codex / ChatGPT Work 额度查询")
+        self.quota_enabled = QCheckBox("启用 Agent 额度查询")
         self.quota_enabled.setChecked(options.quota_enabled)
+        self.quota_provider = QComboBox()
+        for provider, (label, _) in QUOTA_PROVIDERS.items():
+            self.quota_provider.addItem(label, provider)
+        self.quota_provider.setCurrentIndex(self.quota_provider.findData(options.quota_provider))
         self.quota_overlay = QCheckBox("在右下角显示额度")
         self.quota_overlay.setChecked(options.quota_overlay)
         self.quota_interval = QSpinBox()
@@ -299,6 +303,7 @@ class SettingsDialog(QDialog):
         path_layout.addWidget(self.codex_path)
         path_layout.addWidget(self.command("浏览…", self.find_codex))
         form.addRow(self.quota_enabled)
+        form.addRow("额度提供商", self.quota_provider)
         form.addRow(self.quota_overlay)
         form.addRow("自动查询间隔", self.quota_interval)
         self.quota_threshold_inputs = {}
@@ -314,7 +319,7 @@ class SettingsDialog(QDialog):
                        self.wake_time, self.wake_greeting):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
-        for widget in (self.quota_overlay, self.quota_interval,
+        for widget in (self.quota_provider, self.quota_overlay, self.quota_interval,
                        *(editor for editor, _ in self.quota_threshold_inputs.values())):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
@@ -464,6 +469,7 @@ class SettingsDialog(QDialog):
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
+            quota_provider=self.quota_provider.currentData(),
             codex_path=self.codex_path.text().strip(),
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},
         )

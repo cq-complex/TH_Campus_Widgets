@@ -808,7 +808,7 @@ class CampusWindow(QWidget):
         if self.quota_tray_pending and not self.widgets.reader.pending:
             self.quota_tray_pending = False
             if self.tray.isVisible() and not self.fullscreen_silent:
-                self.tray.showMessage("Codex 额度", self.widgets.quota_result())
+                self.tray.showMessage(self.widgets.quota_title(), self.widgets.quota_result())
 
     def check_quota_pet_sample(self):
         reader = self.widgets.reader

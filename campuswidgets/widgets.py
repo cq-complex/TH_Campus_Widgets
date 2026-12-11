@@ -14,6 +14,9 @@ from .pomodoro import PROGRESS_MODES, PomodoroPanel
 from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder, pending_wake_greeting
 from .timetable import week_number
 
+DEFAULT_QUOTA_PROVIDER = "codex"
+QUOTA_PROVIDERS = {"codex": ("Codex / ChatGPT Work", QuotaReader)}
+
 
 @dataclass(frozen=True)
 class WidgetOptions:
@@ -25,6 +28,7 @@ class WidgetOptions:
     wake_greeting: bool = False
     wake_time: str = "07:00:00"
     quota_enabled: bool = False
+    quota_provider: str = DEFAULT_QUOTA_PROVIDER
     quota_overlay: bool = False
     quota_interval: int = 60
     quota_color_short: int = QUOTA_RESET_LEADS["5 小时"]
@@ -53,6 +57,8 @@ class WidgetOptions:
                 values[key] = getattr(cls, key)
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
+        if values["quota_provider"] not in QUOTA_PROVIDERS:
+            values["quota_provider"] = DEFAULT_QUOTA_PROVIDER
         for key in ("color", "pet"):
             for suffix, limit in (("short", QUOTA_WINDOW_SECONDS["5 小时"]), ("weekly", QUOTA_WINDOW_SECONDS["每周"])):
                 field = f"quota_{key}_{suffix}"
@@ -76,7 +82,7 @@ class WidgetsPanel(QWidget):
         self.last_check = None
         self.last_wake_greeting = None
         self.hidden_bedtime = None
-        self.reader = QuotaReader(self)
+        self.reader = QUOTA_PROVIDERS[self.options.quota_provider][1](self)
         self.attempted_quota_resets = {}
         self.reader.changed.connect(self.update_quota)
         self.timer = QTimer(self)
@@ -95,7 +101,7 @@ class WidgetsPanel(QWidget):
         self.sleep_status = self.description()
         sleep_layout.addWidget(self.sleep_status)
         layout.addWidget(self.sleep_box)
-        self.quota_box = QGroupBox("Codex / ChatGPT Work 共享额度")
+        self.quota_box = QGroupBox(self.quota_title())
         quota_layout = QVBoxLayout(self.quota_box)
         self.quota_status = self.description()
         self.quota_rings = QuotaRings()
@@ -120,11 +126,14 @@ class WidgetsPanel(QWidget):
     def refresh_visibility(self):
         self.sleep_box.setVisible(self.options.sleep_enabled)
         self.quota_box.setVisible(self.options.quota_enabled)
+        self.quota_box.setTitle(self.quota_title())
         self.pomodoro.setVisible(self.options.pomodoro_enabled)
         self.empty.setVisible(not (self.options.sleep_enabled or self.options.quota_enabled
                                    or self.options.pomodoro_enabled))
 
     def configure(self, options):
+        if options.quota_provider not in QUOTA_PROVIDERS:
+            options = replace(options, quota_provider=DEFAULT_QUOTA_PROVIDER)
         previous = self.options
         self.options = options
         self.pomodoro.progress_mode = options.pomodoro_progress_mode
@@ -138,7 +147,14 @@ class WidgetsPanel(QWidget):
             self.pomodoro.reset()
         else:
             self.pomodoro.update_clock()
-        if not options.quota_enabled or previous.codex_path != options.codex_path:
+        if previous.quota_provider != options.quota_provider:
+            self.reader.changed.disconnect(self.update_quota)
+            self.reader.clear()
+            self.reader.deleteLater()
+            self.reader = QUOTA_PROVIDERS[options.quota_provider][1](self)
+            self.reader.changed.connect(self.update_quota)
+            self.attempted_quota_resets.clear()
+        elif not options.quota_enabled or previous.codex_path != options.codex_path:
             self.attempted_quota_resets.clear()
             self.reader.clear()
         self.refresh_visibility()
@@ -183,6 +199,9 @@ class WidgetsPanel(QWidget):
         if self.reader.windows:
             return "\n".join(window.text() for window in self.reader.windows)
         return "尚未查询额度。"
+
+    def quota_title(self):
+        return f"Agent 额度 · {QUOTA_PROVIDERS[self.options.quota_provider][0]}"
 
     def update_quota(self):
         self.refresh_button.setEnabled(not self.reader.pending)
@@ -324,7 +343,7 @@ class WidgetsPanel(QWidget):
         if options.quota_enabled and options.quota_overlay:
             resets = [window.reset for window in self.reader.windows if window.reset and window.reset > now]
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
-            cards.append(dict(id=QUOTA_CARD_ID, name="Codex / ChatGPT Work 共享额度", due="",
+            cards.append(dict(id=QUOTA_CARD_ID, name=self.quota_title(), due="",
                               sort_due=next_reset, quota_text=self.quota_text(now), quota_green=self.quota_green,
                               quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(),
                               quota_pending=self.reader.pending))
