@@ -182,6 +182,17 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 logging.exception("Could not repair the startup entry")
         if smoke:
             settings.setValue("appearance", {"color": "green", "tone": "endfield_zhuangfangyi"})
+        if getattr(sys, "frozen", False) and not smoke and not compatibility:
+            from campuswidgets.legacy_pets import migrate_previous
+            from campuswidgets.pet_store import PetStore
+            old = Path(sys.executable).parent.parent / "0.23.9" / "CampusWidgets.exe"
+            if old.is_file() and not settings.value("pet/migrated024", False, type=bool):
+                try:
+                    migrate_previous(old, PetStore(Path(folder) / "pets"))
+                    settings.setValue("pet/migrated024", True)
+                except (OSError, ValueError):
+                    logging.exception("Companion migration incomplete")
+                    QMessageBox.warning(None, "桌宠迁移", "本地资源已保留。请在桌宠资源管理中检查并手动迁移。")
         window = CampusWindow(store, settings, startup, app_icon(), compatibility=compatibility,
                               pet_store=Path(folder) / "pets")
         if not smoke:
@@ -587,6 +598,25 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 verify_desktop_companion(app, window, preferences)
             verify_sleep_management(app, window)
             verify_nutrition(window)
+            from campuswidgets.activity_page import ActivityEditor
+            exercise = window.activity_page
+            editor = ActivityEditor(exercise, {})
+            editor.plan.setChecked(True)
+            row = exercise.store.save(editor.collect())
+            exercise.refresh()
+            exercise.setCurrentIndex(1)
+            exercise.setCurrentIndex(0)
+            if not exercise.chart.rowCount() or exercise.view.rowCount() != 1:
+                raise RuntimeError("Activity page did not refresh")
+            from unittest.mock import patch as activity_patch
+            with activity_patch.object(window, "notify") as notification:
+                exercise.notify("start", row["name"])
+                exercise.notify("rest")
+                exercise.notify("done", row["name"])
+                if notification.call_count != 3:
+                    raise RuntimeError("Missing activity notification")
+            exercise.store.delete(row)
+            exercise.refresh()
             verify_staged_settings(window)
             todo_id = store.todos.add("Smoke task")
             store.todos.add("Smoke child", todo_id)
@@ -1443,6 +1473,17 @@ def verify_desktop_companion(app, window, preferences):
     from campuswidgets.pet_dialog import crop_pet_thumbnail
 
     pet = window.desktop_pet
+    if getattr(sys, "frozen", False):
+        if pet.skins or pet.isVisible() or preferences.pet_skin.count():
+            raise RuntimeError("Unexpected bundled companion media")
+        old = Path(sys.executable).parent.parent / "0.23.9" / "CampusWidgets.exe"
+        if old.exists():
+            from campuswidgets.legacy_pets import migrate_previous
+            migrate_previous(old, pet.store)
+            pet.refresh_skins()
+            if len(pet.skins) != 7 or any(not s.sound.is_file() for s in pet.skins.values()):
+                raise RuntimeError("Legacy media unavailable after migration")
+        return
     if pet.isVisible() or preferences.pet_skin.count() != 7:
         raise RuntimeError("Desktop companion defaults or registered outfits were incorrect")
     verify_pet_gallery_and_changelog(window, preferences)

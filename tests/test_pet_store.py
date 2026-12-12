@@ -360,9 +360,19 @@ class LocalSkinTests(StoreTestCase):
 
         packaged = self.temp() / "themes"
         stage_runtime_themes(Path(__file__).resolve().parents[1] / "themes", packaged)
-        engine = ThemeEngine(packaged)
+        self.assertFalse(list(packaged.glob("*/*/pet")))
+        engine = ThemeEngine(Path(__file__).resolve().parents[1] / "themes")
         store = PetStore(self.temp() / "pets")
+        # Reproduce the previous cache-only package, without development WebMs.
+        from shutil import copy2
+        for skin in pet_skins(engine).values():
+            for source in skin.runtime_files():
+                target = packaged / source.relative_to(Path(__file__).resolve().parents[1] / "themes")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                copy2(source, target)
+        engine = ThemeEngine(packaged)
         before = pet_skins(engine)
+        self.assertTrue(before)
         for skin in before.values():
             store.migrate_builtin(skin, engine)
         self.assertFalse(store.pending_builtin(before))

@@ -49,6 +49,7 @@ from .theme_rotation import ThemeRotation
 from .timetable import week_number
 from .timeline_dialog import TimelineDialog
 from .sleep_page import SleepPage
+from .activity_page import ActivityPage
 from .nutrition_page import NutritionPage
 from .nutrition import MEALS, KINDS as KINDS_NUTRITION, TYPES as NUTRITION_TYPES
 from .todo_panel import TodoPanel
@@ -61,7 +62,7 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 PAGE_TABS = (
     ("courses", "课程"), ("events", "事件"), ("days", "倒数日"), ("todos", "todo.tab"),
-    ("widgets", "小部件"), ("sleep", "睡眠管理"), ("nutrition", "饮食健康"),
+    ("widgets", "小部件"), ("sleep", "睡眠管理"), ("nutrition", "饮食健康"), ("activity", "运动健康"),
 )
 PAGE_INDEX = {group: index for index, (group, _) in enumerate(PAGE_TABS)}
 TODO_PAGE = PAGE_INDEX["todos"]
@@ -602,6 +603,9 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.sleep_page)
         self.nutrition_page = NutritionPage(self)
         self.pages.addWidget(self.nutrition_page)
+        self.activity_page = ActivityPage(self)
+        self.pages.addWidget(self.activity_page)
+        self.widgets.pomodoro.break_started.connect(self.activity_page.on_break)
         self.widgets.pomodoro.break_started.connect(self.nutrition_page.break_reminder)
         footer = QHBoxLayout()
         self.record_buttons = []
@@ -711,7 +715,7 @@ class CampusWindow(QWidget):
         self.adaptive_dialog = None
         self.timeline_dialog = None
         self.adaptive_last_check = None
-        self.planning_constraint_providers = []
+        self.planning_constraint_providers = [self.store.activity.constraints]
         self.planning_suggestion_providers = []
         self.topmost_timer = QTimer(self, interval=3000)
         self.topmost_timer.timeout.connect(self.ensure_topmost)
@@ -753,6 +757,8 @@ class CampusWindow(QWidget):
             self.countdown_days.refresh(date.today())
         if index == SLEEP_PAGE:
             self.sleep_page.refresh()
+        if index == PAGE_INDEX["activity"]:
+            self.activity_page.refresh()
         if index == NUTRITION_PAGE:
             self.nutrition_page.refresh()
         for position, button in enumerate(self.tabs):
@@ -1337,6 +1343,7 @@ class CampusWindow(QWidget):
     def timeline_schedule(self, start, end):
         entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
                                         quota_windows=self.quota_windows(), include_departures=True)
+        entries.extend(self.store.activity.timeline(start, end))
         entries.extend(self.store.adaptive.timeline(start, end))
         config = self.nutrition_page.config
         active = {"meal"} if config["enabled"] else set()
@@ -1471,6 +1478,12 @@ class CampusWindow(QWidget):
         elif entry.kind == "course":
             self.load_terms(preferred=entry.term_id or "legacy")
             self.jump_to_schedule_day(entry.start.date(), entry.id)
+        elif entry.kind == "activity":
+            self.switch(PAGE_INDEX["activity"])
+            self.activity_page.setCurrentIndex(0)
+            for i, row in enumerate(self.activity_page.records):
+                if row["id"] == entry.id:
+                    self.activity_page.view.selectRow(i)
         elif entry.kind == "nutrition":
             self.switch(NUTRITION_PAGE)
             self.nutrition_page.refresh(entry.id)
@@ -2055,6 +2068,8 @@ class CampusWindow(QWidget):
             if self.perform(lambda: self.store.import_json(path)):
                 self.sleep_page.refresh()
                 self.nutrition_page.refresh()
+                self.activity_page.load_options()
+                self.activity_page.refresh()
 
     def import_html(self, *, parent=None):
         parent = parent or self
@@ -2120,6 +2135,7 @@ class CampusWindow(QWidget):
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
             self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
         self.sleep_page.tell_pet(now)
+        self.activity_page.tick(now)
         self.nutrition_page.tick(now)
         try:
             if self.reminder_action.isChecked():

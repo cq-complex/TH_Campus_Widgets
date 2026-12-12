@@ -15,6 +15,7 @@ from .event_options import (
 from .timetable import Timetable
 from .todo import TodoStore
 from .sleep_store import SleepStore
+from .activity import ActivityStore
 from .nutrition import NutritionStore, TYPES as NUTRITION_TYPES
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -243,6 +244,7 @@ class Store:
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
         self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
+        self.activity = ActivityStore(self.db, self._write_transaction, self._archive)
         self.nutrition = NutritionStore(self.db, self._write_transaction, self._archive)
         self.adaptive = AdaptiveStore(self.db, self._write_transaction, self.planning_task)
 
@@ -577,6 +579,8 @@ class Store:
                 for task in (record, *payload["children"]):
                     task["course_id"] = self.timetable.catalog.resolve(task["course_id"], preserve_unknown=True)
                 self.todos.restore(record, payload["children"])
+            elif kind == "activity":
+                self.activity.save(record, insert=True)
             elif kind in NUTRITION_TYPES:
                 self.nutrition.restore(kind, record)
             elif kind in ("sleep", "sleep_daily"):
@@ -645,6 +649,8 @@ class Store:
                                    show_on_desktop=row.get("show_on_desktop", False), repeat=row.get("repeat"))
             if "sleep" in payload:
                 self.sleep.import_data(payload["sleep"])
+            if "activity" in payload:
+                self.activity.import_data(payload["activity"])
             if "nutrition" in payload:
                 self.nutrition.import_data(payload["nutrition"])
         return len(records["courses"]), len(records["events"])
@@ -659,6 +665,7 @@ class Store:
         sleep = self.sleep.export()
         if any(sleep.values()):
             payload["sleep"] = sleep
+        payload["activity"] = self.activity.export()
         payload["nutrition"] = self.nutrition.export()
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

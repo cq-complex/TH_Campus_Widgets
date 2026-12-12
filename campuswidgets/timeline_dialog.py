@@ -156,7 +156,7 @@ class TimelineView(QGraphicsView):
             height = max(metrics.height() + 3, self.y(lane.finish) - y - 2)
             available = max(1, column_width - 5)
             color = QColor({"course": colors["accent"], "todo": "#459f82",
-                            "departure": "#ce8840", "nutrition": "#45986d", "sleep_plan": "#7561b0", "sleep_actual": "#367eb5", "quota": "#41a677",
+                            "departure": "#ce8840", "activity": "#238598", "nutrition": "#45986d", "sleep_plan": "#7561b0", "sleep_actual": "#367eb5", "quota": "#41a677",
                             "plan_auto": "#5273cb", "plan_manual": "#b97242", "plan_actual": "#438c62"}.get(
                 entry.kind, "#b46ed3" if entry.end else "#df974b"))
             interval = entry.end is not None

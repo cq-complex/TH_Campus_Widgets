@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from campuswidgets import __version__
-from campuswidgets.pet_assets import pet_skins
 from campuswidgets.theme_engine import ThemeEngine
 from campuswidgets.theme_engine.validate import validate
 
@@ -22,13 +21,7 @@ def stage_runtime_themes(source, target):
         return excluded.intersection(names)
 
     shutil.copytree(source, target, ignore=ignore)
-    skins = pet_skins(ThemeEngine(source, strict=True)).values()
-    files = dict.fromkeys(item for skin in skins for item in skin.runtime_files())
-    for item in files:
-        destination = target / item.relative_to(source)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(item, destination)
-    pet_skins(ThemeEngine(target, strict=True), strict=True, verify_sources=False)
+    ThemeEngine(target, strict=True)
 
 
 def main():
@@ -67,7 +60,7 @@ VSVersionInfo(
             [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
              "--windowed", "--name", "CampusWidgets", "--distpath", args.distpath,
              "--version-file", str(version_file), "--manifest", "windows.manifest",
-             "--add-data", f"{runtime}:themes", "--add-data", f"{project / 'CHANGELOG.md'}:.", "main.py"],
+             "--add-data", f"{project / 'campuswidgets/legacy_pet_index.json'}:campuswidgets", "--add-data", f"{runtime}:themes", "--add-data", f"{project / 'CHANGELOG.md'}:.", "main.py"],
             cwd=project, env=env,
         )
 

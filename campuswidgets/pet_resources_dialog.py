@@ -234,9 +234,11 @@ class PetResourcesDialog(QDialog):
         page = QWidget()
         outer = QVBoxLayout(page)
         bar = QHBoxLayout()
-        for label, callback in (("导入素材…", self.choose_import), ("迁移内置素材…", self.migrate_builtin),
+        for label, callback in (("导入素材…", self.choose_import), ("从旧版 EXE 迁移…", self.from_previous), ("迁移内置素材…", self.migrate_builtin),
                                 ("导出到…", self.export_selected), ("重建动画缓存", self.rebuild_selected),
                                 ("清理动画缓存", self.clean_selected), ("删除素材", self.delete_selected)):
+            if label == "迁移内置素材…" and not pet_skins(ENGINE):
+                continue
             button = QPushButton(label)
             button.setAutoDefault(False)
             button.clicked.connect(callback)
@@ -417,6 +419,16 @@ class PetResourcesDialog(QDialog):
             self.after_change(f"{deferred} 套素材等待生成动画缓存。" if deferred else "")
 
     # -------------------------------------------------------------- migration
+    def from_previous(self):
+        from .legacy_pets import migrate_previous
+        path = QFileDialog.getOpenFileName(self, "选择 0.23.9 原版程序（保留现有资源）", "", "*.exe")[0]
+        if path:
+            try:
+                count = migrate_previous(path, self.store)
+                self.after_change(f"已验证 {count} 套旧版桌宠。")
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "旧版迁移", str(error))
+
     def migrate_builtin(self):
         pending = self.store.pending_builtin(pet_skins(ENGINE))
         if not pending:

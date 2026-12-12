@@ -1,0 +1,415 @@
+{
+ "arknights/amiya/pet/amiya/base/default.png": [
+  46056848,
+  146225,
+  156153,
+  1,
+  "fda60353519280583a4490479a0b765172d6cfe2f34e77bffa93843ddbf251dc"
+ ],
+ "arknights/amiya/pet/amiya/base/dialogue.json": [
+  46203073,
+  992,
+  2255,
+  1,
+  "e587baf3573f9c4d11c0ec73da179f98fa661f01225b71c42bac53173fd647ba"
+ ],
+ "arknights/amiya/pet/amiya/base/interact.wav": [
+  46204065,
+  90738,
+  153950,
+  1,
+  "4a4a2141e19604317f9ec5881d0e988b9b10305a0d9fce4072d35d1d9b783aaa"
+ ],
+ "arknights/amiya/pet/amiya/base/render/interact.webp": [
+  46294803,
+  977327,
+  977030,
+  1,
+  "b4d79e1a7d4d80923dd5b8ff4b4db63e1de4d20a646d6e834b1f3705bb235ed9"
+ ],
+ "arknights/amiya/pet/amiya/base/render/manifest.json": [
+  47272130,
+  659,
+  1344,
+  1,
+  "01ca5cb1078f9682564c3976143a0ddc44c2f05fa6dcaf317e6f2efa2c776bb1"
+ ],
+ "arknights/amiya/pet/amiya/base/render/move.webp": [
+  47272789,
+  1059366,
+  1059046,
+  1,
+  "61bdebc3f843488768208563d437ef3051ec4c004006ed595726844e4ea78250"
+ ],
+ "arknights/amiya/pet/amiya/base/render/relax.webp": [
+  48332155,
+  959716,
+  959424,
+  1,
+  "c2f5c0b9a86fd837f9800c7c2be9337435a1c89636c8ff4a15eeea232ba513fe"
+ ],
+ "arknights/amiya/pet/amiya/base/render/sit.webp": [
+  49291871,
+  6858770,
+  6856694,
+  1,
+  "d523e9fa27af704347e0ba24e286933d6e400a72c14d670763aeec7e316f643b"
+ ],
+ "arknights/amiya/pet/amiya/base/render/sleep.webp": [
+  56150641,
+  2101490,
+  2100882,
+  1,
+  "51e0728f5f92df24dd161d4806a6c39cf00f32b96065c99788586e6543a62c8d"
+ ],
+ "arknights/amiya/pet/amiya/base_guard/dialogue.json": [
+  58252131,
+  1064,
+  2326,
+  1,
+  "859f7116ae368a6392935ee039bd1b2cd4e7d2895e0d127aec9294a9240d1eb4"
+ ],
+ "arknights/amiya/pet/amiya/base_guard/interact.wav": [
+  58253195,
+  151925,
+  229782,
+  1,
+  "72b7dc79d0e8221863e1d7ef425296762361bb32751b9a0e58eb13ff76b46e72"
+ ],
+ "arknights/amiya/pet/amiya/base_medic/dialogue.json": [
+  58405120,
+  1117,
+  2454,
+  1,
+  "da247b67798b2f86aef248c027ca5504eb0b17afe3568b0d2bffa39f6f54e434"
+ ],
+ "arknights/amiya/pet/amiya/base_medic/interact.wav": [
+  58406237,
+  85893,
+  122690,
+  1,
+  "31b417cd1621500e477943b693915525b46a3ec5f878f341fa8d833774cfabd7"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/default.png": [
+  58492130,
+  194280,
+  205208,
+  1,
+  "a49a17cd6401398f1263b8eadc2f1e6fffdf9d2b4a3c3ee04712ec253da264c9"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/interact.webp": [
+  58686410,
+  5450609,
+  5448958,
+  1,
+  "05870849603a02823b1b609b6f031760da0f81f59e4d009c54610d501fae4931"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/manifest.json": [
+  64137019,
+  753,
+  1580,
+  1,
+  "89072af7c3c5cc57ac53ab1cba3ded196ea30a9e81bb49ae922ed1139c4f07e0"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/move.webp": [
+  64137772,
+  1864700,
+  1864124,
+  1,
+  "5783b3bef9be909f1a73932ac5b018446dc804faf9fd266cdf418b964981f03d"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/relax.webp": [
+  66002472,
+  4918791,
+  4917320,
+  1,
+  "f2d48e80863521a96984b5f97b7f9d6a5db18f3b6d980c4e0cdb4483b1febe59"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/sit.webp": [
+  70921263,
+  4619999,
+  4618588,
+  1,
+  "e4de8fceb33d14fde6e90d8a16769dfa32f31f05347e5a40d3d783238e2a7be1"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/sleep.webp": [
+  75541262,
+  5565286,
+  5563590,
+  1,
+  "674b1b7bb1b2fae0b89e1fb17692018bf0fd925c1368a90ceed21c15cb93b6ab"
+ ],
+ "arknights/amiya/pet/amiya/medic__solo_around_the_world/render/special.webp": [
+  81106548,
+  23694776,
+  23697006,
+  1,
+  "49745006822626350bb5a1012e682b1d0f2c0fd8df92d79d581d1d808f3e1ef2"
+ ],
+ "arknights/angelina/pet/angelina/base/dialogue.json": [
+  104876212,
+  1113,
+  2194,
+  1,
+  "e6b44f413850122588b51a1b3e4ff09d73a4320e3971cafa16ad0029c795dc8a"
+ ],
+ "arknights/angelina/pet/angelina/base/interact.wav": [
+  104877325,
+  39368,
+  65936,
+  1,
+  "a5636f585a0f5d4281c54432bb3125e47b85c1d230b3319bf72f337645d04512"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/default.png": [
+  104916693,
+  179891,
+  190535,
+  1,
+  "d002e8449fd9cb0e0612068beb1223f11a620de3343823edc07928f8623cfbad"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/interact.webp": [
+  105096584,
+  2175599,
+  2174928,
+  1,
+  "9781a943c9bf11119d30ffb6475d22504bee0edd1041bd3a204f66ebd87593bc"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/manifest.json": [
+  107272183,
+  745,
+  1552,
+  1,
+  "7764673eb7b68df7f9802753c478523cdc894bb41bbafeb37f3b09299be2963d"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/move.webp": [
+  107272928,
+  1649365,
+  1648854,
+  1,
+  "00b81581e3dad48983212c9d44b99c2ccfaf384f53e9c277aa4366549cb8ddcd"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/relax.webp": [
+  108922293,
+  9327361,
+  9324520,
+  1,
+  "165f05cce4d2f995400fa5283e3064f3897ec5942a191125e2e76879cfb4ec65"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/sit.webp": [
+  118249654,
+  3277490,
+  3276484,
+  1,
+  "0e5e73c0b35b6fe99e42335905c9c23d9b8b800a6987c22776c70c220ef7ac68"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/sleep.webp": [
+  121527144,
+  8939555,
+  8936834,
+  1,
+  "b550d7b8b6f205f18a1406e7af3a2b2dda0a0ec3332d87e0f0a30e9a9a6a2358"
+ ],
+ "arknights/angelina/pet/angelina/summer_flower_fa017/render/special.webp": [
+  130466699,
+  13766417,
+  13762226,
+  1,
+  "a8f298ec874149f0ba9917ddd6e971f4ab4de5526d28d201efb8d15009da5019"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/default.png": [
+  144233116,
+  259953,
+  269853,
+  1,
+  "fa978b272668bc5b3987ccf9ea93d843b4f5fef1c69ed1c888e7ae34fbc87d6b"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/dialogue.json": [
+  144493069,
+  1176,
+  2349,
+  1,
+  "11ecb0f04b009d9ed7c9d26d78d7cf9efed32e90efb1b65c1efdb944750b8609"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/interact.wav": [
+  144494245,
+  49234,
+  63548,
+  1,
+  "ac1d43f8683b4c434c110c0274dbdfb3cf0580f008c140e1c20e38a137d0ffa2"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/interact.webp": [
+  144543479,
+  7242620,
+  7240414,
+  1,
+  "777cd1ee936408847fe08f25683e90fec9d87777f722eaeca863c38848a724a1"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/manifest.json": [
+  151786099,
+  659,
+  1344,
+  1,
+  "1c0b6de2e229421f9a9c29fa96c4003e0a0c43a20a1ad45ce40a8fce3af2aca2"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/move.webp": [
+  151786758,
+  1990183,
+  1989572,
+  1,
+  "6e103292daaeba6269a1c6caab66e154689c6f959b56a7f93876738be0656067"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/relax.webp": [
+  153776941,
+  7427597,
+  7425344,
+  1,
+  "b3f64dd087d290e1727944c18f28846b5c948d468e460c0d8bb02ddcca59b873"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/sit.webp": [
+  161204538,
+  4401898,
+  4400552,
+  1,
+  "fbce25f0ee04a3e7c84d45ef932499596ce5421a4445beab666ef3af76795a81"
+ ],
+ "arknights/angelina/pet/angelina_the_mellow_wish/base/render/sleep.webp": [
+  165606436,
+  3615040,
+  3613934,
+  1,
+  "2ac5533dae070aa27f1f377fdca08f1bc719dbc2b4deb26c446b3d2728accd64"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/default.png": [
+  170591749,
+  185897,
+  195854,
+  1,
+  "46a01ec7057a79060092186145f51b64cb7330934b7ad1dd0b13b42cde482382"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/dialogue.json": [
+  170777646,
+  1128,
+  2244,
+  1,
+  "4248a2261e6bcbe7b1452cc7a599565f00444ca5cca65376f4a608f539e30773"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/interact.wav": [
+  170778774,
+  72893,
+  82952,
+  1,
+  "78d7374d3c3045222dbd31aec17447615efcd910ed0a103eae03a0c7f86b721d"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/interact.webp": [
+  170851667,
+  2920250,
+  2919360,
+  1,
+  "a2dd7b01fa561afa33ea7556179464e4c6adcc659ff089dd9db98391a325e26b"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/manifest.json": [
+  173771917,
+  660,
+  1344,
+  1,
+  "013ee4b5a76e5867ae4b5a5be97263ffea1d327d4a8a088fb15aee5230c07822"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/move.webp": [
+  173772577,
+  2001290,
+  2000688,
+  1,
+  "bf839d1287373d6970007cff80012eed8e5bb840d63c74896c05e53a85ee0f1c"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/relax.webp": [
+  175773867,
+  7145670,
+  7143494,
+  1,
+  "f20a350786b15778ae86370f00ca25c4fb388eab069e3f1eb842ebbcc04219d9"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/sit.webp": [
+  182919537,
+  2479435,
+  2478674,
+  1,
+  "1b5c86584b545aed98804f87ceef45744e371c5187d890f494d06a96cfb2fca4"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/base/render/sleep.webp": [
+  185398972,
+  2381984,
+  2381276,
+  1,
+  "f0f191758010fda863a620bb3b14c735da8fc6c21a4cb99481c111530984982e"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/default.png": [
+  187780956,
+  210343,
+  220317,
+  1,
+  "fb7ea0b8ea8a2658624dc3807c56ca60208cc1adab959795b7cb541692724cd6"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/dialogue.json": [
+  187991299,
+  1196,
+  2316,
+  1,
+  "220bdc43520c30f803b06ad23ec16ff53ec83c8cce305204b93438343757761b"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/interact.wav": [
+  187992495,
+  466206,
+  525766,
+  1,
+  "b97ad417ff50f6887f2c4e57735bdf3506f204a6076262cd5d493c6eb6eac817"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/interact.webp": [
+  188458701,
+  4318687,
+  4317366,
+  1,
+  "48a67925dfaf64cfcf0cde70353575a63e3420d14e3e5c96edfd9042e99eed6a"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/manifest.json": [
+  192777388,
+  747,
+  1552,
+  1,
+  "96e4670c3e5791f0067f6076c175b67be9ead3a83c05e33fe9cbe08c421ec121"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/move.webp": [
+  192778135,
+  5898817,
+  5897016,
+  1,
+  "3bec062c0e583b2954b3435f192be9eb197c6533d32bdd67fb6f95132c575ffc"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/relax.webp": [
+  198676952,
+  4778615,
+  4777154,
+  1,
+  "f9fe1c6cc2fe6aba96af9d22451a3122028fe420bd2b7a626327d40a384b6d75"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/sit.webp": [
+  203455567,
+  2828320,
+  2827454,
+  1,
+  "2bc351e41e9ab7220a90fbb0a60484030ada5e29fc074b6083feea99db0dfc74"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/sleep.webp": [
+  206283887,
+  2858550,
+  2857674,
+  1,
+  "33e3daa7bf38c57d51c4a7fae839beab28fcb8ab84b46d89914e3b9c06e293c8"
+ ],
+ "arknights/exusiai/pet/exusiai_the_new_covenant/the_legend_seeker/render/special.webp": [
+  209142437,
+  30848388,
+  30839570,
+  1,
+  "14a262996d46909fedcc0c853546cbf9b8a302d058477e54117f262bfd1d6e65"
+ ]
+}
