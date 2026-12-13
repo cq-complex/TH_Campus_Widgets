@@ -9,13 +9,18 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 from .theme_engine import ACCENTS, ENGINE, text
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
+from .online_quota import BalanceReader, PlanReader, tariff
 from .quota import QUOTA_NOT_STARTED, QUOTA_RESET_LEADS, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
 from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder, pending_wake_greeting
 from .timetable import week_number
 
 DEFAULT_QUOTA_PROVIDER = "codex"
-QUOTA_PROVIDERS = {"codex": ("Codex / ChatGPT Work", QuotaReader)}
+QUOTA_PROVIDERS = {
+    "codex": ("Codex / ChatGPT Work", QuotaReader),
+    "deepseek": ("DeepSeek API / Harness", BalanceReader),
+    "zcode": ("ZCode · 智谱 Coding Plan", PlanReader),
+}
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,7 @@ class WidgetOptions:
 
 class WidgetsPanel(QWidget):
     changed = Signal()
+    quota_changed = Signal()
 
     def __init__(self, settings, parent=None, *, store):
         super().__init__(parent)
@@ -154,6 +160,7 @@ class WidgetsPanel(QWidget):
             self.reader = QUOTA_PROVIDERS[options.quota_provider][1](self)
             self.reader.changed.connect(self.update_quota)
             self.attempted_quota_resets.clear()
+            self.update_quota()
         elif not options.quota_enabled or previous.codex_path != options.codex_path:
             self.attempted_quota_resets.clear()
             self.reader.clear()
@@ -175,7 +182,7 @@ class WidgetsPanel(QWidget):
         self.timer.stop()
         self.reader.blockSignals(True)
         self.reader.clear()
-        if self.reader.process.state() != QProcess.ProcessState.NotRunning:
+        if isinstance(self.reader, QuotaReader) and self.reader.process.state() != QProcess.ProcessState.NotRunning:
             self.reader.process.waitForFinished(1000)
 
     def refresh_quota(self):
@@ -194,6 +201,8 @@ class WidgetsPanel(QWidget):
         self.reader.refresh(self.options.codex_path, automatic=automatic)
 
     def quota_result(self):
+        if isinstance(self.reader, BalanceReader):
+            return self.quota_text(datetime.now())
         if self.reader.status:
             return self.reader.status
         if self.reader.windows:
@@ -206,10 +215,16 @@ class WidgetsPanel(QWidget):
     def update_quota(self):
         self.refresh_button.setEnabled(not self.reader.pending)
         self.render_quota(datetime.now())
+        self.quota_changed.emit()
         self.changed.emit()
 
     def quota_text(self, now):
         reader = self.reader
+        if isinstance(reader, BalanceReader):
+            peak, period = tariff(now)
+            note = text(self.tone, "quota.peak" if peak else "quota.valley")
+            stamp = f"上次成功查询 {reader.updated:%m-%d %H:%M:%S}" if reader.updated else ""
+            return "\n".join(filter(None, (period, reader.balance, stamp, reader.status, note)))
         unavailable = self.sleep_copy()[2]
         if not reader.windows:
             return "\n".join(filter(None, (reader.status, unavailable)))
@@ -246,6 +261,7 @@ class WidgetsPanel(QWidget):
         return {window.label: window.remaining for window in self.reader.windows}
 
     def render_quota(self, now):
+        self.quota_rings.setVisible(not isinstance(self.reader, BalanceReader))
         self.quota_rings.update_values(self.quota_remaining())
         self.quota_status.setText(self.quota_text(now))
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
@@ -345,7 +361,7 @@ class WidgetsPanel(QWidget):
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
             cards.append(dict(id=QUOTA_CARD_ID, name=self.quota_title(), due="",
                               sort_due=next_reset, quota_text=self.quota_text(now), quota_green=self.quota_green,
-                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(),
+                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(), show_rings=not isinstance(self.reader, BalanceReader),
                               quota_pending=self.reader.pending))
         return cards
 

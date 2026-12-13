@@ -406,6 +406,7 @@ class CountdownCard(QFrame):
             self.note.setText(event["quota_text"])
             self.note.show()
             self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"])
+            self.quota_rings.setVisible(event.get("show_rings", True))
             self.quota_rings.update_values(event["quota_remaining"])
             return
         self.quota_countdown.hide()

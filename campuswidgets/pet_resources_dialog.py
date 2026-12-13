@@ -555,7 +555,8 @@ class PetResourcesDialog(QDialog):
             users = [other.id for other in self.store.dependents(record.id)]
             if users:
                 notes.append(f"{record.id} 被 {', '.join(users)} 作为回退素材使用")
-            if record.id == self.pet.options.skin_id:
+            if record.id == self.pet.options.skin_id or any(
+                    p.options.skin_id == record.id for p in getattr(self.pet, "companions", ())):
                 notes.append(f"{record.id} 是当前桌宠，删除后桌宠会停用")
         answer = QMessageBox.question(
             self, "删除本地素材",

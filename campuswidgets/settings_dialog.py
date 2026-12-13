@@ -203,7 +203,7 @@ class SettingsDialog(QDialog):
         widgets_tab = self.tabs.count()
         widgets = self.page("小部件")
         self.widget_settings(widgets, window.widgets.options)
-        pet_tab = self.tabs.count()
+        self.pet_tab = pet_tab = self.tabs.count()
         pet = self.page("桌面助手")
         self.pet_settings(pet, window.desktop_pet)
 
@@ -315,6 +315,20 @@ class SettingsDialog(QDialog):
                 self.quota_threshold_inputs[field] = (threshold, hours * 3600)
                 form.addRow(f"{label}额度 · 重置前{purpose}", threshold)
         form.addRow("Codex 程序", executable)
+        hint = QLabel(wordWrap=True)
+        form.insertRow(form.getWidgetPosition(self.quota_provider)[0] + 1, hint)
+
+        def provider_changed():
+            provider = self.quota_provider.currentData()
+            hint.setText({"deepseek": "设置环境变量 DEEPSEEK_API_KEY 后重启，查询同一账户的 API 余额。",
+                          "zcode": "设置环境变量 ZHIPUAI_API_KEY 后重启，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
+            hint.setVisible(provider != "codex")
+            form.setRowVisible(executable, provider == "codex")
+            for editor, _ in self.quota_threshold_inputs.values():
+                form.setRowVisible(editor, provider != "deepseek")
+
+        self.quota_provider.currentIndexChanged.connect(provider_changed)
+        provider_changed()
         for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
                        self.wake_time, self.wake_greeting):
             widget.setEnabled(options.sleep_enabled)
@@ -328,7 +342,7 @@ class SettingsDialog(QDialog):
         self.quota_refresh_button = self.command("立即刷新查询一次额度", self.window_owner.widgets.refresh_quota_once)
         form.addRow(self.quota_refresh_button)
         form.addRow(self.quota_result)
-        self.window_owner.widgets.reader.changed.connect(self.sync_quota_result)
+        self.window_owner.widgets.quota_changed.connect(self.sync_quota_result)
         self.sync_quota_result()
 
     def pet_settings(self, form, pet):
@@ -342,6 +356,7 @@ class SettingsDialog(QDialog):
         self.pet_browser = self.command("浏览桌宠…", self.show_pets)
         self.pet_browser.setEnabled(bool(pet.skins))
         form.addRow(self.pet_browser)
+        form.addRow(self.command("添加所选桌宠（可重复）", self.add_companion))
         self.pet_resources = self.command("桌宠资源管理…", self.show_pet_resources)
         form.addRow(self.pet_resources)
         self.pet_size = QSpinBox(minimum=MIN_PET_SIZE, maximum=MAX_PET_SIZE, value=options.size_percent, suffix="%")
@@ -426,7 +441,13 @@ class SettingsDialog(QDialog):
         pet.options_changed.connect(self.sync_pet_options)
         refresh_skin()
 
+    def add_companion(self):
+        owner = self.window_owner
+        owner.add_companion(self.pet_skin.currentData())
+        self.pet_skin.setCurrentIndex(self.pet_skin.findData(owner.desktop_pet.options.skin_id))
+
     def sync_pet_options(self, options):
+        self.pet_skin.setCurrentIndex(self.pet_skin.findData(options.skin_id))
         self.pet_enabled.setChecked(options.enabled)
         self.pet_size.setValue(options.size_percent)
         self.pet_display_mode.setCurrentIndex(1 + int(options.floating_animated) if options.floating else 0)

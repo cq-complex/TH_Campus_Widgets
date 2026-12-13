@@ -767,6 +767,16 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             overlay.cards[QUOTA_CARD_ID].close_button.click()
             if window.widgets.options.quota_overlay or not window.widgets.options.quota_enabled:
                 raise RuntimeError("Smoke test could not hide just the quota overlay")
+            from dataclasses import replace as replace_options
+            from unittest.mock import patch as temporary_patch
+            saved_options = window.widgets.options
+            with temporary_patch.dict("os.environ", DEEPSEEK_API_KEY="", ZHIPUAI_API_KEY=""):
+                for provider, expected in (("deepseek", "北京时间"), ("zcode", "ZHIPUAI_API_KEY")):
+                    preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData(provider))
+                    window.widgets.configure(replace_options(saved_options, quota_provider=provider))
+                    if expected not in window.widgets.quota_status.text():
+                        raise RuntimeError("Quota provider selection did not refresh the card")
+                preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData("codex"))
             window.widgets.configure(WidgetOptions())
             window.switch(0)
             if list(preferences.retention_parts) != ["months", "days", "hours", "minutes", "seconds"]:
@@ -1635,6 +1645,18 @@ def verify_pet_gallery_and_changelog(window, preferences):
         preferences.show_pets()
         if not preferences.pet_enabled.isChecked() or not pet.options.enabled:
             raise RuntimeError("Reapplying the same pet did not override a pending disable")
+        for key in (base, summer):
+            preferences.pet_skin.setCurrentIndex(preferences.pet_skin.findData(key))
+            preferences.add_companion()
+        if [p.options.skin_id for p in window.extra_pets] != [base, summer]:
+            raise RuntimeError("Companion lineup mismatch")
+        window.extra_pets[0].remove_requested.emit()
+        pet.remove_requested.emit()
+        if window.extra_pets or pet.options.skin_id != summer or not pet.options.enabled:
+            raise RuntimeError("Companion promotion failed")
+        pet.remove_requested.emit()
+        if pet.options.enabled:
+            raise RuntimeError("Last companion remained enabled")
     finally:
         window.exec_dialog = original_exec
         pet.configure(original_options)

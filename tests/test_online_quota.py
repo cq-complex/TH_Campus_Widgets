@@ -1,0 +1,26 @@
+import unittest
+from datetime import datetime, timezone
+from campuswidgets.online_quota import BEIJING, parse_balance, parse_plan, tariff
+
+
+class OnlineQuotaTests(unittest.TestCase):
+    def test_beijing(self):
+        for hour in range(24):
+            now = datetime(2026, 12, 14, hour, tzinfo=BEIJING)
+            self.assertEqual(tariff(now.astimezone(timezone.utc))[0], 9 <= hour < 12 or 14 <= hour < 18)
+        for day in ((2026, 12, 13), (2027, 2, 8)):
+            self.assertFalse(tariff(datetime(*day, 10, tzinfo=BEIJING))[0])
+
+    def test_balance(self):
+        row = dict(currency='CNY', total_balance='12.30', granted_balance='1', topped_up_balance='11.30')
+        self.assertIn('12.30 CNY', parse_balance(dict(is_available=True, balance_infos=[row])))
+        with self.assertRaises(ValueError):
+            parse_balance(dict(is_available=False, balance_infos=[]))
+
+    def test_plan(self):
+        row = dict(type='TOKENS_LIMIT', unit=3, number=5, percentage=27, nextResetTime=1800000000000)
+        result = parse_plan(dict(data=dict(limits=[row, dict(row, unit=6, percentage=100), dict(row, type='TIME_LIMIT')])))
+        self.assertEqual([w.remaining for w in result], [73, 0])
+        self.assertEqual(result[0].reset.timestamp(), 1800000000)
+        with self.assertRaises(ValueError):
+            parse_plan(dict(data=dict(limits=[])))

@@ -1,3 +1,4 @@
+from dataclasses import replace
 import logging
 import sqlite3
 from datetime import date, datetime, time, timedelta
@@ -572,6 +573,7 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.todo)
         self.tabs[TODO_PAGE].setProperty("tone_dynamic", True)
         self.widgets = WidgetsPanel(settings, self, store=store)
+        self.extra_pets = []
         self.desktop_pet = DesktopPet(
             settings, lambda: self.widgets.options, self.screen,
             lambda: self.countdown_overlay.frameGeometry() if self.countdown_overlay.isVisible() else None,
@@ -590,9 +592,10 @@ class CampusWindow(QWidget):
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
         self.quota_tray_pending = False
-        self.quota_pet_state = settings.value("quota/pet_notices", {})
-        self.widgets.reader.changed.connect(self.show_tray_quota_result)
-        self.widgets.reader.changed.connect(self.check_quota_pet_sample)
+        self.quota_provider = self.widgets.options.quota_provider
+        self.quota_pet_state = settings.value(self.notice_key(), {})
+        self.widgets.quota_changed.connect(self.show_tray_quota_result)
+        self.widgets.quota_changed.connect(self.check_quota_pet_sample)
         self.widgets_scroll = QScrollArea()
         self.widgets_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.widgets_scroll.setWidgetResizable(True)
@@ -730,15 +733,79 @@ class CampusWindow(QWidget):
         self.countdown_overlay.geometry_changed.connect(self.place_reminder_popup, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.notice_requested.connect(self.show_reminder_popup)
         self.countdown_overlay.selector.popup_opened.connect(self.apply_overlay_order_on_show)
-        self.desktop_pet.surface_shown.connect(
-            lambda: self.ensure_desktop_pet_topmost(force=self.settings.value("pet/topmost_mode", "full") == "normal"),
-            Qt.ConnectionType.QueuedConnection)
+        self.bind_pet(self.desktop_pet)
+        self.desktop_pet.companions = self.extra_pets
+        self.desktop_pet.options_changed.connect(self.sync_extra_pets)
+        self.desktop_pet.resources_updated.connect(lambda: self.sync_extra_pets(self.desktop_pet.options))
+        for key in settings.value("pet/companions", [], type=list):
+            if isinstance(key, str):
+                self.add_companion(key, restoring=True)
         QApplication.instance().aboutToQuit.connect(self.prepare_shutdown)
         if self.window_order and self.auto_topmost_action.isChecked():
             self.start_topmost_checks()
+
         self.widgets.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
         QTimer.singleShot(0, self.widgets.start)
         QTimer.singleShot(0, self.tick)
+
+    def bind_pet(self, pet):
+        pet.open_main.connect(self.reveal)
+        pet.open_settings.connect(lambda: self.show_settings(pets=True))
+        pet.apply_theme.connect(self.apply_pet_theme)
+        pet.remove_requested.connect(lambda: self.remove_companion(pet))
+        pet.surface_shown.connect(
+            lambda: self.ensure_desktop_pet_topmost(force=self.settings.value("pet/topmost_mode", "full") == "normal"),
+            Qt.ConnectionType.QueuedConnection)
+
+    def apply_pet_theme(self, key):
+        if key in PRESETS:
+            _, color, tone = PRESETS[key]
+            self.set_appearance(color, tone)
+
+    def add_companion(self, key, *, restoring=False):
+        primary = self.desktop_pet
+        if not restoring:
+            if key not in primary.skins:
+                return
+            if not primary.options.enabled:
+                primary.configure(replace(primary.options, enabled=True, skin_id=key))
+                return
+        slot = next(i for i in range(1, len(self.extra_pets) + 2)
+                    if all(p.slot != i for p in self.extra_pets))
+        pet = DesktopPet(self.settings, primary.routine, self.screen, primary.obstacle,
+                         primary.platform_rectangles, platform_frame=primary.platform_frame,
+                         agenda=primary.agenda, store=self.pet_store, primary=primary, slot=slot)
+        self.bind_pet(pet)
+        self.extra_pets.append(pet)
+        pet.set_fullscreen_silent(primary.fullscreen_silent)
+        pet.configure(replace(primary.options, skin_id=key), persist=False)
+        if not restoring:
+            self.save_companions()
+
+    def save_companions(self):
+        self.settings.setValue("pet/companions", [p.options.skin_id for p in self.extra_pets])
+        self.settings.sync()
+
+    def sync_extra_pets(self, options):
+        for pet in self.extra_pets:
+            pet.skins = self.desktop_pet.skins
+            pet.configure(replace(options, skin_id=pet.options.skin_id), persist=False)
+
+    def remove_companion(self, pet):
+        primary = self.desktop_pet
+        if pet is primary:
+            pet = next((p for p in self.extra_pets if p.options.enabled), None)
+            if pet is None:
+                primary.configure(replace(primary.options, enabled=False))
+                return
+            primary.configure(pet.options)
+            primary.position, primary.level = pet.position, pet.level
+            primary.move(pet.pos())
+        if pet in self.extra_pets:
+            self.extra_pets.remove(pet)
+            pet.stop()
+            pet.deleteLater()
+            self.save_companions()
 
     @property
     def group(self):
@@ -781,12 +848,16 @@ class CampusWindow(QWidget):
             action.toggled.connect(callback)
         return action
 
-    def show_settings(self):
+    def show_settings(self, *, pets=False):
         if self.settings_dialog is not None:
+            if pets:
+                self.settings_dialog.tabs.setCurrentIndex(self.settings_dialog.pet_tab)
             self.settings_dialog.raise_()
             self.settings_dialog.activateWindow()
             return
         dialog = SettingsDialog(self)
+        if pets:
+            dialog.tabs.setCurrentIndex(dialog.pet_tab)
         self.settings_dialog = dialog
         try:
             self.exec_dialog(dialog)
@@ -824,14 +895,20 @@ class CampusWindow(QWidget):
     def quota_windows(self):
         return self.widgets.reader.windows if self.widgets.options.quota_enabled else ()
 
+    def notice_key(self):
+        return "quota/pet_notices" if self.quota_provider == "codex" else f"quota/{self.quota_provider}/pet_notices"
+
     def check_quota_pet_notices(self, now, *, fresh=False):
+        if self.widgets.options.quota_provider != self.quota_provider:
+            self.quota_provider = self.widgets.options.quota_provider
+            self.quota_pet_state = self.settings.value(self.notice_key(), {})
         if not self.widgets.options.quota_enabled:
             return
         state, cues = quota_pet_notices(self.quota_pet_state, now, self.quota_windows(), fresh=fresh,
                                        near_leads=self.widgets.options.quota_leads(pet=True))
         if state != self.quota_pet_state:
             self.quota_pet_state = state
-            self.settings.setValue("quota/pet_notices", state)
+            self.settings.setValue(self.notice_key(), state)
             self.settings.sync()
         for cue, values in cues:
             self.desktop_pet.speak(cue, **values)
@@ -860,7 +937,7 @@ class CampusWindow(QWidget):
         except sqlite3.Error:
             logging.exception("Could not read the desktop companion's agenda")
             todos, events, courses = [], [], []
-        resets = [entry(row.title, "Codex", row.start)
+        resets = [entry(row.title, self.widgets.quota_title(), row.start)
                   for row in quota_entries(self.quota_windows(), now, now + timedelta(days=8))]
         groups = [group for group in (todos, events, courses, resets) if group]
         return choice(choice(groups)) if groups else ""
@@ -874,6 +951,7 @@ class CampusWindow(QWidget):
         if order is None:
             return ()
         excluded = (self.desktop_pet, self.desktop_pet.bubble, self.countdown_overlay,
+                    *(w for p in self.extra_pets for w in (p, p.bubble)),
                     getattr(self, "reminder_popup", None))
         return order.platform_rectangles(int(widget.winId()) for widget in excluded
                                          if widget is not None and widget.isVisible())
@@ -887,7 +965,8 @@ class CampusWindow(QWidget):
         self.geometry_timer.stop()
         self.stop_topmost_checks()
         self.widgets.stop()
-        self.desktop_pet.stop()
+        for pet in (self.desktop_pet, *self.extra_pets):
+            pet.stop()
         self.tray.hide()
         self.countdown_overlay.hide()
         if self.reminder_popup is not None:
@@ -946,10 +1025,11 @@ class CampusWindow(QWidget):
         silent = bool(fullscreen and quiet)
         if silent != self.fullscreen_silent:
             self.fullscreen_silent = silent
-            self.desktop_pet.set_fullscreen_silent(silent)
+            for pet in (self.desktop_pet, *self.extra_pets):
+                pet.set_fullscreen_silent(silent)
             if silent and self.reminder_popup is not None:
                 self.reminder_popup.hide()
-        for widget in (self.countdown_overlay, self.desktop_pet):
+        for widget in (self.countdown_overlay, self.desktop_pet, *self.extra_pets):
             hidden = bool(fullscreen and hide and self.window_order.on_monitor(int(widget.winId()), fullscreen.monitor))
             widget.set_fullscreen_hidden(hidden)
 
@@ -957,11 +1037,10 @@ class CampusWindow(QWidget):
         self.settings.setValue("planner/reminders", enabled)
 
     def ensure_desktop_pet_topmost(self, force=False):
-        pet = self.desktop_pet
-        if (self.exiting or not pet.isVisible() or QApplication.activePopupWidget()
+        if (self.exiting or QApplication.activePopupWidget()
                 or not (force or self.auto_topmost_action.isChecked())):
             return
-        visible = [pet, pet.bubble] if pet.bubble.isVisible() else [pet]
+        visible = [w for p in (self.desktop_pet, *self.extra_pets) for w in (p, p.bubble) if w.isVisible()]
         if self.window_order is None:
             if force:
                 for widget in visible:

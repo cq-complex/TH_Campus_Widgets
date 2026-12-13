@@ -58,9 +58,14 @@ def walking_area(screen, work, height, obstacle=None, width=0, *, contact_height
 class DesktopPet(QWidget):
     options_changed = Signal(object)
     surface_shown = Signal()
+    open_main = Signal()
+    open_settings = Signal()
+    apply_theme = Signal(str)
+    remove_requested = Signal()
+    resources_updated = Signal()
 
     def __init__(self, settings, routine, screen, obstacle, platform_rectangles=lambda: (), *, platform_frame=None,
-                 agenda=lambda _: "", store=None):
+                 agenda=lambda _: "", store=None, primary=None, slot=0):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -68,6 +73,8 @@ class DesktopPet(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setWindowTitle("CampusWidgets 桌面角色助手")
+        self.primary = primary
+        self.slot = slot
         self.settings = settings
         self.routine = routine
         self.agenda = agenda
@@ -76,7 +83,8 @@ class DesktopPet(QWidget):
         self.platform_rectangles = platform_rectangles
         self.platform_frame = platform_frame
         self.store = store
-        self.skins = self.store.load_skins(ENGINE) if self.store is not None else pet_skins(ENGINE)
+        self.skins = primary.skins if primary else (
+            self.store.load_skins(ENGINE) if self.store is not None else pet_skins(ENGINE))
         self.resource_problems = ()
         self.options = PetOptions()
         self.skin = None
@@ -118,7 +126,8 @@ class DesktopPet(QWidget):
         self.bubble.installEventFilter(self)
         self.timer = QTimer(self, interval=16, timerType=Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
-        self.configure(PetOptions.load(settings), persist=False)
+        if primary is None:
+            self.configure(PetOptions.load(settings), persist=False)
 
     def configure(self, options, *, persist=True):
         skin = self.skins.get(options.skin_id) if options.skin_id else next(iter(self.skins.values()), None)
@@ -137,7 +146,7 @@ class DesktopPet(QWidget):
             self.throw_velocity = None
         if not options.bubbles:
             self.clear_bubble()
-        if persist:
+        if persist and self.primary is None:
             self.fullscreen_deferred = False
             self.options.save(self.settings)
             self.settings.sync()
@@ -162,7 +171,11 @@ class DesktopPet(QWidget):
             self.last_tick = monotonic()
             self.set_animation("relax", self.last_tick)
             self.timer.start()
-            if options.floating:
+            if options.floating and self.primary is not None:
+                bounds = self.current_screen().availableGeometry()
+                offset = int(max(0, bounds.width() - self.width()) * ((self.slot * 0.236068) % 1))
+                self.place_floating(QPoint(bounds.left() + offset, bounds.center().y()))
+            elif options.floating:
                 self.place_floating(self.settings.value("pet/floating_position", type=QPoint) if
                                     self.settings.contains("pet/floating_position") else None)
             self.move_pet(0)
@@ -209,6 +222,7 @@ class DesktopPet(QWidget):
             self.configure(replace(self.options, enabled=False), persist=True)
         else:
             self.configure(self.options, persist=False)
+        self.resources_updated.emit()
         return self.skins, self.resource_problems, disabled
 
     def stop(self):
@@ -325,7 +339,7 @@ class DesktopPet(QWidget):
                                                           contact_height=contact)
         if self.level is None:
             self.level = safe_floor
-            self.position = floor_low + (floor_high - floor_low) * 0.18
+            self.position = floor_low + (floor_high - floor_low) * ((0.18 + self.slot * 0.236068) % 1)
         half = self.width() / 2
         grounded_on_floor = self.level >= safe_floor and self.fall_speed == 0 and self.throw_velocity is None
         platforms = () if grounded_on_floor else self.visible_platforms(screen, contact, floor)
@@ -726,7 +740,8 @@ class DesktopPet(QWidget):
             self.throw_velocity = None
             self.shimeji.remainder = 0.0
             if self.options.floating:
-                self.settings.setValue("pet/floating_position", self.pos())
+                if self.primary is None:
+                    self.settings.setValue("pet/floating_position", self.pos())
             elif throw and self.options.throw_on_release:
                 if self.options.shimeji_motion:
                     velocity = self.shimeji.launch_velocity()
@@ -784,6 +799,13 @@ class DesktopPet(QWidget):
         self.release_keys()
         super().focusOutEvent(event)
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.open_main.emit()
+            event.accept()
+        else:
+            super().mouseDoubleClickEvent(event)
+
     def contextMenuEvent(self, event):
         menu = QMenu(self.skin.label, self)
         menu.addSection(self.skin.label)
@@ -812,6 +834,10 @@ class DesktopPet(QWidget):
             item.setCheckable(True)
             item.setChecked(percent == self.options.size_percent)
             item.triggered.connect(lambda _, value=percent: self.configure(replace(self.options, size_percent=value)))
-        menu.addAction("关闭桌面角色助手", lambda: self.configure(replace(self.options, enabled=False)))
+        menu.addSeparator()
+        menu.addAction("桌宠设置…", self.open_settings.emit)
+        theme = self.skin.theme_id
+        menu.addAction("应用该桌宠对应的主题", lambda: self.apply_theme.emit(theme)).setEnabled(bool(theme))
+        menu.addAction("移除此桌宠", self.remove_requested.emit)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(event.globalPos())

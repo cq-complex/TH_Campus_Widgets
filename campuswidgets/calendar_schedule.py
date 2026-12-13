@@ -64,7 +64,7 @@ def quota_entries(windows, start, end):
     for window in windows:
         if window.reset is not None and not window.not_started and start <= window.reset < end:
             yield ScheduleEntry(f"quota:{window.label}", f"额度重置 · {window.label}", "quota", window.reset, None,
-                                f"Codex · 最近查询剩余 {window.remaining:g}%（{window.status_label}）")
+                                f"{getattr(window, 'provider', 'Codex')} · 最近查询剩余 {window.remaining:g}%（{window.status_label}）")
 
 
 def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None,

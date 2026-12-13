@@ -265,7 +265,7 @@ class TimelineDialog(QDialog):
         self.clock = QTimer(self, interval=15000)
         self.clock.timeout.connect(self.refresh_schedule)
         self.clock.start()
-        owner.widgets.reader.changed.connect(self.refresh_schedule)
+        owner.widgets.quota_changed.connect(self.refresh_schedule)
         self.load()
 
     def step(self, delta):

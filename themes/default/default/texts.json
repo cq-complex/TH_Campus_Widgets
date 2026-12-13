@@ -4,6 +4,8 @@
     "nutrition.lunch": "给午餐留一段空档，有空再回到手头的事。",
     "nutrition.dinner": "晚餐时间到了。可以把手头的事先停在方便继续的地方。",
     "nutrition.water": "可以喝几口水，按口渴和自己的情况来。",
+    "quota.peak": "高峰时段，先理清问题再发。",
+    "quota.valley": "空闲时段，适合处理可以等待的请求。",
     "nutrition.rest": "进入休息段了。可以喝几口水，也可以起来活动一下。",
     "nutrition.caffeine": "到了你设定的睡前参考时间。若还想喝点什么，可以考虑不含咖啡因的饮品。",
     "plan.today": "今天已有 {count} 项日程安排，可在自适应日程查看。",

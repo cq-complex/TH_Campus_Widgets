@@ -38,6 +38,7 @@ class QuotaWindow:
     remaining: float
     reset: datetime | None
     not_started: bool = False
+    provider: str = "Codex"
 
     @property
     def status_label(self):
