@@ -318,10 +318,34 @@ class SettingsDialog(QDialog):
         hint = QLabel(wordWrap=True)
         form.insertRow(form.getWidgetPosition(self.quota_provider)[0] + 1, hint)
 
+        def manage_key():
+            from .credentials import credential
+            from PySide6.QtWidgets import QInputDialog
+            provider = self.quota_provider.currentData()
+            variable = QUOTA_PROVIDERS[provider][1].variable
+            key, ok = QInputDialog.getText(self, self.quota_provider.currentText(),
+                "立即保存到 Windows 凭据管理器。留空确定可删除。环境变量优先。",
+                QLineEdit.EchoMode.Password)
+            if ok:
+                try:
+                    credential(variable, key.strip())
+                except (OSError, ValueError):
+                    message(self, "warning", "密钥", "无法保存，请检查格式及 Windows 凭据管理器。")
+                    return
+                panel = self.window_owner.widgets
+                if panel.options.quota_provider == provider:
+                    panel.reader.clear()
+                    panel.update_quota()
+                    panel.refresh_quota()
+
+        manage = self.command("配置或清除 API 密钥…", manage_key)
+        form.insertRow(form.getWidgetPosition(hint)[0]+1, manage)
+
         def provider_changed():
             provider = self.quota_provider.currentData()
-            hint.setText({"deepseek": "设置环境变量 DEEPSEEK_API_KEY 后重启，查询同一账户的 API 余额。",
-                          "zcode": "设置环境变量 ZHIPUAI_API_KEY 后重启，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
+            manage.setVisible(provider != "codex")
+            hint.setText({"deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
+                          "zcode": "配置智谱密钥，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
             hint.setVisible(provider != "codex")
             form.setRowVisible(executable, provider == "codex")
             for editor, _ in self.quota_threshold_inputs.values():
@@ -349,6 +373,9 @@ class SettingsDialog(QDialog):
         options = pet.options
         self.pet_enabled = QCheckBox("启用桌面角色助手", checked=options.enabled)
         form.addRow(self.pet_enabled)
+        self.choice(form, "气泡接收", {"main":"仅主桌宠", "random":"随机一个桌宠", "all":"全部桌宠"},
+                    self.window_owner.settings.value("pet/delivery", "main"),
+                    lambda mode: self.window_owner.settings.setValue("pet/delivery", mode))
         self.pet_skin = QComboBox()
         self.pet_skin.setIconSize(QSize(44, 44))
         previews = self.fill_pet_skins(pet, options.skin_id)

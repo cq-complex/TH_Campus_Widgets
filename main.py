@@ -770,7 +770,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             from dataclasses import replace as replace_options
             from unittest.mock import patch as temporary_patch
             saved_options = window.widgets.options
-            with temporary_patch.dict("os.environ", DEEPSEEK_API_KEY="", ZHIPUAI_API_KEY=""):
+            with (temporary_patch.dict("os.environ", DEEPSEEK_API_KEY="", ZHIPUAI_API_KEY=""),
+                  temporary_patch("campuswidgets.online_quota.credential", return_value="")):
                 for provider, expected in (("deepseek", "北京时间"), ("zcode", "ZHIPUAI_API_KEY")):
                     preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData(provider))
                     window.widgets.configure(replace_options(saved_options, quota_provider=provider))
@@ -1185,6 +1186,12 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             roaming = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "CampusWidgets"
             settings.sync()
             failures = remove_data_files((folder, roaming))
+            from campuswidgets.credentials import credential
+            for variable in ("DEEPSEEK_API_KEY", "ZHIPUAI_API_KEY"):
+                try:
+                    credential(variable, "")
+                except OSError:
+                    failures.append("Windows 凭据 " + variable)
             try:
                 startup.clear()
             except OSError:
@@ -1650,6 +1657,10 @@ def verify_pet_gallery_and_changelog(window, preferences):
             preferences.add_companion()
         if [p.options.skin_id for p in window.extra_pets] != [base, summer]:
             raise RuntimeError("Companion lineup mismatch")
+        window.extra_pets[1].promote.emit()
+        if pet.options.skin_id != summer:
+            raise RuntimeError("Could not promote secondary companion")
+        window.extra_pets[1].promote.emit()
         window.extra_pets[0].remove_requested.emit()
         pet.remove_requested.emit()
         if window.extra_pets or pet.options.skin_id != summer or not pet.options.enabled:

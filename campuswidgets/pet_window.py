@@ -61,6 +61,8 @@ class DesktopPet(QWidget):
     open_main = Signal()
     open_settings = Signal()
     apply_theme = Signal(str)
+    promote = Signal()
+    keep_primary = Signal()
     remove_requested = Signal()
     resources_updated = Signal()
 
@@ -488,6 +490,10 @@ class DesktopPet(QWidget):
     def speak(self, cue, **values):
         if not self.options.bubbles or not self.timer.isActive() or self.fullscreen_hidden or self.fullscreen_silent:
             return
+        if cue != "interact" and self.primary is None and hasattr(self, "targets"):
+            for pet in self.targets():
+                pet.speak_line(pet.skin.line(cue, **values))
+            return
         if cue == "interact":
             now = datetime.now()
             sleeping = self.sleeping_hours(now)
@@ -838,6 +844,8 @@ class DesktopPet(QWidget):
         menu.addAction("桌宠设置…", self.open_settings.emit)
         theme = self.skin.theme_id
         menu.addAction("应用该桌宠对应的主题", lambda: self.apply_theme.emit(theme)).setEnabled(bool(theme))
+        menu.addAction("设为主桌宠", self.promote.emit).setEnabled(self.primary is not None)
+        menu.addAction("仅保留主桌宠", self.keep_primary.emit)
         menu.addAction("移除此桌宠", self.remove_requested.emit)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(event.globalPos())

@@ -271,7 +271,7 @@ class ActivityPage(QTabWidget):
         self.owner.notify("运动健康", self.owner.copy_text(key, name=label), page=self.owner.pages.indexOf(self))
         pet = self.owner.desktop_pet
         if pet.skin:
-            pet.speak_line(phrasing(self.owner.text_tone(pet.skin.id.split("/")[1]), key, name=label))
+            self.owner.pet_text(key, name=label)
 
     def on_break(self):
         config = self.store.config()

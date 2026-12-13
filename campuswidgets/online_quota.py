@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from PySide6.QtCore import QObject, Signal, QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 
+from .credentials import credential
 from .quota import QuotaWindow
 
 BEIJING = timezone(timedelta(hours=8))
@@ -95,9 +96,9 @@ class PlanReader(QObject):
     def refresh(self, configured='', *, automatic=False):
         if self.pending:
             return
-        key = os.getenv(self.variable, '').strip()
+        key = os.getenv(self.variable, '').strip() or credential(self.variable)
         if not key or not key.isascii() or not key.isprintable():
-            self.status = f'请设置环境变量 {self.variable} 后重启程序。'
+            self.status = f'请在小部件设置中配置密钥或设置 {self.variable}。'
             self.changed.emit()
             return
         request = QNetworkRequest(QUrl(self.endpoint))

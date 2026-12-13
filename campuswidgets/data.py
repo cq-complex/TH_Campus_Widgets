@@ -583,6 +583,8 @@ class Store:
                 self.activity.save(record, insert=True)
             elif kind in NUTRITION_TYPES:
                 self.nutrition.restore(kind, record)
+            elif kind == "dream":
+                self.sleep.dreams.put(record)
             elif kind in ("sleep", "sleep_daily"):
                 self.sleep.restore(record, daily=kind == "sleep_daily")
             elif kind == "term":

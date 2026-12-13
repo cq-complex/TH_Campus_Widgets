@@ -56,6 +56,10 @@ PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
 PERSONAL.add("routine.sleep_shortfall")
 PERSONAL.update(SLEEP_ANALYSIS_KEYS)
+DREAM_KEYS = {f"dream.{key}" for key in ("saved","pleasant","nightmare","fuzzy","update","care")}
+FIELDS.update({key: frozenset() for key in DREAM_KEYS})
+REQUIRED.update(DREAM_KEYS)
+PERSONAL.update(DREAM_KEYS)
 NUTRITION_KEYS = {f"nutrition.{cue}" for cue in ("breakfast", "lunch", "dinner", "water", "rest", "caffeine")}
 FIELDS.update({key: frozenset() for key in NUTRITION_KEYS})
 REQUIRED.update(NUTRITION_KEYS)

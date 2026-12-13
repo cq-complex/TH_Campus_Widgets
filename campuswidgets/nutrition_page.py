@@ -695,7 +695,7 @@ class NutritionPage(QWidget):
         pet = self.owner.desktop_pet
         if pet.skin is not None:
             tone = self.owner.text_tone(pet.skin.id.split("/")[1])
-            pet.speak_line(phrasing(tone, key, **values))
+            self.owner.pet_text(key, **values)
 
     def tick(self, now):
         config = self.config

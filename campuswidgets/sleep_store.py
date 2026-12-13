@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import json
 from uuid import uuid4
 
+from .dreams import Journal, validate
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, make_record, optional_number, parse_date,
 )
@@ -89,6 +90,8 @@ class SleepStore:
             CREATE TABLE IF NOT EXISTS sleep_daily (day TEXT PRIMARY KEY, payload TEXT NOT NULL);
         """)
 
+        self.dreams = Journal(self)
+
     def records(self, *, first=None, last=None):
         rows = self.db.execute("SELECT id, payload FROM sleep_journal WHERE end >= ? AND end <= ? ORDER BY end, start, id",
                                (first.isoformat() if first else "", last.isoformat() + "T23:59:59" if last else "\uffff"))
@@ -129,10 +132,11 @@ class SleepStore:
                 return
             row = existing[key]
             name = f"{key} 每日评分" if daily else f"{row['end'][:10]} {'长睡眠' if row['type'] == 'long' else '短睡眠'}"
-            self.archive("sleep_daily" if daily else "sleep", name, dict(record=dict(id=key, value=row)), now)
+            self.archive("sleep_daily" if daily else "sleep", name, dict(record=dict(id=key, value=row, dreams=[] if daily else self.dreams.rows(key))), now)
             if daily:
                 self.db.execute("DELETE FROM sleep_daily WHERE day = ?", (key,))
             else:
+                self.db.execute("DELETE FROM dreams WHERE sleep_id=?", (key,))
                 self.db.execute("DELETE FROM sleep_journal WHERE id = ?", (key,))
 
     def restore(self, payload, *, daily=False):
@@ -143,9 +147,11 @@ class SleepStore:
             self._put_rating(key, normalize_rating(key, raw))
         else:
             self._put(key, normalize_record(raw))
+            for item in payload.get("dreams", []):
+                self.dreams.put(item)
 
     def export(self):
-        return dict(records=self.records(), daily_ratings=self.ratings())
+        return dict(records=self.records(), daily_ratings=self.ratings(), dreams=self.dreams.rows())
 
     def import_data(self, payload, *, preview=False):
         if not isinstance(payload, dict):
@@ -156,7 +162,7 @@ class SleepStore:
             raise ValueError("睡眠记录或每日评分格式无效。")
         existing, saved_ratings = self.records(), self.ratings()
         signatures = {json_data(row) for row in existing.values()}
-        adds, updates = {}, {}
+        adds, updates, links = {}, {}, {}
         counts = dict(added=0, duplicate=0, ratings=0, conflicts=0, invalid=[], sample=[])
         for i, (source_id, raw) in enumerate(rows.items() if isinstance(rows, dict) else enumerate(rows), 1):
             try:
@@ -170,12 +176,17 @@ class SleepStore:
                     row["_legacy_original"] = raw
                 signature = json_data(row)
                 if signature in signatures:
+                    if existing.get(source_id) == row:
+                        links[source_id] = source_id
+                    else:
+                        links[source_id] = next(k for k,v in {**existing, **adds}.items() if json_data(v) == signature)
                     counts["duplicate"] += 1
                     continue
                 key = str(source_id) if isinstance(source_id, str) and source_id else str(uuid4())
                 if key in existing or key in adds:
                     key = str(uuid4())
                     counts["conflicts"] += 1
+                links[source_id] = key
                 adds[key] = row
                 signatures.add(signature)
             except (ValueError, TypeError, OverflowError) as error:
@@ -206,6 +217,25 @@ class SleepStore:
         counts["sample"] = [f"{row['start'].replace('T', ' ')} → {row['end'].replace('T', ' ')}  "
                             f"{LONG if row['type'] == 'long' else SHORT}"
                             for row in sorted(adds.values(), key=lambda item: item["end"], reverse=True)[:50]]
+        dreams = []
+        saved = {r["id"]:r for r in self.dreams.rows()}
+        if not isinstance(payload.get("dreams", []), list):
+            raise ValueError("梦境列表无效")
+        for item in payload.get("dreams", []):
+            try:
+                validate(item)
+                mapped = dict(item, sleep_id=links[item["sleep_id"]])
+                if item["id"] in saved:
+                    previous = saved[item["id"]]
+                    if all(previous.get(k) == v for k,v in mapped.items()):
+                        continue
+                    mapped["id"] = str(uuid4())
+                    counts["conflicts"] += 1
+                saved[mapped["id"]] = mapped
+                dreams.append(mapped)
+            except (KeyError, ValueError):
+                counts["invalid"].append("梦境格式或关联无效")
+        counts["dreams"] = len(dreams)
         if not preview:
             if counts["invalid"]:
                 raise ValueError("有未通过校验的项目，本次未导入。\n" + "\n".join(counts["invalid"][:10]))
@@ -213,4 +243,6 @@ class SleepStore:
                 self._put(key, row)
             for day, row in updates.items():
                 self._put_rating(day, row)
+            for item in dreams:
+                self.dreams.put(item)
         return counts

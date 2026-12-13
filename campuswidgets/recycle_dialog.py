@@ -22,7 +22,7 @@ class RecycleDialog(QDialog):
         filters = QFormLayout()
         self.category = QComboBox()
         for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",)),
-                             ("睡眠", ("sleep", "sleep_daily")),
+                             ("睡眠", ("sleep", "sleep_daily")), ("梦境", ("dream",)),
                              ("运动健康", ("activity",)), ("饮食健康", ("nutrition_entry", "nutrition_food", "nutrition_combo"))):
             self.category.addItem(label, kinds)
         filters.addRow("类别", self.category)
@@ -88,7 +88,7 @@ class RecycleDialog(QDialog):
         self.items = items
         self.table.setRowCount(len(items))
         labels = {"activity": "运动", "term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办",
-                  "sleep": "睡眠记录", "sleep_daily": "每日睡眠评分", "nutrition_entry": "饮食记录",
+                  "dream": "梦境记录", "sleep": "睡眠记录", "sleep_daily": "每日睡眠评分", "nutrition_entry": "饮食记录",
                   "nutrition_food": "食品", "nutrition_combo": "餐食组合"}
         for index, item in enumerate(items):
             for column, value in enumerate((item["name"], labels.get(item["kind"], item["kind"]), item["deleted_at"].replace("T", " "),
@@ -147,7 +147,7 @@ class RecycleDialog(QDialog):
                     owner.activity_page.refresh()
                 elif item["kind"].startswith("nutrition_"):
                     owner.nutrition_page.refresh()
-                elif item["kind"] in ("sleep", "sleep_daily"):
+                elif item["kind"] in ("dream", "sleep", "sleep_daily"):
                     owner.sleep_page.refresh()
                     owner.update_countdowns(datetime.now(), force=True)
             self.refresh()

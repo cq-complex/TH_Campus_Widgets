@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QToolTip, QVBoxLayout, QWidget,
 )
 
+from .dream_page import DreamPage
+from .dreams import report, redact
 from .interface_copy import choose_file, message
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
@@ -391,6 +393,11 @@ class SleepPage(QWidget):
         plan = QPushButton("作息计划与目标…")
         plan.clicked.connect(self.plan)
         choices.addWidget(plan)
+        self.show_dreams = QCheckBox("梦境统计")
+        choices.addWidget(self.show_dreams)
+        self.show_dreams.toggled.connect(self.trends)
+        self.journal = DreamPage(self)
+        self.tab.addTab(self.journal, "梦境日志")
         body.addLayout(choices)
         self.hrv_legend = QLabel("蓝线和圆点为睡眠 HRV，阴影为当日个人基线范围（毫秒）。", wordWrap=True)
         body.addWidget(self.hrv_legend)
@@ -422,6 +429,7 @@ class SleepPage(QWidget):
                 self.table.setItem(i, col, QTableWidgetItem(value))
         if key in self.keys:
             self.table.selectRow(self.keys.index(key))
+        self.journal.refresh()
         self.trends()
 
     def edit(self, checked=False, *, new=False):
@@ -454,6 +462,15 @@ class SleepPage(QWidget):
         if record is not None:
             layout.addWidget(QLabel("实际睡眠（蓝色） · 清醒区间（橙色）"))
             layout.addWidget(SleepStrip(record))
+            key = self.selected()
+            def open_journal():
+                self.journal.search.clear()
+                self.journal.clarity.setCurrentIndex(0)
+                self.journal.refresh(key)
+                self.tab.setCurrentWidget(self.journal)
+                dialog.accept()
+            count = len(self.store.dreams.rows(key))
+            layout.addWidget(QPushButton(f"梦境日志（{count}） · 添加 / 查看 / 编辑", clicked=open_journal))
             if record["type"] == "long":
                 rows = sleep_breakdown(record)
                 table = QTableWidget(len(rows), 4)
@@ -645,7 +662,7 @@ class SleepPage(QWidget):
         else:
             kind = "long" if any(row["type"] == "long" for row in records) else "nap"
             voice = self.owner.copy_text(f"sleep.analysis.{kind}")
-            self.owner.desktop_pet.speak_line(voice)
+            self.owner.pet_text(f"sleep.analysis.{kind}")
         self.deliver_sleep_notice("睡眠目标提示", f"{stamp} · 已记录 {display_duration(total)}\n{voice}", manual=manual)
 
     def trigger_sleep_advice(self):
@@ -775,6 +792,9 @@ class SleepPage(QWidget):
                 if score is not None:
                     detail += f" · {score:g} 分 / {score_grade(score)[1]}"
                 lines.append(detail)
+        if self.show_dreams.isChecked():
+            lines.insert(0, report(self.store.records(first=first,last=last), self.store.dreams.rows(),
+                                   mapping, self.owner.store.activity.rows(first,last)))
         self.report.setPlainText(self.analysis_copy(analysis_trend_voice(summary), "\n".join(lines)))
 
     def import_file(self):
@@ -789,7 +809,7 @@ class SleepPage(QWidget):
         except (ValueError, OSError, sqlite3.Error):
             message(self, "warning", "睡眠导入", "文件无法读取或不符合睡眠 JSON 格式。")
             return
-        text = f"新增记录 {preview['added']} 条，重复 {preview['duplicate']} 条，评分 {preview['ratings']} 天，冲突保留 {preview['conflicts']} 项。"
+        text = f"梦境 {preview['dreams']} 条，新增记录 {preview['added']} 条，重复 {preview['duplicate']} 条，评分 {preview['ratings']} 天，冲突保留 {preview['conflicts']} 项。"
         if preview["invalid"]:
             self._read_view("睡眠导入校验", text + "\n\n" + "\n".join(preview["invalid"]))
             return
@@ -813,7 +833,7 @@ class SleepPage(QWidget):
             return
         self.refresh()
         self.owner.update_countdowns(datetime.now(), force=True)
-        message(self, "information", "睡眠导入", f"已合并 {result['added']} 条睡眠记录和 {result['ratings']} 天评分。")
+        message(self, "information", "睡眠导入", f"已合并 {result['dreams']} 条梦境、{result['added']} 条睡眠记录和 {result['ratings']} 天评分。")
 
     def export_range(self):
         dialog = QDialog(self)
@@ -827,6 +847,11 @@ class SleepPage(QWidget):
         last = date_field(date.fromisoformat(days[-1]) if days else date.today())
         form.addRow("开始日期", first)
         form.addRow("结束日期", last)
+        include, body, tags = (QCheckBox(label) for label in ("含梦境", "含标题、正文及关联说明", "含私人标签"))
+        privacy = QHBoxLayout()
+        for option in (include, body, tags):
+            privacy.addWidget(option)
+        form.addRow(privacy)
         layout.addLayout(form)
         status = QLabel(wordWrap=True)
         layout.addWidget(status)
@@ -836,6 +861,8 @@ class SleepPage(QWidget):
         save = box.addButton("另存为 JSON…", QDialogButtonBox.ButtonRole.ActionRole)
 
         def update():
+            body.setEnabled(include.isChecked())
+            tags.setEnabled(include.isChecked())
             begin, end = (field.date().toString("yyyy-MM-dd") for field in (first, last))
             records = {key: row for key, row in all_data["records"].items() if begin <= row["end"][:10] <= end}
             ratings = {day: row for day, row in all_data["daily_ratings"].items() if begin <= day <= end}
@@ -844,10 +871,15 @@ class SleepPage(QWidget):
                 viewer.clear()
             else:
                 status.setText(f"睡眠记录 {len(records)} 条 · 每日评分 {len(ratings)} 天")
-                viewer.setPlainText(json.dumps(dict(start_date=begin, end_date=end, records=records,
-                                                     daily_ratings=ratings), ensure_ascii=False, indent=2))
+                export = dict(start_date=begin, end_date=end, records=records, daily_ratings=ratings)
+                if include.isChecked():
+                    export["dreams"] = redact([r for r in all_data["dreams"] if r["sleep_id"] in records],
+                                              body.isChecked(), tags.isChecked())
+                viewer.setPlainText(json.dumps(export, ensure_ascii=False, indent=2))
             save.setEnabled(bool(records or ratings))
 
+        for option in (include, body, tags):
+            option.toggled.connect(update)
         first.dateChanged.connect(update)
         last.dateChanged.connect(update)
         save.clicked.connect(lambda: self.export_file(viewer.toPlainText(), parent=dialog))

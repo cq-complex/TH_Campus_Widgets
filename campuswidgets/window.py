@@ -749,6 +749,9 @@ class CampusWindow(QWidget):
         QTimer.singleShot(0, self.tick)
 
     def bind_pet(self, pet):
+        pet.targets = self.bubble_targets
+        pet.promote.connect(lambda: self.promote_pet(pet))
+        pet.keep_primary.connect(self.keep_primary)
         pet.open_main.connect(self.reveal)
         pet.open_settings.connect(lambda: self.show_settings(pets=True))
         pet.apply_theme.connect(self.apply_pet_theme)
@@ -756,6 +759,41 @@ class CampusWindow(QWidget):
         pet.surface_shown.connect(
             lambda: self.ensure_desktop_pet_topmost(force=self.settings.value("pet/topmost_mode", "full") == "normal"),
             Qt.ConnectionType.QueuedConnection)
+
+    def bubble_targets(self, single=False):
+        mode = self.settings.value("pet/delivery", "main")
+        if mode == "main":
+            return [self.desktop_pet] if self.desktop_pet.skin else []
+        pets = [p for p in (self.desktop_pet, *self.extra_pets)
+                if p.skin and p.options.enabled and p.options.bubbles and p.isVisible()
+                and not p.fullscreen_hidden and not p.fullscreen_silent]
+        if mode == "random" and pets:
+            return [choice(pets)]
+        if mode == "all" and not single:
+            return pets
+        return [self.desktop_pet] if self.desktop_pet in pets else []
+
+    def pet_text(self, key, *, single=False, **values):
+        for pet in self.bubble_targets(single):
+            tone = self.text_tone(getattr(pet.skin, "theme_id", None) or pet.skin.id.split("/")[1])
+            pet.speak_line(phrasing(tone, key, **values))
+
+    def promote_pet(self, pet):
+        if pet not in self.extra_pets:
+            return
+        primary = self.desktop_pet
+        old = primary.options
+        poses = [(p.position, p.level, p.pos()) for p in (pet, primary)]
+        primary.configure(pet.options)
+        pet.configure(old, persist=False)
+        for p, pose in zip((primary, pet), poses):
+            p.position, p.level, point = pose
+            p.move(point)
+        self.save_companions()
+
+    def keep_primary(self):
+        for pet in self.extra_pets.copy():
+            self.remove_companion(pet)
 
     def apply_pet_theme(self, key):
         if key in PRESETS:
@@ -1514,8 +1552,7 @@ class CampusWindow(QWidget):
             return
         key = f"plan.{cue}"
         if self.pet_plan_reminders() and self.desktop_pet.skin is not None:
-            theme = self.desktop_pet.skin.id.split("/")[1]
-            self.desktop_pet.speak_line(phrasing(self.text_tone(theme), key, **values))
+            self.pet_text(key, **values)
         if self.adaptive_reminder_action.isChecked():
             self.notify("自适应日程", self.copy_text(key, **values))
 
