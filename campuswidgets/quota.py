@@ -53,6 +53,13 @@ class QuotaWindow:
     def reset_lead(self):
         return QUOTA_RESET_LEADS.get(self.label, 0)
 
+    def ahead_of_pace(self, now, lead, percent):
+        duration = QUOTA_WINDOW_SECONDS.get(self.label)
+        if not duration or not self.reset or self.not_started or self.remaining <= 0:
+            return False
+        seconds = (self.reset - now).total_seconds()
+        return lead < seconds <= duration and self.remaining * duration < percent * seconds
+
     def nearing_reset(self, now, lead=None):
         if lead is None:
             lead = self.reset_lead

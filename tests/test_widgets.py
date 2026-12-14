@@ -20,6 +20,32 @@ QUOTA_VOICES = {key: tuple(text(key, f"quota.{i}") for i in range(5)) for key in
 QUOTA_RESET_VOICES = {key: text(key, "quota_reset") for key in TONES}
 
 class WidgetTests(unittest.TestCase):
+    def test_quota_pace(self):
+        from types import SimpleNamespace
+        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        now = datetime(2026, 12, 14)
+        short = QuotaWindow("5 小时", 60, now + timedelta(hours=4))
+        weekly = QuotaWindow("每周", 50, now + timedelta(days=6))
+        self.assertFalse(short.ahead_of_pace(now, 180, 75))
+        self.assertTrue(short.ahead_of_pace(now, 180, 76))
+        self.assertFalse(weekly.ahead_of_pace(now, 518400, 75))
+        self.assertFalse(QuotaWindow("每周", 1, None, True).ahead_of_pace(now, 0, 75))
+        reader = SimpleNamespace(windows=[short, weekly], updated=now, status="", restricted=False)
+        panel = SimpleNamespace(options=WidgetOptions(), reader=reader, tone="munin", sleep_copy=lambda: ("", "", ""))
+        self.assertIn("每周额度消耗偏快", WidgetsPanel.quota_text(panel, now))
+        for opts in (WidgetOptions(quota_provider="zcode"), WidgetOptions(quota_pace_enabled=False),
+                     WidgetOptions(quota_pace_percent=50)):
+            panel.options = opts
+            self.assertNotIn("消耗偏快", WidgetsPanel.quota_text(panel, now))
+
+    def test_silver_palace(self):
+        for key, color in (("munin", "purple"), ("silverpalace_alf", "pink")):
+            self.assertEqual(AVATAR_FILES[key], f"silverpalace/{key}/avatar.png")
+            self.assertEqual(ENGINE.themes[key].accent, color)
+            self.assertIn("额度" if key == "silverpalace_alf" else "追问", text(key, "quota.pace"))
+            self.assertIn("高峰" if key == "munin" else "正忙", text(key, "quota.peak"))
+            self.assertIn("醒", text(key, "dream.care"))
+
     def test_quota_not_started_requires_explicit_null_and_known_zero_usage_window(self):
         from types import SimpleNamespace
 
@@ -331,7 +357,7 @@ print(json.dumps({"id": query["id"], "error": {"message": "offline"}}), flush=Tr
     def test_new_theme_groups_keep_identically_named_avatars_separate(self):
         self.assertEqual(list(THEME_GROUPS), [
             "默认", "明日方舟", "明日方舟：终末地", "崩坏：星穹铁道", "绝区零", "原神", "崩坏3",
-            "鸣潮", "战双帕弥什", "异环", "蔚蓝档案", "星塔旅人", "现实人物",
+            "白银之城", "鸣潮", "战双帕弥什", "异环", "蔚蓝档案", "星塔旅人", "现实人物",
         ])
         self.assertEqual([group for group, keys in THEME_GROUPS.items() if not keys],
                          ["崩坏3", "战双帕弥什", "蔚蓝档案"])

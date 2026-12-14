@@ -135,6 +135,11 @@
       "themes": []
     },
     {
+      "id": "silverpalace",
+      "name": "白银之城",
+      "themes": ["munin", "silverpalace_alf"]
+    },
+    {
       "id": "wuwa",
       "name": "鸣潮",
       "themes": [

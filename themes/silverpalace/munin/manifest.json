@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "munin",
+  "game": "silverpalace",
+  "name": "女侦探（雾宁）",
+  "tone_name": "女侦探（雾宁）",
+  "accent": "purple",
+  "avatar": "avatar.png",
+  "dream_text_version": "0.24.5"
+}

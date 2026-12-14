@@ -306,6 +306,18 @@ class SettingsDialog(QDialog):
         form.addRow("额度提供商", self.quota_provider)
         form.addRow(self.quota_overlay)
         form.addRow("自动查询间隔", self.quota_interval)
+        self.quota_pace = QCheckBox("动态额度提醒")
+        self.quota_pace.setChecked(options.quota_pace_enabled)
+        self.pace_percent = QSpinBox()
+        self.pace_percent.setRange(1, 100)
+        self.pace_percent.setSuffix("%")
+        self.pace_percent.setValue(options.quota_pace_percent)
+        self.pace_percent.setToolTip("剩余额度占比低于剩余时间占比 × 此比例时提示。进入绿色重置区间后停止。")
+        form.addRow(self.quota_pace)
+        form.addRow("剩余时间占比 ×", self.pace_percent)
+        self.quota_pace.toggled.connect(self.pace_percent.setEnabled)
+        self.pace_percent.setEnabled(options.quota_enabled and options.quota_pace_enabled)
+        self.quota_enabled.toggled.connect(lambda on: self.pace_percent.setEnabled(on and self.quota_pace.isChecked()))
         self.quota_threshold_inputs = {}
         for suffix, label, hours in (("short", "5 小时", 5), ("weekly", "每周", 168)):
             for key, purpose in (("color", "变绿"), ("pet", "桌宠提醒")):
@@ -347,6 +359,8 @@ class SettingsDialog(QDialog):
             hint.setText({"deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
                           "zcode": "配置智谱密钥，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
             hint.setVisible(provider != "codex")
+            form.setRowVisible(self.quota_pace, provider == "codex")
+            form.setRowVisible(self.pace_percent, provider == "codex")
             form.setRowVisible(executable, provider == "codex")
             for editor, _ in self.quota_threshold_inputs.values():
                 form.setRowVisible(editor, provider != "deepseek")
@@ -357,7 +371,7 @@ class SettingsDialog(QDialog):
                        self.wake_time, self.wake_greeting):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
-        for widget in (self.quota_provider, self.quota_overlay, self.quota_interval,
+        for widget in (self.quota_pace, self.quota_provider, self.quota_overlay, self.quota_interval,
                        *(editor for editor, _ in self.quota_threshold_inputs.values())):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
@@ -517,6 +531,8 @@ class SettingsDialog(QDialog):
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
+            quota_pace_enabled=self.quota_pace.isChecked(),
+            quota_pace_percent=self.pace_percent.value(),
             quota_provider=self.quota_provider.currentData(),
             codex_path=self.codex_path.text().strip(),
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "silverpalace_alf",
+  "game": "silverpalace",
+  "name": "阿芙",
+  "tone_name": "阿芙",
+  "accent": "pink",
+  "avatar": "avatar.png",
+  "dream_text_version": "0.24.5"
+}

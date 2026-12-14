@@ -33,6 +33,8 @@ class WidgetOptions:
     wake_greeting: bool = False
     wake_time: str = "07:00:00"
     quota_enabled: bool = False
+    quota_pace_enabled: bool = True
+    quota_pace_percent: int = 75
     quota_provider: str = DEFAULT_QUOTA_PROVIDER
     quota_overlay: bool = False
     quota_interval: int = 60
@@ -62,6 +64,7 @@ class WidgetOptions:
                 values[key] = getattr(cls, key)
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
+        values["quota_pace_percent"] = min(100, max(1, values["quota_pace_percent"]))
         if values["quota_provider"] not in QUOTA_PROVIDERS:
             values["quota_provider"] = DEFAULT_QUOTA_PROVIDER
         for key in ("color", "pet"):
@@ -237,6 +240,12 @@ class WidgetsPanel(QWidget):
         if near and not reader.restricted:
             note = text(self.tone, "quota_reset")
             reset_note = f"{'、'.join(near)}即将重置。{note}"
+        pace = ""
+        if self.options.quota_provider == "codex" and self.options.quota_pace_enabled and not reader.restricted:
+            slow = [w.label for w in reader.windows
+                    if w.ahead_of_pace(now, leads.get(w.label, 0), self.options.quota_pace_percent)]
+            if slow:
+                pace = "、".join(slow) + "额度消耗偏快 · " + text(self.tone, "quota.pace")
         messages = tuple(text(self.tone, f"quota.{i}") for i in range(5))
         return "\n".join(filter(None, (
             *(window.text() for window in reader.windows),
@@ -244,6 +253,7 @@ class WidgetsPanel(QWidget):
             f"上次成功查询 {stamp}",
             reader.status,
             messages[level],
+            pace,
             reset_note,
         )))
 

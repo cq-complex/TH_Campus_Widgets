@@ -10,7 +10,7 @@ from ..pet_assets import pet_skins
 NO_FIELDS = """
 empty_courses empty_events reminder_title course_reminder_title test_title test_message
 countdown_title countdown_note countdown_urgent countdown_course_entry course_start_urgent
-course_end_urgent term_list_empty countdown_day quota_reset quota.peak quota.valley pomodoro.title pomodoro.focus
+course_end_urgent term_list_empty countdown_day quota_reset quota.pace quota.peak quota.valley pomodoro.title pomodoro.focus
 pomodoro.break pomodoro.focus_done pomodoro.break_done pomodoro.start pomodoro.pause
 pomodoro.resume pomodoro.reset pomodoro.stop pomodoro.overlay pomodoro.statistics pomodoro.stats_error
 pomodoro.focus_note pomodoro.break_note pomodoro.paused timetable.week_view
@@ -117,7 +117,7 @@ def validate(root=RESOURCE_ROOT):
         for section, strings in (("normal", theme.normal), ("dialect", theme.dialect)):
             if section == "normal" or strings:
                 coverage[(theme.id, section)] = len(PERSONAL & strings.keys()), len(PERSONAL)
-                missing = (SLEEP_ANALYSIS_KEYS | PLAN_KEYS) - strings.keys()
+                missing = (SLEEP_ANALYSIS_KEYS | PLAN_KEYS | {"quota.pace"}) - strings.keys()
                 if missing:
                     failures.append(f"{theme.id}/{section}: missing contextual text: {sorted(missing)}")
             for key, template in strings.items():
