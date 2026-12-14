@@ -1,4 +1,5 @@
 from dataclasses import replace
+import json
 import logging
 import sqlite3
 from datetime import date, datetime, time, timedelta
@@ -9,7 +10,7 @@ from PySide6.QtCore import QDate, QDateTime, QItemSelectionModel, QPoint, QRect,
 from PySide6.QtGui import QAction, QColor, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDateTimeEdit, QDialog,
-    QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+    QPlainTextEdit, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
     QScrollArea, QSizeGrip, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget,
     QTableWidgetItem, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
@@ -507,6 +508,9 @@ class CampusWindow(QWidget):
                 self.week_selector = QComboBox()
                 self.week_selector.setAccessibleName("周次")
                 term_controls.addWidget(self.term_selector, 1)
+                self.term_json = QPushButton("课表 JSON")
+                self.term_json.clicked.connect(self.preview_term)
+                term_controls.addWidget(self.term_json)
                 self.week_controls, self.week_steps = self.step_controls(self.week_selector, "周", self.step_week)
                 term_controls.addWidget(self.week_controls)
                 page_layout.addLayout(term_controls)
@@ -1386,8 +1390,39 @@ class CampusWindow(QWidget):
         self.term_selector.blockSignals(False)
         self.load_weeks(previous_week if not preferred else None)
 
+    def preview_term(self):
+        from PySide6.QtCore import QSaveFile, QIODevice
+        term = self.current_term()
+        if not term:
+            return
+        content = json.dumps(self.store.timetable.export_term(term["id"]), ensure_ascii=False, indent=2)
+        dialog = QDialog(self)
+        dialog.resize(660, 540)
+        dialog.setWindowTitle(f"{term['name']} · 学期课表 JSON")
+        layout = QVBoxLayout(dialog)
+        viewer = QPlainTextEdit(readOnly=True)
+        viewer.setPlainText(content)
+        layout.addWidget(viewer)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(dialog.reject)
+        save = buttons.addButton("导出 JSON…", QDialogButtonBox.ActionRole)
+        layout.addWidget(buttons)
+
+        def export():
+            path = choose_file(dialog, "导出学期课表", "JSON (*.json)", filename="CampusWidgets-term.json")
+            if path:
+                target = QSaveFile(path)
+                data = content.encode("utf-8")
+                if not (target.open(QIODevice.WriteOnly) and target.write(data) == len(data) and target.commit()):
+                    message(dialog, "warning", "导出失败", target.errorString())
+
+        save.clicked.connect(export)
+        self.exec_dialog(dialog)
+        dialog.deleteLater()
+
     def load_weeks(self, selection=None):
         term = self.current_term()
+        self.term_json.setVisible(term is not None)
         self.week_selector.blockSignals(True)
         self.week_selector.clear()
         self.week_selector.addItem("本周", None)

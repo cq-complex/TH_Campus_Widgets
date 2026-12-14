@@ -132,7 +132,8 @@ class DreamPage(QWidget):
         self.owner = page.owner
         self.store = page.store.dreams
         layout = QVBoxLayout(self)
-        self.sleep = QComboBox()
+        self.sleep_key = None
+        self.sleep = QPushButton(clicked=self.choose_sleep)
         layout.addWidget(self.sleep)
         filters = QHBoxLayout()
         self.search = QLineEdit(placeholderText="日期、类型、情绪、标签或关键词 · 空格组合")
@@ -157,25 +158,60 @@ class DreamPage(QWidget):
         self.list.itemDoubleClicked.connect(lambda *_:self.edit(False))
         self.search.textChanged.connect(self.filter)
         self.clarity.currentIndexChanged.connect(self.filter)
-        self.sleep.currentIndexChanged.connect(self.filter)
+
 
     def refresh(self, key=None):
-        current = key or self.sleep.currentData()
-        self.sleep.blockSignals(True)
-        self.sleep.clear()
-        self.sleep.addItem("全部睡眠 · 选择一次睡眠后新增")
-        for k in self.page.keys:
-            r = self.page.rows[k]
-            self.sleep.addItem(("长睡眠" if r["type"]=="long" else "短睡眠")+" · "+r["start"]+" — "+r["end"],k)
-        self.sleep.setCurrentIndex(max(0,self.sleep.findData(current)))
-        self.sleep.blockSignals(False)
+        current = key or self.sleep_key
+        self.sleep_key = current if current in self.page.rows else None
+        self.sleep.setText("选择睡眠段… · " + self.period_label(self.sleep_key))
         self.filter()
+
+    def period_label(self, key):
+        if not key:
+            return "全部睡眠"
+        row = self.page.rows[key]
+        kind = "长睡眠" if row["type"] == "long" else "短睡眠"
+        return f"{kind} · {row['start'].replace('T',' ')} — {row['end'].replace('T',' ')}"
+
+    def choose_sleep(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("选择睡眠段")
+        dialog.resize(560, 420)
+        layout = QVBoxLayout(dialog)
+        search = QLineEdit(placeholderText="搜索日期、时间或长短睡眠")
+        layout.addWidget(search)
+        periods = QListWidget()
+        layout.addWidget(periods)
+        keys = [None, *self.page.keys]
+        periods.addItems([self.period_label(k) for k in keys])
+        periods.setCurrentRow(keys.index(self.sleep_key))
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        periods.itemDoubleClicked.connect(dialog.accept)
+        layout.addWidget(buttons)
+
+        def narrow(query):
+            first = -1
+            for i in range(periods.count()):
+                item = periods.item(i)
+                item.setHidden(query.strip() not in item.text())
+                if not item.isHidden() and first == -1:
+                    first = i
+            periods.setCurrentRow(first)
+            buttons.button(QDialogButtonBox.Ok).setEnabled(first >= 0)
+
+        search.textChanged.connect(narrow)
+        if self.owner.exec_dialog(dialog) and periods.currentRow() >= 0:
+            self.sleep_key = keys[periods.currentRow()]
+            self.refresh()
+        dialog.deleteLater()
 
     def filter(self):
         self.list.clear()
         self.rows = []
-        key = self.sleep.currentData()
-        self.add.setEnabled(bool(key))
+        key = self.sleep_key
+        self.add.setEnabled(bool(self.page.keys))
         for row in reversed(self.store.rows(key)):
             day = self.page.rows[row["sleep_id"]]["end"][:10]
             clarity = "未知" if row.get("clarity") is None else str(row["clarity"])
@@ -192,8 +228,12 @@ class DreamPage(QWidget):
         i = self.list.currentRow()
         if not new and i < 0:
             return
+        if new and not self.sleep_key:
+            self.choose_sleep()
+            if not self.sleep_key:
+                return
         old = None if new else self.rows[i]
-        key = self.sleep.currentData() if new else old["sleep_id"]
+        key = self.sleep_key if new else old["sleep_id"]
         editor = DreamEditor(self,old or {})
         try:
             if not self.owner.exec_dialog(editor):

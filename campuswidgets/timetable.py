@@ -305,6 +305,13 @@ class Timetable:
                         notices.append(dict(course, starts_at=start, lead=lead, attendance=attendance))
         return sorted(notices, key=lambda row: row["starts_at"])
 
+    def export_term(self, term_id):
+        term = next((t for t in self.terms() if t["id"] == term_id), None)
+        if term is None:
+            raise ValueError("请选择有效学期")
+        timetable = dict(terms=[term], courses=self.records(term_id), categories=self.catalog.categories(term_id))
+        return dict(version=4, courses=[], events=[], timetable=timetable)
+
     def export_data(self):
         return dict(defaults=self.defaults(), terms=self.terms(), courses=self.records(),
                     categories=self.catalog.categories())
@@ -328,4 +335,5 @@ class Timetable:
                     save(dict(row, id=record_id))
                 except (KeyError, AttributeError, TypeError) as error:
                     raise ValueError("学期课表记录格式错误。") from error
-        self.save_defaults(payload.get("defaults"))
+        if "defaults" in payload:
+            self.save_defaults(payload["defaults"])

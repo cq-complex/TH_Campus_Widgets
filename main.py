@@ -1782,6 +1782,12 @@ def verify_pet_resource_store(app, window, preferences):
         dialog.action_choice.setCurrentIndex(dialog.action_choice.findData("relax"))
         if dialog.dx_custom.isChecked() or dialog.scale_value.value() != 1.25:
             raise RuntimeError("Could not restore the previous action's applied tuning")
+        dialog.preview_zoom.setCurrentIndex(dialog.preview_zoom.findData(-1))
+        original_width = dialog.preview.pixmap().width()
+        dialog.resource_size.setValue(100)
+        if dialog.preview.pixmap().width() >= original_width:
+            raise RuntimeError("Live desktop scaling did not update")
+        dialog.resource_size.setValue(150)
         dialog.preview_zoom.setCurrentIndex(dialog.preview_zoom.findData(1))
         if dialog.preview.pixmap().size().toTuple() != dialog.current_skin().size:
             raise RuntimeError("Companion 1:1 preview did not use the canvas's native pixel dimensions")

@@ -722,6 +722,7 @@ class PetResourcesDialog(QDialog):
         for title, ratio in (("适应窗口", 0), ("桌面尺寸", -1), ("画布 1:1", 1),
                              ("150%", 1.5), ("200%", 2)):
             self.preview_zoom.addItem(title, ratio)
+        self.preview_zoom.setCurrentIndex(self.preview_zoom.findData(-1))
         self.preview_zoom.currentIndexChanged.connect(self.render_preview)
         preview_tools.addWidget(self.preview_zoom)
         for title, delta in (("首帧", 0), ("下一帧", 1)):
@@ -732,7 +733,15 @@ class PetResourcesDialog(QDialog):
         self.preview_note.setWordWrap(True)
         panel = QVBoxLayout()
         panel.addLayout(preview_tools)
-        self.preview_bubble = QCheckBox("预览气泡位置")
+        from .pet_bubble import PetBubble, TAIL
+        sample = PetBubble(self)
+        sample.label.setFixedWidth(253)
+        sample.label.setText("早上好！今天也按自己的节奏来吧。")
+        sample.tip_x = 137
+        sample.resize(275, sample.label.heightForWidth(253) + 16 + TAIL)
+        self.bubble_sample = sample.grab()
+        sample.deleteLater()
+        self.preview_bubble = QCheckBox("显示示例气泡")
         self.preview_bubble.toggled.connect(self.render_preview)
         self.bubble_gap.valueChanged.connect(self.render_preview)
         panel.addWidget(self.preview_bubble)
@@ -960,15 +969,21 @@ class PetResourcesDialog(QDialog):
         dpi = self.preview_area.devicePixelRatioF()
         desktop_ratio = DRAW_SCALE * resolved.resource_scale * self.pet.options.size_percent / (100 * resolved.pixel_ratio)
         show_bubble = self.preview_bubble.isChecked()
+        self.preview_note.setText(f"桌面尺寸 {round(resolved.size[0]*desktop_ratio)} × "
+                                  f"{round(resolved.size[1]*desktop_ratio)} px · 红线为脚部接触线")
         if ratio == 0:
             viewport = self.preview_area.maximumViewportSize()
-            ratio = dpi * min(max(32, viewport.width() - 4) / resolved.size[0],
-                              max(32, viewport.height() - (52 if show_bubble else 4)) / resolved.size[1])
+            ratio = dpi * min(max(32, viewport.width() - 4) / skin.size[0],
+                              max(32, viewport.height() - (52 if show_bubble else 4)) / skin.size[1])
         elif ratio == -1:
             ratio = dpi * desktop_ratio
         bubble_top = 0
         padding = 0
-        bubble_height = round(32 * dpi)
+        sample_size = self.bubble_sample.deviceIndependentSize()
+        bubble_width = round(sample_size.width() * ratio / desktop_ratio) if show_bubble else 0
+        bubble_height = round(sample_size.height() * ratio / desktop_ratio) if show_bubble else 0
+        sprite_width = max(1, round(resolved.size[0] * ratio))
+        offset = max(0, (bubble_width - sprite_width) / 2)
         if show_bubble:
             rows = visible_frame_rows(image)
             visible_top = y + rows[0] * height / image.height() if rows else y
@@ -977,7 +992,7 @@ class PetResourcesDialog(QDialog):
         anchor_y = resolved.baselines.get(asset)
         if anchor_y is None:
             anchor_y = resolved.seat_y if asset == "sit" and resolved.seat_y is not None else resolved.anchor[1]
-        canvas = QImage(max(1, round(resolved.size[0] * ratio)),
+        canvas = QImage(max(sprite_width, bubble_width),
                         max(1, round(resolved.size[1] * ratio) + padding, bubble_top + padding + bubble_height if show_bubble else 0),
                         QImage.Format.Format_ARGB32_Premultiplied)
         if canvas.isNull():
@@ -987,6 +1002,7 @@ class PetResourcesDialog(QDialog):
         canvas.fill(Qt.GlobalColor.transparent)
         painter = QPainter(canvas)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.translate(offset, 0)
         bounds = QRectF(x * ratio, y * ratio + padding, width * ratio, height * ratio)
         if self.facing_choice.currentData() == -1:
             pivot = resolved.anchor[0] * ratio
@@ -1000,15 +1016,9 @@ class PetResourcesDialog(QDialog):
         line = round(anchor_y * ratio) + padding
         painter.drawLine(0, line, canvas.width(), line)
         if show_bubble:
-            bubble_width = min(canvas.width() - 4, round(140 * dpi))
-            if bubble_width > 0:
-                bubble = QRectF((canvas.width() - bubble_width) / 2, bubble_top + padding,
-                                bubble_width, bubble_height)
-                painter.setPen(QColor("#9d5966"))
-                painter.setBrush(QColor("#fff9f4"))
-                painter.drawRoundedRect(bubble, 7 * dpi, 7 * dpi)
-                painter.setPen(QColor("#282235"))
-                painter.drawText(bubble, Qt.AlignmentFlag.AlignCenter, "气泡预览")
+            bubble = QRectF((canvas.width() - bubble_width) / 2, bubble_top + padding,
+                            bubble_width, bubble_height)
+            painter.drawPixmap(bubble, self.bubble_sample, QRectF(self.bubble_sample.rect()))
         painter.end()
         pixmap = QPixmap.fromImage(canvas)
         pixmap.setDevicePixelRatio(dpi)
