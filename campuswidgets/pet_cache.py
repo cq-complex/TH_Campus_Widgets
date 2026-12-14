@@ -168,6 +168,8 @@ def build_skin(folder, ffmpeg, *, cancel=None, on_stage=None, on_progress=None,
                anchor_source=None, special_quality=COLOR_QUALITY, reuse_cache=True):
     """Convert every action of one skin folder in place; returns the manifest dict."""
     from .pet_assets import ACTIONS, CACHE_SCHEMA, asset_hash
+    if protected_actions(folder):
+        raise ConversionError("缺少匹配的原始动画，不能覆盖唯一可播放副本")
     plan = plan_actions(folder, anchor_source=anchor_source)
     if not plan.actions:
         raise ConversionError(f"Missing local animations: {folder}")
@@ -230,11 +232,29 @@ def build_skin(folder, ffmpeg, *, cancel=None, on_stage=None, on_progress=None,
     return index
 
 
+def protected_actions(folder):
+    """Render-only frames are installed assets, even in mixed source folders."""
+    from .pet_assets import asset_hash
+    render = folder / "render"
+    clips = list(render.glob("*.webp"))
+    if not clips:
+        return []
+    try:
+        entries = json.loads((render / "manifest.json").read_text("utf-8"))["clips"]
+        return [clip.stem for clip in clips
+                if not (folder / f"{clip.stem}.webm").is_file()
+                or asset_hash(folder / f"{clip.stem}.webm") != entries[clip.stem]["source_sha256"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [clip.stem for clip in clips]
+
+
 def clean_cache(folder):
     """Remove the regenerable render cache; returns the bytes freed."""
     render = folder / "render"
     if not render.is_dir():
         return 0
+    if protected_actions(folder):
+        raise ValueError("缺少匹配的原始动画，保留唯一可播放副本")
     total = sum(path.stat().st_size for path in render.rglob("*") if path.is_file())
     shutil.rmtree(render)
     return total

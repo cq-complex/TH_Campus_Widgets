@@ -22,7 +22,7 @@ from .theme_engine import ENGINE
 
 ACTION_LABELS = {"relax": "待机", "move": "行走", "run": "奔跑", "sit": "坐下", "sleep": "睡眠",
                  "interact": "互动", "special": "特殊动作"}
-ORIGINS = {"builtin_migrated": "内置迁移", "imported": "本地导入"}
+ORIGINS = {"package": "独立资源包", "builtin_migrated": "内置迁移", "imported": "本地导入"}
 STATUS_LABELS = {"new": "新增", "update": "更新", "duplicate": "重复", "invalid": "无法识别"}
 STAGES = {"scan": "分析透明区", "encode": "编码动画", "reuse": "复用缓存"}
 def associated_character(game, character, display=None):
@@ -259,6 +259,9 @@ class PetResourcesDialog(QDialog):
         open_folder.setAutoDefault(False)
         open_folder.clicked.connect(self.open_store_folder)
         tools.addWidget(open_folder)
+        package = QPushButton("安装资源包…")
+        package.clicked.connect(self.install_package)
+        tools.addWidget(package)
         outer.addLayout(tools)
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(("皮肤名称", "标识", "来源", "资源版本", "文本版本", "状态", "占用", "关联角色"))
@@ -310,6 +313,8 @@ class PetResourcesDialog(QDialog):
             self.table.setItem(row, 3, QTableWidgetItem(versions.get("resource_version", "—")))
             self.table.setItem(row, 4, QTableWidgetItem(versions.get("text_version", "—")))
             state = self.store.status(record)
+            if state == "缓存就绪" and not record.has_sources:
+                state = "运行资源（受保护）"
             cell = QTableWidgetItem(state)
             if record.problems:
                 cell.setToolTip("；".join(record.problems))
@@ -365,6 +370,23 @@ class PetResourcesDialog(QDialog):
                 self.after_change()
 
     # ------------------------------------------------------------------ import
+    def install_package(self):
+        from .pet_package import install_package
+        path = QFileDialog.getOpenFileName(self, "安装桌宠资源包", "", "CampusWidgets Pets (*.thcwpet)")[0]
+        if not path:
+            return
+
+        def approve(names):
+            return QMessageBox.question(self, "确认安装", "仅补齐以下资源，保留现有素材和微调。\n"
+                                        + "\n".join(names)) == QMessageBox.Yes
+
+        try:
+            count = install_package(self.store, path, ENGINE, approve)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "资源包安装失败", str(error))
+            return
+        self.after_change(f"新增 {count} 个资源单元。")
+
     def choose_import(self):
         source = QFileDialog.getExistingDirectory(self, "选择角色、pet 或单个皮肤文件夹")
         if not source:
@@ -538,12 +560,15 @@ class PetResourcesDialog(QDialog):
         if not records:
             return
         freed = 0
+        cleaned = 0
         for record in records:
             try:
-                freed += self.store.clean_cache(record.id)
+                amount = self.store.clean_cache(record.id)
+                freed += amount
+                cleaned += int(amount > 0)
             except (OSError, ValueError) as error:
                 QMessageBox.warning(self, "清理动画缓存", f"{record.id}：{error}")
-        self.after_change(f"已清理 {len(records)} 套素材的动画缓存，释放 {human_size(freed)}。"
+        self.after_change(f"已清理 {cleaned} 套素材的动画缓存，释放 {human_size(freed)}。"
                           "原始素材未受影响，可随时重建。")
 
     def delete_selected(self):
