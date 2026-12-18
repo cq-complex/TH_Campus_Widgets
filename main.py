@@ -412,6 +412,23 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             overlay.previous_button.click()
             if list(overlay.cards)[0] != "0":
                 raise RuntimeError("Smoke test could not move back to the earliest event")
+            from PySide6.QtGui import QWheelEvent
+            wheel = QWheelEvent(QPoint(), QPoint(), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
+                                Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
+            app.sendEvent(overlay.scroll.viewport(), wheel)
+            if overlay.range_start != 1:
+                raise RuntimeError("Wheel did not move the visible interval")
+            overlay.restore_position()
+            if overlay.range_start:
+                raise RuntimeError("Restore did not reset the interval")
+            for corner in ("top_left", "top_right", "bottom_left", "bottom_right"):
+                overlay.set_corner(corner)
+                area = overlay.screen().availableGeometry()
+                frame = overlay.geometry()
+                if ((frame.top() != area.top() if corner.startswith("top") else frame.bottom() != area.bottom())
+                        or (frame.left() != area.left() + EDGE_MARGIN if corner.endswith("left")
+                            else frame.right() != area.right() - EDGE_MARGIN)):
+                    raise RuntimeError(f"Incorrect overlay position: {corner}")
             overlay.set_mode("column")
             app.processEvents()
             cards = list(overlay.cards.values())
@@ -587,7 +604,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.course_countdown_action.setChecked(False)
             preferences = SettingsDialog(window)
             preferences.show()
-            if preferences.tabs.count() != 7 or preferences.colors.count() != len(ACCENTS):
+            if preferences.tabs.count() != 8 or preferences.colors.count() != len(ACCENTS):
                 raise RuntimeError("Smoke test could not open categorized settings")
             if not preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test found Apply on the appearance tab")
@@ -672,11 +689,17 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.tabs.setCurrentIndex(5)
             if preferences.apply_button.isHidden():
                 raise RuntimeError("Smoke test could not find Apply on the widgets tab")
+            preferences.tabs.setCurrentIndex(preferences.sleep_tab)
             preferences.sleep_enabled.setChecked(True)
             preferences.bedtime.setTime(QTime(23, 15))
             preferences.apply_button.click()
+            from campuswidgets.window import SLEEP_PAGE
+            window.switch(SLEEP_PAGE)
+            if window.group != "sleep" or not window.sleep_page.routine_box.isVisible():
+                raise RuntimeError("Missing sleep routine on sleep health page")
+            preferences.tabs.setCurrentIndex(5)
             window.switch(WIDGETS_PAGE)
-            if (window.group != "widgets" or not window.widgets.sleep_box.isVisible()
+            if (window.group != "widgets" or window.sleep_page.routine_box.isVisible()
                     or any(button.isVisible() for button in window.record_buttons)):
                 raise RuntimeError("Smoke test could not display the widgets tab")
             sleep_now = datetime(2030, 1, 7, 22, 59, 59)
@@ -777,6 +800,23 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     window.widgets.configure(replace_options(saved_options, quota_provider=provider))
                     if expected not in window.widgets.quota_status.text():
                         raise RuntimeError("Quota provider selection did not refresh the card")
+                    if provider == "deepseek":
+                        from campuswidgets.online_quota import BEIJING
+                        for _ in range(5):
+                            preferences.deepseek_progress.click()
+                            preferences.deepseek_fun.click()
+                        if preferences.deepseek_lead.isEnabled() or not preferences.widget_options().deepseek_fun:
+                            raise RuntimeError("DeepSeek controls did not track repeated changes")
+                        preferences.deepseek_progress.click()
+                        preferences.deepseek_fun.click()
+                        panel = window.widgets
+                        panel.reader.accept_data(dict(is_available=True, balance_infos=[
+                            dict(currency="CNY", total_balance="5", topped_up_balance="5", granted_balance="0")]))
+                        panel.render_quota(datetime(2026, 12, 14, 8, 55, tzinfo=BEIJING))
+                        display = panel.balance_display
+                        if (display.funds.value() != 5000 or display.clock.text() != "00:05:00"
+                                or display.progress.color == panel.quota_green):
+                            raise RuntimeError("Missing DeepSeek low balance or peak forecast")
                 preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData("codex"))
             window.widgets.configure(WidgetOptions())
             window.switch(0)
@@ -837,6 +877,10 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             gallery.theme_selected.connect(preferences.apply_preset)
             gallery.show()
             app.processEvents()
+            current_card = gallery.cards[window.tone]
+            viewport = gallery.theme_pages[window.tone].viewport()
+            if not viewport.rect().contains(current_card.mapTo(viewport, current_card.rect().center())):
+                raise RuntimeError("Theme gallery did not reveal the active character")
             if (gallery.tabs.count() != len(THEME_GROUPS) or set(gallery.cards) != set(PRESETS)
                     or any(avatar.pixmap().isNull() for avatar in gallery.avatars.values()) or gallery.grab().isNull()):
                 raise RuntimeError("Smoke test could not display the theme gallery and avatars")
@@ -2126,6 +2170,20 @@ def verify_reminder_clicks(app, window):
 
     overlay = window.countdown_overlay
     saved_mode = overlay.topmost_mode
+    prior_silence = window.fullscreen_silent
+    window.fullscreen_silent = True
+    try:
+        from unittest.mock import patch
+        with patch.object(window.tray, "isVisible", return_value=False):
+            window.notify("高", "priority", high=True)
+            if not window.reminder_popup or not window.reminder_popup.isVisible():
+                raise RuntimeError("High priority alert lost during fullscreen silence")
+            window.notify("普通", "ordinary")
+            if window.reminder_popup.text() != "priority":
+                raise RuntimeError("Normal event bypassed fullscreen silence")
+            window.reminder_popup.hide()
+    finally:
+        window.fullscreen_silent = prior_silence
     for mode in ("normal", "full"):
         window.set_overlay_topmost_mode(mode)
         window.show_reminder_popup("起床问候", "07:40 · 早上好。")

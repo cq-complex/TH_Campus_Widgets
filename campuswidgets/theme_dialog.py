@@ -1,4 +1,4 @@
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QTimer, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -71,6 +71,14 @@ class ThemeDialog(QDialog):
                 break
         screen = parent.screen().availableGeometry()
         self.resize(min(1080, screen.width() - 40), min(640, screen.height() - 40))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        key = self.window_owner.tone
+        page = self.theme_pages.get(key)
+        if self.selected is None and page is not None:
+            self.tabs.setCurrentWidget(page)
+            QTimer.singleShot(0, self, lambda: page.ensureWidgetVisible(self.cards[key], 12, 12))
 
     def make_card(self, key):
         name, color, tone = PRESETS[key]

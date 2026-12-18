@@ -1,4 +1,7 @@
 """Read-only balance and subscription queries. Keys live in the process environment."""
+from decimal import Decimal
+from functools import lru_cache
+from math import ceil
 import json
 import os
 import re
@@ -27,6 +30,41 @@ def tariff(now):
         label += '（未核对节假日）'
     return peak, (f'北京时间 {local:%H:%M} · {label}\n工作日（周一至五，节假日除外）'
                   ' 09:00–12:00、14:00–18:00 高峰，其余时段模型半价')
+
+
+@lru_cache(maxsize=16)
+def _boundaries(day):
+    # Look through weekends and contiguous holidays in both directions.
+    result = []
+    for offset in range(-15, 16):
+        morning = datetime.combine(day + timedelta(days=offset), datetime.min.time(), BEIJING)
+        if tariff(morning.replace(hour=9))[0]:
+            result.extend(morning.replace(hour=h) for h in (9, 12, 14, 18))
+    return tuple(result)
+
+
+def tariff_clock(now, lead, fun=False):
+    local = now.astimezone(BEIJING)
+    edges = _boundaries(local.date())
+    start = next(t for t in reversed(edges) if t <= local)
+    end = next(t for t in edges if t > local)
+    peak = tariff(local)[0]
+    remaining = ceil((end - local).total_seconds())
+    total = int((end - start).total_seconds())
+    advance = remaining <= lead
+    names = ("梁文谷", "梁文峰") if fun else ("低谷时段", "高峰时段")
+    return dict(current=names[peak], following=names[not peak], peak=peak, advance=advance,
+                remaining=remaining, total=min(lead, total) if advance else total,
+                until=end.strftime("%m-%d %H:%M"))
+
+
+def balance_progress(amount, limit_fen):
+    if amount is None or not limit_fen:
+        return None
+    fen = Decimal(amount) * 100
+    if fen >= limit_fen:
+        return None
+    return int(max(fen, 0) * 10000 / limit_fen)
 
 
 def parse_balance(payload):
@@ -90,6 +128,7 @@ class PlanReader(QObject):
         if reply is not None:
             reply.abort()
         self.windows = ()
+        self.amounts = {}
         self.balance = self.status = ''
         self.updated = None
 
@@ -140,3 +179,4 @@ class BalanceReader(PlanReader):
 
     def accept_data(self, payload):
         self.balance = parse_balance(payload)
+        self.amounts = {row["currency"]: row["total_balance"] for row in payload["balance_infos"]}

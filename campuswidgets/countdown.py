@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from math import ceil
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QBoxLayout, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
@@ -248,6 +248,9 @@ class CountdownCard(QFrame):
         layout.addWidget(self.details)
         layout.addWidget(self.quota_rings)
         layout.addWidget(self.quota_countdown)
+        if card_id == QUOTA_CARD_ID:
+            self.balance_display = BalanceDisplay()
+            layout.addWidget(self.balance_display)
         self.departure_value = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="departureDigits")
         layout.addWidget(self.departure_value)
         self.departure_value.hide()
@@ -403,6 +406,7 @@ class CountdownCard(QFrame):
             for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
                           self.progress, self.other_progress):
                 label.hide()
+            self.balance_display.display(event.get("balance_display"))
             self.note.setText(event["quota_text"])
             self.note.show()
             self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"])
@@ -592,6 +596,67 @@ class CountdownCard(QFrame):
             self.notice_requested.emit("打开地图失败", "无法通过默认浏览器打开百度地图。")
 
 
+class BalanceDisplay(QWidget):
+    """Shared by the widget page and the floating quota card."""
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        self.amount = QLabel(objectName="quotaDigits", wordWrap=True)
+        self.funds = QProgressBar(minimum=0, maximum=10000, textVisible=False)
+        self.funds.setFixedHeight(6)
+        self.funds.setAccessibleName("人民币余额占提醒阈值比例")
+        self.phase = QLabel(objectName="quotaDigits")
+        self.comment = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.comment.setProperty("tone_dynamic", True)
+        self.next_phase = QLabel(wordWrap=True)
+        self.clock = QLabel(objectName="quotaDigits")
+        self.progress = DeadlineProgress()
+        for widget in (self.amount, self.funds, self.phase, self.comment, self.next_phase, self.clock, self.progress):
+            layout.addWidget(widget)
+        self.hide()
+
+    @staticmethod
+    def tint(label, color):
+        style = f"color: {color};" if color else ""
+        if label.styleSheet() != style:
+            label.setStyleSheet(style)
+
+    def display(self, state):
+        self.setVisible(bool(state))
+        if not state:
+            return
+        low = state["funds"]
+        self.amount.setText(state["amount"])
+        self.amount.setVisible(bool(state["amount"]))
+        self.tint(self.amount, state["red"] if low is not None else "")
+        self.funds.setVisible(low is not None)
+        if low is not None:
+            self.funds.setValue(low)
+            self.funds.setToolTip(state["limit"])
+            style = ("QProgressBar {background: palette(mid); border: none; border-radius: 3px;}"
+                     "QProgressBar::chunk {background: " + state["red"] + "; border-radius: 3px;}")
+            if self.funds.styleSheet() != style:
+                self.funds.setStyleSheet(style)
+        self.phase.setText(state["current"])
+        current = state["orange"] if state["peak"] else state["green"]
+        following = state["green"] if state["peak"] else state["orange"]
+        self.tint(self.phase, current)
+        self.comment.setText(state["note"])
+        self.tint(self.comment, current)
+        self.next_phase.setText(f'{state["until"]} 转入{state["following"]}')
+        self.tint(self.next_phase, following)
+        self.next_phase.setVisible(state["show_clock"])
+        self.clock.setVisible(state["show_clock"])
+        self.clock.setText(duration_text(state["remaining"]))
+        color = following if state["advance"] else current
+        self.tint(self.clock, color)
+        for label in (self.progress.remaining, self.progress.total):
+            self.tint(label, color)
+        self.progress.update_time(state["remaining"], state["total"], color if state["show_clock"] else "")
+
+
 class QuotaCountdownDisplay(QWidget):
     def __init__(self):
         super().__init__()
@@ -700,6 +765,8 @@ class CountdownOverlay(QWidget):
         self.settings = settings
         self.topmost_mode = "normal" if settings.value("countdown_topmost_mode") == "normal" else "full"
         self.mode = settings.value("countdown_mode", "switch", type=str)
+        self.corner = settings.value("countdown_corner", "bottom_right", type=str)
+        self.wheel_delta = 0
         self.move_range = settings.value("countdown_move_range", False, type=bool)
         self.show_current_time = settings.value("countdown_show_current_time", True, type=bool)
         self.range_start = 0
@@ -746,7 +813,7 @@ class CountdownOverlay(QWidget):
             button.setToolTip(label)
             button.clicked.connect(lambda _, offset=offset: self.shift_range(offset))
             controls.addWidget(button)
-        restore = QPushButton("还原位置")
+        restore = QPushButton("还原")
         restore.clicked.connect(self.restore_position)
         controls.addWidget(restore)
         self.minimize_button = QPushButton("−")
@@ -768,6 +835,25 @@ class CountdownOverlay(QWidget):
         self.cards_layout.setSpacing(5)
         self.scroll.setWidget(self.body)
         outer.addWidget(self.scroll)
+        # Intercept wheel events locally, without routing every application event through Python.
+        self.header.installEventFilter(self)
+        self.scroll.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.Wheel and self.move_range and self.mode != "switch"
+                and isinstance(watched, QWidget) and watched.window() is self and self.isVisible()):
+            delta = event.angleDelta().y()
+            button = self.next_button if delta < 0 else self.previous_button
+            if delta and button.isVisible() and button.isEnabled():
+                if self.wheel_delta * delta < 0:
+                    self.wheel_delta = 0
+                self.wheel_delta += delta
+                if abs(self.wheel_delta) >= 120:
+                    self.wheel_delta = 0
+                    self.shift_range(1 if delta < 0 else -1)
+                event.accept()
+                return True
+        return super().eventFilter(watched, event)
 
     def set_theme(self, colors, copy_text, tone):
         self.colors = colors
@@ -892,7 +978,15 @@ class CountdownOverlay(QWidget):
         self.settings.setValue("countdown_anchor", self.custom_anchor)
         self.settings.remove("countdown_position")
 
+    def set_corner(self, corner):
+        self.corner = corner
+        self.settings.setValue("countdown_corner", corner)
+        self.restore_position()
+
     def restore_position(self):
+        self.wheel_delta = 0
+        if self.move_range:
+            self.range_start = 0
         self.custom_anchor = None
         self.legacy_position = None
         self.settings.remove("countdown_anchor")
@@ -947,6 +1041,7 @@ class CountdownOverlay(QWidget):
                                      self.refresh_quota.emit, self.pomodoro_action.emit, colors=self.colors,
                                      show_current_time=self.show_current_time, open_todo=self.pomodoro_todo_requested.emit)
                 card.setParent(self.body)
+                card.installEventFilter(self)
                 card.notice_requested.connect(self.notice_requested)
                 if key == POMODORO_CARD_ID:
                     card.study_link_requested.connect(self.pomodoro_link_requested)
@@ -1015,7 +1110,9 @@ class CountdownOverlay(QWidget):
         self.setFixedHeight(self.layout().sizeHint().height())
         if self.drag_offset is None and not self.selector.visible_popup():
             offset = QPoint(self.width() - 1, self.height() - 1)
-            anchor = bounds.bottomRight() - QPoint(EDGE_MARGIN, 0)
+            anchor = QPoint(bounds.left() + EDGE_MARGIN + offset.x() if self.corner.endswith("_left")
+                            else bounds.right() - EDGE_MARGIN,
+                            bounds.top() + offset.y() if self.corner.startswith("top_") else bounds.bottom())
             if isinstance(self.custom_anchor, QPoint):
                 anchor = self.custom_anchor
             elif isinstance(self.legacy_position, QPoint):

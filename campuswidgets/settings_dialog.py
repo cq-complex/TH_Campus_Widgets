@@ -6,7 +6,7 @@ from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTime
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QLabel,
-    QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+    QDoubleSpinBox, QFrame, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
     QTabWidget, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
 )
 
@@ -98,9 +98,13 @@ class SettingsDialog(QDialog):
                                            window.countdown_overlay.topmost_mode, window.set_overlay_topmost_mode)
         self.overlay_topmost.setToolTip("一般置顶：浮窗位于普通窗口上方，给其他置顶窗口让位。")
         self.overlay_topmost.setEnabled(window.window_order is not None)
+        self.overlay_corner = self.choice(countdown, "部件默认位置",
+            {"bottom_right": "右下角", "top_right": "右上角", "top_left": "左上角", "bottom_left": "左下角"},
+            window.countdown_overlay.corner, window.countdown_overlay.set_corner)
         self.move_countdown_range = QCheckBox("支持移动显示区间")
         self.move_countdown_range.setChecked(window.countdown_overlay.move_range)
         self.move_countdown_range.toggled.connect(window.countdown_overlay.set_move_range)
+        self.move_countdown_range.setToolTip("并排显示时，可用鼠标滚轮切换区间。还原会回到第一项。")
         countdown.addRow(self.move_countdown_range)
         self.show_countdown_current_time = QCheckBox("显示当前时间")
         self.show_countdown_current_time.setToolTip("在课程、事件和睡眠倒计时中显示当前时间")
@@ -193,7 +197,7 @@ class SettingsDialog(QDialog):
         self.todo_auto_recycle.toggled.connect(self.todo_recycle_delay.setEnabled)
         data.addRow(self.todo_auto_recycle)
         self.todo_hide_delay = DurationInput(window.todo_hide_delay, maximum_hours=MAX_RECYCLE_HOURS)
-        self.todo_hide_delay.setToolTip("从勾选完成时起计算，只影响右下角浮窗。")
+        self.todo_hide_delay.setToolTip("从勾选完成时起计算，只影响待办浮窗。")
         data.addRow("待办完成后隐藏浮窗条目", self.todo_hide_delay)
         data.addRow("待办完成后保留", self.todo_recycle_delay)
         if window.compatibility:
@@ -206,6 +210,8 @@ class SettingsDialog(QDialog):
         self.pet_tab = pet_tab = self.tabs.count()
         pet = self.page("桌面助手")
         self.pet_settings(pet, window.desktop_pet)
+        self.sleep_tab = self.tabs.count()
+        self.routine_settings(self.page("睡眠健康"), window.widgets.options)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Apply)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
@@ -215,7 +221,7 @@ class SettingsDialog(QDialog):
         self.apply_button.setText("应用")
         self.apply_button.setAutoDefault(False)
         apply_actions = {data_tab: self.save_data_settings, widgets_tab: self.save_widgets,
-                         pet_tab: self.save_pet}
+                         pet_tab: self.save_pet, self.sleep_tab: self.save_routine}
 
         def apply_tab():
             action = apply_actions.get(self.tabs.currentIndex())
@@ -235,6 +241,35 @@ class SettingsDialog(QDialog):
             self.window_owner.exec_dialog(dialog)
         finally:
             dialog.deleteLater()
+
+    def routine_settings(self, form, options):
+        self.sleep_enabled = QCheckBox("启用作息")
+        self.sleep_enabled.setChecked(options.sleep_enabled)
+        form.addRow(self.sleep_enabled)
+        self.bedtime = QTimeEdit(QTime.fromString(options.bedtime, "HH:mm:ss"))
+        self.bedtime.setDisplayFormat("HH:mm:ss")
+        self.sleep_lead = DurationInput(options.sleep_lead)
+        self.sleep_lead.parts[0][1].setMaximum(23)
+        self.sleep_alert = QCheckBox("发送睡前提醒")
+        self.sleep_alert.setChecked(options.sleep_alert)
+        self.sleep_overlay = QCheckBox("在浮窗显示睡眠倒计时")
+        self.sleep_overlay.setChecked(options.sleep_overlay)
+        form.addRow("每日预定睡眠时间", self.bedtime)
+        form.addRow("睡前提前时间", self.sleep_lead)
+        self.sleep_lead.setToolTip("设为 0 时，到点发送通知，倒计时提前 1 分钟显示。")
+        form.addRow(self.sleep_alert)
+        form.addRow(self.sleep_overlay)
+        self.wake_time = QTimeEdit(QTime.fromString(options.wake_time, "HH:mm:ss"))
+        self.wake_time.setDisplayFormat("HH:mm:ss")
+        self.wake_greeting = QCheckBox(self.window_owner.copy_text("routine.enable_wake"))
+        self.wake_greeting.setChecked(options.wake_greeting)
+        form.addRow(self.window_owner.copy_text("routine.wake_time"), self.wake_time)
+        form.addRow(self.wake_greeting)
+
+        for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
+                       self.wake_time, self.wake_greeting):
+            widget.setEnabled(options.sleep_enabled)
+            self.sleep_enabled.toggled.connect(widget.setEnabled)
 
     def widget_settings(self, form, options):
         self.pomodoro_enabled = QCheckBox(self.window_owner.copy_text("pomodoro.title"))
@@ -260,36 +295,13 @@ class SettingsDialog(QDialog):
             checkbox.toggled.connect(lambda: self.pomodoro_summary.setEnabled(
                 self.pomodoro_enabled.isChecked() and self.pomodoro_overlay.isChecked()))
         form.addRow(self.window_owner.copy_text("pomodoro.summary_duration"), self.pomodoro_summary)
-        self.sleep_enabled = QCheckBox("启用作息")
-        self.sleep_enabled.setChecked(options.sleep_enabled)
-        form.addRow(self.sleep_enabled)
-        self.bedtime = QTimeEdit(QTime.fromString(options.bedtime, "HH:mm:ss"))
-        self.bedtime.setDisplayFormat("HH:mm:ss")
-        self.sleep_lead = DurationInput(options.sleep_lead)
-        self.sleep_lead.parts[0][1].setMaximum(23)
-        self.sleep_alert = QCheckBox("发送睡前提醒")
-        self.sleep_alert.setChecked(options.sleep_alert)
-        self.sleep_overlay = QCheckBox("在右下角显示睡眠倒计时")
-        self.sleep_overlay.setChecked(options.sleep_overlay)
-        form.addRow("每日预定睡眠时间", self.bedtime)
-        form.addRow("睡前提前时间", self.sleep_lead)
-        self.sleep_lead.setToolTip("设为 0 时，到点发送通知，倒计时提前 1 分钟显示。")
-        form.addRow(self.sleep_alert)
-        form.addRow(self.sleep_overlay)
-        self.wake_time = QTimeEdit(QTime.fromString(options.wake_time, "HH:mm:ss"))
-        self.wake_time.setDisplayFormat("HH:mm:ss")
-        self.wake_greeting = QCheckBox(self.window_owner.copy_text("routine.enable_wake"))
-        self.wake_greeting.setChecked(options.wake_greeting)
-        form.addRow(self.window_owner.copy_text("routine.wake_time"), self.wake_time)
-        form.addRow(self.wake_greeting)
-
         self.quota_enabled = QCheckBox("启用 Agent 额度查询")
         self.quota_enabled.setChecked(options.quota_enabled)
         self.quota_provider = QComboBox()
         for provider, (label, _) in QUOTA_PROVIDERS.items():
             self.quota_provider.addItem(label, provider)
         self.quota_provider.setCurrentIndex(self.quota_provider.findData(options.quota_provider))
-        self.quota_overlay = QCheckBox("在右下角显示额度")
+        self.quota_overlay = QCheckBox("在浮窗显示额度")
         self.quota_overlay.setChecked(options.quota_overlay)
         self.quota_interval = QSpinBox()
         self.quota_interval.setRange(30, 3600)
@@ -318,6 +330,24 @@ class SettingsDialog(QDialog):
         self.quota_pace.toggled.connect(self.pace_percent.setEnabled)
         self.pace_percent.setEnabled(options.quota_enabled and options.quota_pace_enabled)
         self.quota_enabled.toggled.connect(lambda on: self.pace_percent.setEnabled(on and self.quota_pace.isChecked()))
+        self.deepseek_low = QDoubleSpinBox(minimum=0, maximum=1000000, decimals=2, suffix=" 元")
+        self.deepseek_low.setSpecialValueText("关闭")
+        self.deepseek_low.setValue(options.deepseek_low_fen / 100)
+        self.deepseek_low.setToolTip("仅人民币余额低于此值时变红并显示进度条，设为 0 关闭。")
+        self.deepseek_fun = QCheckBox("玩梗显示（梁文峰 / 梁文谷）", checked=options.deepseek_fun)
+        self.deepseek_progress = QCheckBox("显示峰谷倒计时与进度条", checked=options.deepseek_progress)
+        self.deepseek_lead = DurationInput(options.deepseek_lead)
+        self.deepseek_lead.setToolTip("切换前改用下一时段的颜色，按此时长显示进度。设为 0 关闭预告。")
+        form.addRow("余额低于", self.deepseek_low)
+        form.addRow(self.deepseek_fun)
+        form.addRow(self.deepseek_progress)
+        form.addRow("提前切换提示色", self.deepseek_lead)
+        self.deepseek_fields = (self.deepseek_low, self.deepseek_fun, self.deepseek_progress, self.deepseek_lead)
+        def enable_lead():
+            self.deepseek_lead.setEnabled(self.deepseek_progress.isChecked() and self.quota_enabled.isChecked())
+        self.deepseek_progress.toggled.connect(enable_lead)
+        self.quota_enabled.toggled.connect(enable_lead)
+        enable_lead()
         self.quota_threshold_inputs = {}
         for suffix, label, hours in (("short", "5 小时", 5), ("weekly", "每周", 168)):
             for key, purpose in (("color", "变绿"), ("pet", "桌宠提醒")):
@@ -355,6 +385,8 @@ class SettingsDialog(QDialog):
 
         def provider_changed():
             provider = self.quota_provider.currentData()
+            for field in self.deepseek_fields:
+                form.setRowVisible(field, provider == "deepseek")
             manage.setVisible(provider != "codex")
             hint.setText({"deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
                           "zcode": "配置智谱密钥，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
@@ -367,11 +399,7 @@ class SettingsDialog(QDialog):
 
         self.quota_provider.currentIndexChanged.connect(provider_changed)
         provider_changed()
-        for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
-                       self.wake_time, self.wake_greeting):
-            widget.setEnabled(options.sleep_enabled)
-            self.sleep_enabled.toggled.connect(widget.setEnabled)
-        for widget in (self.quota_pace, self.quota_provider, self.quota_overlay, self.quota_interval,
+        for widget in (*self.deepseek_fields[:-1], self.quota_pace, self.quota_provider, self.quota_overlay, self.quota_interval,
                        *(editor for editor, _ in self.quota_threshold_inputs.values())):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
@@ -449,7 +477,7 @@ class SettingsDialog(QDialog):
             self.pet_actions[key] = field
             form.addRow(field)
         self.pet_sleep_idle = DurationInput(options.sleep_idle)
-        self.pet_sleep_idle.setToolTip("从上次点击或发出动作指令起计算。睡眠和起床时间沿用小部件页的作息设置。")
+        self.pet_sleep_idle.setToolTip("从上次点击或发出动作指令起计算。睡眠和起床时间沿用睡眠健康页的作息设置。")
         form.addRow("入睡前无交互时间", self.pet_sleep_idle)
 
         def refresh_skin():
@@ -531,6 +559,10 @@ class SettingsDialog(QDialog):
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
+            deepseek_low_fen=round(self.deepseek_low.value() * 100),
+            deepseek_fun=self.deepseek_fun.isChecked(),
+            deepseek_progress=self.deepseek_progress.isChecked(),
+            deepseek_lead=self.deepseek_lead.seconds(),
             quota_pace_enabled=self.quota_pace.isChecked(),
             quota_pace_percent=self.pace_percent.value(),
             quota_provider=self.quota_provider.currentData(),
@@ -538,15 +570,23 @@ class SettingsDialog(QDialog):
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},
         )
 
-    def save_widgets(self):
+    def save_routine(self):
+        self.save_widgets(routine_only=True)
+
+    def save_widgets(self, *, routine_only=False, all_pages=False):
         widgets = self.window_owner.widgets
         options = self.widget_options()
+        if not all_pages:
+            routine_keys = ("sleep_enabled", "bedtime", "sleep_lead", "sleep_alert",
+                            "sleep_overlay", "wake_greeting", "wake_time")
+            base, source = (widgets.options, options) if routine_only else (options, widgets.options)
+            options = replace(base, **{key: getattr(source, key) for key in routine_keys})
         if options != widgets.options:
             widgets.configure(options)
 
     def apply_and_close(self):
         if self.save_data_settings():
-            self.save_widgets()
+            self.save_widgets(all_pages=True)
             self.save_pet()
             self.accept()
 

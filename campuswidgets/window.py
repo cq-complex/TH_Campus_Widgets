@@ -64,7 +64,7 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 
 PAGE_TABS = (
     ("courses", "课程"), ("events", "事件"), ("days", "倒数日"), ("todos", "todo.tab"),
-    ("widgets", "小部件"), ("sleep", "睡眠管理"), ("nutrition", "饮食健康"), ("activity", "运动健康"),
+    ("widgets", "小部件"), ("sleep", "睡眠健康"), ("nutrition", "饮食健康"), ("activity", "运动健康"),
 )
 PAGE_INDEX = {group: index for index, (group, _) in enumerate(PAGE_TABS)}
 TODO_PAGE = PAGE_INDEX["todos"]
@@ -247,6 +247,11 @@ class RecordDialog(QDialog):
             self.due.setDateTime(QDateTime.fromString(self.record["due"], "yyyy-MM-dd'T'HH:mm:ss")
                                  if "due" in self.record else QDateTime.currentDateTime().addSecs(3600))
             form.addRow("时间", self.due)
+            self.reminder_priority = QComboBox()
+            self.reminder_priority.addItem("普通", "normal")
+            self.reminder_priority.addItem("高（全屏仍提醒）", "high")
+            self.reminder_priority.setCurrentIndex(int(self.record.get("reminder_priority") == "high"))
+            form.addRow("提醒优先级", self.reminder_priority)
             self.location = QLineEdit(self.record.get("location", ""))
             self.location.setMaxLength(160)
             self.location.setPlaceholderText("选填，如教室、会场或线上会议")
@@ -345,6 +350,7 @@ class RecordDialog(QDialog):
                           leads=leads, delete_on_final=self.delete_on_final.isChecked(),
                           countdown=self.countdown.isEnabled() and self.countdown.isChecked(), location=self.location.text(),
                           allow_route=self.allow_route.isEnabled() and self.allow_route.isChecked())
+            record["reminder_priority"] = self.reminder_priority.currentData()
             record.update(travel_minutes=self.travel.value(), assignment_minutes=self.workload.value())
             record["category_id"] = self.category.currentData()
             record["submission_course_id"] = self.submission.currentData()
@@ -2284,7 +2290,7 @@ class CampusWindow(QWidget):
         if greeting:
             wake = time.fromisoformat(self.widgets.options.wake_time)
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
-            self.notify(self.copy_text("routine.wake_title"), greeting, page=WIDGETS_PAGE)
+            self.notify(self.copy_text("routine.wake_title"), greeting, page=SLEEP_PAGE)
         self.sleep_page.tell_pet(now)
         self.activity_page.tick(now)
         self.nutrition_page.tick(now)
@@ -2299,6 +2305,10 @@ class CampusWindow(QWidget):
             notices = self.check_course_notices(now)
         except sqlite3.Error:
             logging.exception("Could not check course reminders")
+        if self.fullscreen_silent:
+            reminders = [row for row in reminders if row.get("reminder_priority") == "high"]
+            notices = []
+            sleep_reminder = None
         if reminders or notices or sleep_reminder:
             tone = self.text_tone()
             lines = [sleep_reminder] if sleep_reminder else []
@@ -2317,7 +2327,8 @@ class CampusWindow(QWidget):
             else:
                 title = self.copy_text("course_reminder_title" if notices and not reminders else "reminder_title")
             self.notify(title, "\n".join(message),
-                        page=WIDGETS_PAGE if sleep_reminder and not reminders and not notices else 1)
+                        page=SLEEP_PAGE if sleep_reminder and not reminders and not notices else 1,
+                        high=any(row.get("reminder_priority") == "high" for row in reminders))
 
     def check_pet_notices(self, now, second, reminders):
         pet = self.desktop_pet
@@ -2450,19 +2461,19 @@ class CampusWindow(QWidget):
         else:
             overlay.raise_()
 
-    def notify(self, title, message, page=1):
-        if self.fullscreen_silent:
+    def notify(self, title, message, page=1, *, high=False):
+        if self.fullscreen_silent and not high:
             return
         self.notification_page = page
         tray_available = self.tray.isVisible() and self.tray.isSystemTrayAvailable() and self.tray.supportsMessages()
         if tray_available:
             self.tray.showMessage(title, message, QSystemTrayIcon.MessageIcon.Information, 10000)
             logging.info("Submitted a Windows notification")
-        if not tray_available or self.app_reminder_action.isChecked():
-            self.show_reminder_popup(title, message)
+        if not tray_available or self.app_reminder_action.isChecked() or (high and self.fullscreen_silent):
+            self.show_reminder_popup(title, message, high=high)
 
-    def show_reminder_popup(self, title, message):
-        if self.exiting or self.fullscreen_silent:
+    def show_reminder_popup(self, title, message, *, high=False):
+        if self.exiting or (self.fullscreen_silent and not high):
             return
         if self.reminder_popup is None:
             self.reminder_popup = QMessageBox()

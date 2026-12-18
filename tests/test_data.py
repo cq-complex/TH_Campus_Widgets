@@ -19,6 +19,21 @@ class StoreTests(unittest.TestCase):
         self.event = dict(id=str(uuid4()), name="实验报告", kind="assignment",
                           due="2030-01-07T12:00:00", leads=[86400, 3600, 1800, 600])
 
+    def test_high_priority_claim_and_export(self):
+        self.store.save("events", dict(self.event, reminder_priority="high"))
+        path = self.path.with_suffix(".json")
+        self.store.export_json(path)
+        other = Store(self.path.with_name("priority.sqlite3"))
+        self.addCleanup(other.db.close)
+        other.import_json(path)
+        now = datetime(2030, 1, 7, 11)
+        self.assertEqual(other.claim_reminders(now)[0]["reminder_priority"], "high")
+        self.assertFalse(other.claim_reminders(now))
+        other.save("events", dict(self.event, reminder_priority="normal"))
+        self.assertNotIn("reminder_priority", other.events()[0])
+        with self.assertRaises(ValueError):
+            other.save("events", dict(self.event, reminder_priority="urgent"))
+
     def test_course_crud_and_persistence(self):
         self.store.save("courses", self.course)
         self.store.save("courses", dict(self.course, room="305"))

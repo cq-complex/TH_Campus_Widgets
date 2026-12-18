@@ -347,6 +347,15 @@ class SleepPage(QWidget):
         self.store = owner.store.sleep
         self.last_pet_check = None
         layout = QVBoxLayout(self)
+        self.routine_box = QGroupBox("作息")
+        self.sleep_status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.sleep_status.setProperty("tone_dynamic", True)
+        QVBoxLayout(self.routine_box).addWidget(self.sleep_status)
+        owner.widgets.routine_box = self.routine_box
+        owner.widgets.routine_changed.connect(self.sleep_status.setText)
+        owner.widgets.render(datetime.now())
+        layout.addWidget(self.routine_box)
+        self.routine_box.setVisible(owner.widgets.options.sleep_enabled)
         self.tab = QTabWidget()
         layout.addWidget(self.tab)
         records = QWidget()

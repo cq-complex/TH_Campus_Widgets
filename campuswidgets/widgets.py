@@ -8,8 +8,8 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 
 from .theme_engine import ACCENTS, ENGINE, text
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
-from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
-from .online_quota import BalanceReader, PlanReader, tariff
+from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, BalanceDisplay, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
+from .online_quota import BEIJING, HOLIDAYS, BalanceReader, PlanReader, balance_progress, tariff, tariff_clock
 from .quota import QUOTA_NOT_STARTED, QUOTA_RESET_LEADS, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
 from .routine import bedtime_schedule_day, next_bedtime, pending_bedtime_reminder, pending_wake_greeting
@@ -17,7 +17,7 @@ from .timetable import week_number
 
 DEFAULT_QUOTA_PROVIDER = "codex"
 QUOTA_PROVIDERS = {
-    "codex": ("Codex / ChatGPT Work", QuotaReader),
+    "codex": ("ChatGPT 套餐额度", QuotaReader),
     "deepseek": ("DeepSeek API / Harness", BalanceReader),
     "zcode": ("ZCode · 智谱 Coding Plan", PlanReader),
 }
@@ -33,6 +33,10 @@ class WidgetOptions:
     wake_greeting: bool = False
     wake_time: str = "07:00:00"
     quota_enabled: bool = False
+    deepseek_low_fen: int = 1000
+    deepseek_fun: bool = False
+    deepseek_progress: bool = True
+    deepseek_lead: int = 600
     quota_pace_enabled: bool = True
     quota_pace_percent: int = 75
     quota_provider: str = DEFAULT_QUOTA_PROVIDER
@@ -64,6 +68,8 @@ class WidgetOptions:
                 values[key] = getattr(cls, key)
         values["sleep_lead"] = min(86399, max(0, values["sleep_lead"]))
         values["quota_interval"] = min(3600, max(30, values["quota_interval"]))
+        values["deepseek_low_fen"] = min(100000000, max(0, values["deepseek_low_fen"]))
+        values["deepseek_lead"] = min(86400, max(0, values["deepseek_lead"]))
         values["quota_pace_percent"] = min(100, max(1, values["quota_pace_percent"]))
         if values["quota_provider"] not in QUOTA_PROVIDERS:
             values["quota_provider"] = DEFAULT_QUOTA_PROVIDER
@@ -80,6 +86,7 @@ class WidgetOptions:
 class WidgetsPanel(QWidget):
     changed = Signal()
     quota_changed = Signal()
+    routine_changed = Signal(str)
 
     def __init__(self, settings, parent=None, *, store):
         super().__init__(parent)
@@ -87,6 +94,7 @@ class WidgetsPanel(QWidget):
         self.store = store
         self.options = WidgetOptions.load(settings)
         self.tone = "default"
+        self.dark = False
         self.quota_green = ACCENTS["green"].light
         self.last_check = None
         self.last_wake_greeting = None
@@ -99,22 +107,20 @@ class WidgetsPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.empty = QLabel("在「设置 → 小部件」启用番茄钟、作息或额度查询。", wordWrap=True,
+        self.empty = QLabel("在「设置 → 小部件」启用番茄钟或额度查询。", wordWrap=True,
                             alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.empty)
         self.pomodoro = PomodoroPanel(settings, store, progress_mode=self.options.pomodoro_progress_mode)
         self.pomodoro.changed.connect(self.changed)
         layout.addWidget(self.pomodoro)
-        self.sleep_box = QGroupBox("作息")
-        sleep_layout = QVBoxLayout(self.sleep_box)
-        self.sleep_status = self.description()
-        sleep_layout.addWidget(self.sleep_status)
-        layout.addWidget(self.sleep_box)
+        self.routine_box = None
         self.quota_box = QGroupBox(self.quota_title())
         quota_layout = QVBoxLayout(self.quota_box)
         self.quota_status = self.description()
         self.quota_rings = QuotaRings()
         quota_layout.addWidget(self.quota_rings)
+        self.balance_display = BalanceDisplay()
+        quota_layout.addWidget(self.balance_display)
         quota_layout.addWidget(self.quota_status)
         self.quota_countdowns = QuotaCountdownDisplay()
         quota_layout.addWidget(self.quota_countdowns)
@@ -132,12 +138,18 @@ class WidgetsPanel(QWidget):
         label.setProperty("tone_dynamic", True)
         return label
 
+    @property
+    def sleep_box(self):
+        """Deprecated in 0.24.6, remove in 0.25.0. Use SleepPage.routine_box."""
+        return self.routine_box
+
     def refresh_visibility(self):
-        self.sleep_box.setVisible(self.options.sleep_enabled)
+        if self.routine_box is not None:
+            self.routine_box.setVisible(self.options.sleep_enabled)
         self.quota_box.setVisible(self.options.quota_enabled)
         self.quota_box.setTitle(self.quota_title())
         self.pomodoro.setVisible(self.options.pomodoro_enabled)
-        self.empty.setVisible(not (self.options.sleep_enabled or self.options.quota_enabled
+        self.empty.setVisible(not (self.options.quota_enabled
                                    or self.options.pomodoro_enabled))
 
     def configure(self, options):
@@ -221,12 +233,25 @@ class WidgetsPanel(QWidget):
         self.quota_changed.emit()
         self.changed.emit()
 
-    def quota_text(self, now):
+    def quota_text(self, now, *, compact=False):
         reader = self.reader
         if isinstance(reader, BalanceReader):
             peak, period = tariff(now)
             note = text(self.tone, "quota.peak" if peak else "quota.valley")
             stamp = f"上次成功查询 {reader.updated:%m-%d %H:%M:%S}" if reader.updated else ""
+            if compact:
+                # The large balance and coloured period are already in BalanceDisplay.
+                details = reader.balance
+                for currency in ("CNY", "USD"):
+                    if currency in reader.amounts:
+                        details = details.replace(f"余额 {reader.amounts[currency]} {currency} · ", "", 1)
+                        break
+                period = f"北京时间 {now.astimezone(BEIJING):%H:%M} · 周一至五（节假日除外）09–12、14–18"
+                if now.astimezone(BEIJING).year not in HOLIDAYS:
+                    period += "（未核对节假日）"
+                return "\n".join(filter(None, (period, details, stamp, reader.status)))
+            if self.options.deepseek_fun:
+                period = period.replace("高峰", "梁文峰").replace("空闲（谷）", "梁文谷")
             return "\n".join(filter(None, (period, reader.balance, stamp, reader.status, note)))
         unavailable = self.sleep_copy()[2]
         if not reader.windows:
@@ -270,13 +295,32 @@ class WidgetsPanel(QWidget):
     def quota_remaining(self):
         return {window.label: window.remaining for window in self.reader.windows}
 
+    def balance_state(self, now):
+        if not isinstance(self.reader, BalanceReader):
+            return None
+        opt = self.options
+        state = tariff_clock(now, opt.deepseek_lead, opt.deepseek_fun)
+        for key in ("orange", "green", "red"):
+            state[key] = ACCENTS[key].dark if self.dark else ACCENTS[key].light
+        amounts = self.reader.amounts
+        currency = "CNY" if "CNY" in amounts else "USD"
+        value = amounts.get(currency)
+        state["note"] = text(self.tone, "quota.peak" if state["peak"] else "quota.valley")
+        state.update(amount=f"{value} {currency}" if value else "",
+                     funds=balance_progress(amounts.get("CNY"), opt.deepseek_low_fen),
+                     limit=f"余额提醒阈值 {opt.deepseek_low_fen / 100:.2f} 元",
+                     show_clock=opt.deepseek_progress)
+        return state
+
     def render_quota(self, now):
+        self.balance_display.display(self.balance_state(now))
         self.quota_rings.setVisible(not isinstance(self.reader, BalanceReader))
         self.quota_rings.update_values(self.quota_remaining())
-        self.quota_status.setText(self.quota_text(now))
+        self.quota_status.setText(self.quota_text(now, compact=True))
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 
     def set_tone(self, tone, dark, colors):
+        self.dark = dark
         self.tone = tone
         self.pomodoro.set_colors(colors)
         self.pomodoro.set_tone(tone)
@@ -291,7 +335,7 @@ class WidgetsPanel(QWidget):
         if self.options.sleep_enabled:
             target = self.target(now)
             left, _ = remaining_text(now, target)
-            self.sleep_status.setText(f"下次休息 {target:%m-%d %H:%M:%S} · 还有 {left}\n{self.sleep_copy()[1]}")
+            self.routine_changed.emit(f"下次休息 {target:%m-%d %H:%M:%S} · 还有 {left}\n{self.sleep_copy()[1]}")
         self.render_quota(now)
 
     def target(self, now):
@@ -370,7 +414,8 @@ class WidgetsPanel(QWidget):
             resets = [window.reset for window in self.reader.windows if window.reset and window.reset > now]
             next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
             cards.append(dict(id=QUOTA_CARD_ID, name=self.quota_title(), due="",
-                              sort_due=next_reset, quota_text=self.quota_text(now), quota_green=self.quota_green,
+                              balance_display=self.balance_state(now),
+                              sort_due=next_reset, quota_text=self.quota_text(now, compact=True), quota_green=self.quota_green,
                               quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(), show_rings=not isinstance(self.reader, BalanceReader),
                               quota_pending=self.reader.pending))
         return cards

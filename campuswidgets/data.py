@@ -127,6 +127,11 @@ def clean_record(group, record, version=2):
                 if type(value) is not int or not lower <= value <= upper:
                     raise EventOptionError(f"预计时长须为 {lower} 至 {upper} 分钟。")
                 event[field] = value
+        priority = record.get("reminder_priority", "normal")
+        if priority not in ("normal", "high"):
+            raise EventOptionError("提醒优先级须为普通或高。")
+        if priority == "high":
+            event["reminder_priority"] = priority
         important = record.get("planner_important", False)
         if type(important) is not bool:
             raise EventOptionError("作息规划设置须为布尔值。")
