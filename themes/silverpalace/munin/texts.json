@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "委托先放一边。你自己的感受，有什么线索吗？",
+    "mood.rest": "案卷留在桌上，去窗前透口气吧。",
+    "mood.journal": "手边的卷宗里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进手边的卷宗。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "早餐后再去现场，空腹可容易漏掉细节。",
     "nutrition.lunch": "午餐时间，卷宗就留在桌上吧。",
     "nutrition.dinner": "晚饭后再核对今天的口供。",

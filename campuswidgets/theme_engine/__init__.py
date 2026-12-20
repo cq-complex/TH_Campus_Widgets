@@ -14,6 +14,8 @@ EVENT_KINDS = ("quiz", "exam", "assignment", "personal", "school", "other")
 DAY_PREFIX = "day:"
 DEFAULT_DAY_THRESHOLD = 7
 SAFE_TEXT = {
+    "mood.saved": "记录已保存。", "mood.journal": "可以记下此刻的感受。",
+    "mood.rest": "休息片刻吧。", "mood.check": "现在感觉怎么样？",
     "empty_courses": "这一天没有课程", "test_message": "这是一条测试提醒。",
     "event_reminder": "{kind} · {name} · {due}{place}", "event_place": " · 地点：{location}",
     "course_reminder": "上课 · {name} · {due}{location}", "countdown_title": "倒计时",

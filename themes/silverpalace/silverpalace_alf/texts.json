@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "要不要坐下来聊聊，今天过得怎么样呀？",
+    "mood.rest": "来，椅子拉好啦。先歇一小会儿吧！",
+    "mood.journal": "小手账里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进小手账。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "主人，早饭要趁热吃呀！",
     "nutrition.lunch": "午饭时间到，阿芙帮您看着桌上的东西！",
     "nutrition.dinner": "忙了一天，一起坐下来吃晚餐吧。",

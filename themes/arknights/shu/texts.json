@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "照看了一天田里，也来看看自己可好？",
+    "mood.rest": "田埂上有树荫，来歇歇脚吧。",
+    "mood.journal": "田间记事里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进田间记事。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "现在是「早餐」。田间记事留到之后再看，这一段按自己的节奏来。",
     "nutrition.lunch": "现在是「午餐」。田间记事留到之后再看，这一段按自己的节奏来。",
     "nutrition.dinner": "现在是「晚餐」。田间记事留到之后再看，这一段按自己的节奏来。",
@@ -81,6 +85,10 @@
     "routine.wake_greeting": "{time} · 天亮了，先吃点东西。地就在那儿，今天一垄一垄拾掇。"
   },
   "dialect": {
+    "mood.check": "这马心情按怎？",
+    "mood.rest": "来田边坐咧，啉一喙水。",
+    "mood.journal": "欲记的代志，写一两字嘛好。",
+    "mood.saved": "记好矣，慢慢仔来。",
     "nutrition.breakfast": "到「早餐」矣，册放落，歇一寡仔。",
     "nutrition.lunch": "到「午餐」矣，册放落，歇一寡仔。",
     "nutrition.dinner": "到「晚餐」矣，册放落，歇一寡仔。",

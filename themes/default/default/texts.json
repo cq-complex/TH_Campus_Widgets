@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "今天过得怎么样？不急着给感受取名字。",
+    "mood.rest": "让眼睛离开屏幕，给自己一点空闲。",
+    "mood.journal": "想记下此刻的感受吗？写一个词也可以。",
+    "mood.saved": "已保存。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "到早餐时间了。按自己的安排吃点东西，给上午留足时间。",
     "nutrition.lunch": "给午餐留一段空档，有空再回到手头的事。",
     "nutrition.dinner": "晚餐时间到了。可以把手头的事先停在方便继续的地方。",

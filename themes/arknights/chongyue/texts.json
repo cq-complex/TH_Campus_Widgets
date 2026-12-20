@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "收势之后，也留意一下自己的感受，如何？",
+    "mood.rest": "双肩放松，不必急着起下一式。",
+    "mood.journal": "晨练簿里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进晨练簿。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "看看晨练簿，该「早餐」了。先把手上的东西收好，给自己留一点空。",
     "nutrition.lunch": "看看晨练簿，该「午餐」了。先把手上的东西收好，给自己留一点空。",
     "nutrition.dinner": "看看晨练簿，该「晚餐」了。先把手上的东西收好，给自己留一点空。",
@@ -82,6 +86,10 @@
     "routine.wake_greeting": "{time} · 早安。先舒肩调息，站稳之后再起今日第一式。"
   },
   "dialect": {
+    "mood.check": "这哈心里头么样咧？",
+    "mood.rest": "歇哈子撒，把肩膀松一松。",
+    "mood.journal": "想写么事就记两句，莫急。",
+    "mood.saved": "记好咧，慢慢来撒。",
     "nutrition.breakfast": "该「早餐」了，缓口气，莫赶着接下一桩。",
     "nutrition.lunch": "该「午餐」了，缓口气，莫赶着接下一桩。",
     "nutrition.dinner": "该「晚餐」了，缓口气，莫赶着接下一桩。",

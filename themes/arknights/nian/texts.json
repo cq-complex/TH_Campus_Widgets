@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "这场拍得咋样？要不要给自己留个镜头？",
+    "mood.rest": "卡！这条先到这儿，起来活动活动。",
+    "mood.journal": "场记本里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进场记本。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "轮到「早餐」。把当前进度留在场记本上，腾出这段时间。",
     "nutrition.lunch": "轮到「午餐」。把当前进度留在场记本上，腾出这段时间。",
     "nutrition.dinner": "轮到「晚餐」。把当前进度留在场记本上，腾出这段时间。",
@@ -85,6 +89,10 @@
     "routine.wake_greeting": "{time} · 早场准备！先让演员吃过饭，道具和分镜留到台灯亮了再点。"
   },
   "dialect": {
+    "mood.check": "这哈心头感觉咋个样嘛？",
+    "mood.rest": "卡！莫忙，起来走两步噻。",
+    "mood.journal": "本本在这儿，想写啥子都要得。",
+    "mood.saved": "记到起了，慢慢来嘛。",
     "nutrition.breakfast": "到「早餐」咯，这场空出来就好好歇嘛。",
     "nutrition.lunch": "到「午餐」咯，这场空出来就好好歇嘛。",
     "nutrition.dinner": "到「晚餐」咯，这场空出来就好好歇嘛。",

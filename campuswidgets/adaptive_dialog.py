@@ -117,7 +117,7 @@ class PlanDialog(QDialog):
 
         config = QFormLayout()
         self.strategy = QComboBox()
-        self.strategy.addItem("按睡眠记录建议", "auto")
+        self.strategy.addItem("按睡眠及授权自评建议", "auto")
         for key, label in STRATEGIES.items():
             self.strategy.addItem(label, key)
         config.addRow("策略", self.strategy)
@@ -354,8 +354,12 @@ class PlanDialog(QDialog):
                     reserved[row["task_id"]] += max(0, allocated - self.plans.focus(row["id"]) // 60_000)
             assessment = sleep_planning(self.store, day, self.owner.sleep_page.target()*60)
             strategy = self.strategy.currentData()
+            hint = ""
             if strategy == "auto":
                 strategy = assessment.strategy
+                hint = self.store.mood.planning_hint(day, now)
+                if hint and strategy == "normal":
+                    strategy = "lighter"
             nutrition = self.store.nutrition.config()
             options = PlanningOptions(self.opens.time().toPython(), self.closes.time().toPython(),
                                       self.focus_minutes.value(), self.break_minutes.value(), self.budget.value(),
@@ -393,7 +397,7 @@ class PlanDialog(QDialog):
                                   + (" · 有到课建议" if note else "")
                                   + "。详情见「依据与未安排」。")
             explanation = [f"采用{STRATEGIES[strategy]}。学习预算 {budget} 分钟，可拆任务每段最多建议 {focus} 分钟，优先保留 {rest} 分钟休息。",
-                           assessment.reason, "", "硬约束：课程、考试、用户锁定时段、已确认安排与睡眠。",
+                           assessment.reason, hint, "硬约束：课程、考试、用户锁定时段、已确认安排与睡眠。",
                            "软约束（偏好）：用餐、个人时间、专注后休息和可调整的时段偏好。"]
             if note:
                 explanation.extend(("", "到课建议", note))

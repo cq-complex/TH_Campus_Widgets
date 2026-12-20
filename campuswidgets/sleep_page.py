@@ -351,7 +351,7 @@ class SleepPage(QWidget):
         self.sleep_status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self.sleep_status.setProperty("tone_dynamic", True)
         QVBoxLayout(self.routine_box).addWidget(self.sleep_status)
-        owner.widgets.routine_box = self.routine_box
+        owner.widgets.routine_visibility_changed.connect(self.routine_box.setVisible)
         owner.widgets.routine_changed.connect(self.sleep_status.setText)
         owner.widgets.render(datetime.now())
         layout.addWidget(self.routine_box)

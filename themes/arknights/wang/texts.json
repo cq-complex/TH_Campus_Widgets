@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "这一手落定，心中可还有挂念？",
+    "mood.rest": "棋局暂歇，起身看看窗外。",
+    "mood.journal": "棋案记事里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进棋案记事。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "现在是「早餐」。棋案记事留到之后再看，这一段按自己的节奏来。",
     "nutrition.lunch": "现在是「午餐」。棋案记事留到之后再看，这一段按自己的节奏来。",
     "nutrition.dinner": "现在是「晚餐」。棋案记事留到之后再看，这一段按自己的节奏来。",
@@ -82,6 +86,10 @@
     "routine.wake_greeting": "{time} · 清晨第一手宜缓。先看一眼局面，再从最清楚的一处落子。"
   },
   "dialect": {
+    "mood.check": "这阵子心里头安逸啵？",
+    "mood.rest": "歇一哈咯，棋等下再落。",
+    "mood.journal": "想记点么子就写两笔咯。",
+    "mood.saved": "记好哒，慢慢来咯。",
     "nutrition.breakfast": "到「早餐」咯，停一下，下一手慢点再走。",
     "nutrition.lunch": "到「午餐」咯，停一下，下一手慢点再走。",
     "nutrition.dinner": "到「晚餐」咯，停一下，下一手慢点再走。",

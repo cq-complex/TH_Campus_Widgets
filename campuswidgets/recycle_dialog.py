@@ -23,7 +23,7 @@ class RecycleDialog(QDialog):
         self.category = QComboBox()
         for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",)),
                              ("睡眠", ("sleep", "sleep_daily")), ("梦境", ("dream",)),
-                             ("运动健康", ("activity",)), ("饮食健康", ("nutrition_entry", "nutrition_food", "nutrition_combo"))):
+                             ("情绪与压力", ("mood",)), ("运动健康", ("activity",)), ("饮食健康", ("nutrition_entry", "nutrition_food", "nutrition_combo"))):
             self.category.addItem(label, kinds)
         filters.addRow("类别", self.category)
         layout.addLayout(filters)
@@ -87,7 +87,7 @@ class RecycleDialog(QDialog):
         self.table.clearSelection()
         self.items = items
         self.table.setRowCount(len(items))
-        labels = {"activity": "运动", "term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办",
+        labels = {"mood": "情绪与压力", "activity": "运动", "term": "学期", "event": "事件", "legacy": "旧版事件", "todo": "待办",
                   "dream": "梦境记录", "sleep": "睡眠记录", "sleep_daily": "每日睡眠评分", "nutrition_entry": "饮食记录",
                   "nutrition_food": "食品", "nutrition_combo": "餐食组合"}
         for index, item in enumerate(items):
@@ -111,6 +111,8 @@ class RecycleDialog(QDialog):
             logging.exception("Could not read recycled item")
             message(self, "warning", "无法查看回收站项目", "无法读取本地数据库。详情见日志。")
             return
+        if item["kind"] == "mood":
+            payload = {"record": "内容受保护，恢复后请在「情绪与压力」中查看。"}
         dialog = QDialog(self)
         dialog.setWindowTitle("回收站详情")
         layout = QVBoxLayout(dialog)
@@ -143,6 +145,8 @@ class RecycleDialog(QDialog):
                 if item["kind"] == "todo":
                     owner.todo.refresh()
                     owner.todo.changed.emit()
+                elif item["kind"] == "mood":
+                    owner.mood_page.refresh()
                 elif item["kind"] == "activity":
                     owner.activity_page.refresh()
                 elif item["kind"].startswith("nutrition_"):

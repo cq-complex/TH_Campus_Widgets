@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "账簿之外，你今天还好吗？",
+    "mood.rest": "这笔账晚点再算，去楼下透透气吧。",
+    "mood.journal": "账簿里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进账簿。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "看看账簿，该「早餐」了。先把手上的东西收好，给自己留一点空。",
     "nutrition.lunch": "看看账簿，该「午餐」了。先把手上的东西收好，给自己留一点空。",
     "nutrition.dinner": "看看账簿，该「晚餐」了。先把手上的东西收好，给自己留一点空。",
@@ -78,6 +82,10 @@
     "routine.wake_greeting": "{time} · 早。把帘拉开，先理好手边，再对一下今天的第一笔。"
   },
   "dialect": {
+    "mood.check": "手頭啲嘢擺埋一邊，你點呀？",
+    "mood.rest": "落樓抖吓氣先啦。",
+    "mood.journal": "有啲心事想記低，寫幾隻字都得。",
+    "mood.saved": "寫好喇，留返畀自己睇。",
     "nutrition.breakfast": "而家係「早餐」，個帳簿放低一陣。",
     "nutrition.lunch": "而家係「午餐」，個帳簿放低一陣。",
     "nutrition.dinner": "而家係「晚餐」，個帳簿放低一陣。",

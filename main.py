@@ -615,6 +615,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 verify_desktop_companion(app, window, preferences)
             verify_sleep_management(app, window)
             verify_nutrition(window)
+            verify_mood(window, app)
             from campuswidgets.activity_page import ActivityEditor
             exercise = window.activity_page
             editor = ActivityEditor(exercise, {})
@@ -1258,6 +1259,50 @@ def report_error(exc_type, error, traceback):
         QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
     finally:
         _error_popup_open = False
+
+
+def verify_mood(window, app):
+    from campuswidgets.mood_page import MoodEditor
+    from campuswidgets.window import PAGE_INDEX
+
+    if hasattr(window.widgets, "sleep_box"):
+        raise RuntimeError("Deprecated routine accessor remains")
+    window.switch(PAGE_INDEX["mood"])
+    page = window.mood_page
+    editor = MoodEditor(page, {})
+    editor.scores["stress"].setValue(0)
+    editor.scores["mood"].setValue(6)
+    editor.fields["tags"].setText("平静、期待")
+    editor.note.setPlainText("private smoke sample")
+    for index in range(editor.kind.count()):
+        editor.kind.setCurrentIndex(index)
+        if editor.target.count():
+            editor.attach()
+    item = page.store.save(editor.collect())
+    editor.deleteLater()
+    page.refresh()
+    if page.view.rowCount() != 1 or page.view.item(0, 2).text() != "0":
+        raise RuntimeError("Mood check-in was not visible")
+    page.setCurrentIndex(1)
+    for index in range(page.period.count()):
+        page.period.setCurrentIndex(index)
+        app.processEvents()
+        if not page.plot.points:
+            raise RuntimeError("Missing mood trend")
+    page.setCurrentIndex(0)
+    page.store.save(dict(item, hidden=True))
+    page.refresh()
+    if page.view.rowCount():
+        raise RuntimeError("Hidden check-in was displayed")
+    for _ in range(6):
+        page.reveal.click()
+    page.reveal.click()
+    if page.view.rowCount() != 1:
+        raise RuntimeError("Could not reveal private check-in")
+    window.switch(0)
+    if page.reveal.isChecked() or page.view.rowCount():
+        raise RuntimeError("Private view did not close")
+    page.store.delete(item["id"])
 
 
 def verify_nutrition(window):

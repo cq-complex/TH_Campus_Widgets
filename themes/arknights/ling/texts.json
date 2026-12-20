@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "风过长亭，此刻心头是何光景？",
+    "mood.rest": "卷轴且搁，听一阵檐下风声。",
+    "mood.journal": "案上卷轴里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进案上卷轴。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "轮到「早餐」。把当前进度留在案上卷轴上，腾出这段时间。",
     "nutrition.lunch": "轮到「午餐」。把当前进度留在案上卷轴上，腾出这段时间。",
     "nutrition.dinner": "轮到「晚餐」。把当前进度留在案上卷轴上，腾出这段时间。",
@@ -80,6 +84,10 @@
     "routine.wake_greeting": "{time} · 清晨好。卷还没展开，先听完这阵风，再决定头一行写什么。"
   },
   "dialect": {
+    "mood.check": "这阵子心里头咋样咧？",
+    "mood.rest": "把卷放下，咱出去谝一会儿。",
+    "mood.journal": "有啥想记的，写两句就成咧。",
+    "mood.saved": "收好咧，今儿个慢慢来。",
     "nutrition.breakfast": "轮到「早餐」咧，把卷搁下先歇歇。",
     "nutrition.lunch": "轮到「午餐」咧，把卷搁下先歇歇。",
     "nutrition.dinner": "轮到「晚餐」咧，把卷搁下先歇歇。",

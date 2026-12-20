@@ -87,6 +87,7 @@ class WidgetsPanel(QWidget):
     changed = Signal()
     quota_changed = Signal()
     routine_changed = Signal(str)
+    routine_visibility_changed = Signal(bool)
 
     def __init__(self, settings, parent=None, *, store):
         super().__init__(parent)
@@ -113,7 +114,6 @@ class WidgetsPanel(QWidget):
         self.pomodoro = PomodoroPanel(settings, store, progress_mode=self.options.pomodoro_progress_mode)
         self.pomodoro.changed.connect(self.changed)
         layout.addWidget(self.pomodoro)
-        self.routine_box = None
         self.quota_box = QGroupBox(self.quota_title())
         quota_layout = QVBoxLayout(self.quota_box)
         self.quota_status = self.description()
@@ -138,14 +138,8 @@ class WidgetsPanel(QWidget):
         label.setProperty("tone_dynamic", True)
         return label
 
-    @property
-    def sleep_box(self):
-        """Deprecated in 0.24.6, remove in 0.25.0. Use SleepPage.routine_box."""
-        return self.routine_box
-
     def refresh_visibility(self):
-        if self.routine_box is not None:
-            self.routine_box.setVisible(self.options.sleep_enabled)
+        self.routine_visibility_changed.emit(self.options.sleep_enabled)
         self.quota_box.setVisible(self.options.quota_enabled)
         self.quota_box.setTitle(self.quota_title())
         self.pomodoro.setVisible(self.options.pomodoro_enabled)

@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "巡完这一段，你还想往前走，还是坐下来聊聊？",
+    "mood.rest": "换班了，找个背风的地方坐会儿吧。",
+    "mood.journal": "巡夜本里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进巡夜本。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "博士，轮到「早餐」。把当前进度留在巡夜本上，腾出这段时间。",
     "nutrition.lunch": "博士，轮到「午餐」。把当前进度留在巡夜本上，腾出这段时间。",
     "nutrition.dinner": "博士，轮到「晚餐」。把当前进度留在巡夜本上，腾出这段时间。",
@@ -81,6 +85,10 @@
     "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。"
   },
   "dialect": {
+    "mood.check": "巡完一轉，今日點呀？",
+    "mood.rest": "換更喇，鬆吓膊頭先。",
+    "mood.journal": "巡夜簿留咗一頁，想寫就寫啦。",
+    "mood.saved": "記好喇，慢慢嚟。",
     "nutrition.breakfast": "而家係「早餐」，坐低唞陣都得。",
     "nutrition.lunch": "而家係「午餐」，坐低唞陣都得。",
     "nutrition.dinner": "而家係「晚餐」，坐低唞陣都得。",

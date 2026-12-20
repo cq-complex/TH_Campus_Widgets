@@ -52,6 +52,7 @@ from .timetable import week_number
 from .timeline_dialog import TimelineDialog
 from .sleep_page import SleepPage
 from .activity_page import ActivityPage
+from .mood_page import MoodPage
 from .nutrition_page import NutritionPage
 from .nutrition import MEALS, KINDS as KINDS_NUTRITION, TYPES as NUTRITION_TYPES
 from .todo_panel import TodoPanel
@@ -65,6 +66,7 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 PAGE_TABS = (
     ("courses", "课程"), ("events", "事件"), ("days", "倒数日"), ("todos", "todo.tab"),
     ("widgets", "小部件"), ("sleep", "睡眠健康"), ("nutrition", "饮食健康"), ("activity", "运动健康"),
+    ("mood", "情绪与压力"),
 )
 PAGE_INDEX = {group: index for index, (group, _) in enumerate(PAGE_TABS)}
 TODO_PAGE = PAGE_INDEX["todos"]
@@ -479,16 +481,19 @@ class CampusWindow(QWidget):
             self.caption_buttons.append(button)
         layout.addWidget(title)
 
-        navigation = QHBoxLayout()
+        self.navigation = (QHBoxLayout(), QHBoxLayout())
+        self.wrapped_tabs = False
         self.tabs = []
         for index, (group, label) in enumerate(PAGE_TABS):
             button = QPushButton(self.copy_text(label) if group == "todos" else label)
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
-            navigation.addWidget(button)
+            self.navigation[0].addWidget(button)
             self.tabs.append(button)
-        navigation.addStretch()
-        layout.addLayout(navigation)
+        for navigation in self.navigation:
+            navigation.setSpacing(5)
+            navigation.addStretch()
+            layout.addLayout(navigation)
         tools = QHBoxLayout()
         for label, activate in (("学期课程一览", self.show_course_catalog), ("时间轴", self.show_timeline),
                                 ("备考作战", self.show_study_plan), ("自适应日程", self.show_adaptive_plan)):
@@ -618,6 +623,8 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.nutrition_page)
         self.activity_page = ActivityPage(self)
         self.pages.addWidget(self.activity_page)
+        self.mood_page = MoodPage(self)
+        self.pages.addWidget(self.mood_page)
         self.widgets.pomodoro.break_started.connect(self.activity_page.on_break)
         self.widgets.pomodoro.break_started.connect(self.nutrition_page.break_reminder)
         footer = QHBoxLayout()
@@ -874,6 +881,8 @@ class CampusWindow(QWidget):
             self.sleep_page.refresh()
         if index == PAGE_INDEX["activity"]:
             self.activity_page.refresh()
+        if index == PAGE_INDEX["mood"]:
+            self.mood_page.refresh()
         if index == NUTRITION_PAGE:
             self.nutrition_page.refresh()
         for position, button in enumerate(self.tabs):
@@ -1269,6 +1278,7 @@ class CampusWindow(QWidget):
             QTableWidget::item {{padding-left: 6px;}}
         """)
         self.accent = QColor(accent)
+        self.arrange_tabs()
         self.refresh()
 
     def show_countdown_menu(self, position):
@@ -2025,8 +2035,21 @@ class CampusWindow(QWidget):
         super().moveEvent(event)
         self.queue_geometry_save()
 
+    def arrange_tabs(self):
+        if not hasattr(self, "navigation"):
+            return
+        needed = sum(tab.sizeHint().width() for tab in self.tabs) + 5 * (len(self.tabs) - 1)
+        wrap = needed > self.width() - 34
+        if self.wrapped_tabs != wrap:
+            self.wrapped_tabs = wrap
+            target = self.navigation[int(wrap)]
+            for tab in self.tabs[SLEEP_PAGE:]:
+                self.navigation[int(not wrap)].removeWidget(tab)
+                target.insertWidget(target.count() - 1, tab)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.arrange_tabs()
         self.queue_geometry_save()
 
     def queue_geometry_save(self):
@@ -2225,6 +2248,7 @@ class CampusWindow(QWidget):
             if self.perform(lambda: self.store.import_json(path)):
                 self.sleep_page.refresh()
                 self.nutrition_page.refresh()
+                self.mood_page.refresh()
                 self.activity_page.load_options()
                 self.activity_page.refresh()
 
@@ -2250,7 +2274,9 @@ class CampusWindow(QWidget):
             return
         path = choose_file(self, interface_text(self.tone, "导出 JSON"), "JSON (*.json)", filename="CampusWidgets.json")
         if path:
-            self.perform(lambda: self.store.export_json(path))
+            include = self.mood_page.offer_backup()
+            if include is not None:
+                self.perform(lambda: self.store.export_json(path, **include))
 
     def add_demo(self):
         self.perform(self.store.add_demo)
@@ -2292,6 +2318,7 @@ class CampusWindow(QWidget):
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
             self.notify(self.copy_text("routine.wake_title"), greeting, page=SLEEP_PAGE)
         self.sleep_page.tell_pet(now)
+        self.mood_page.tick(now)
         self.activity_page.tick(now)
         self.nutrition_page.tick(now)
         try:

@@ -16,6 +16,7 @@ from .timetable import Timetable
 from .todo import TodoStore
 from .sleep_store import SleepStore
 from .activity import ActivityStore
+from .mood import MoodStore
 from .nutrition import NutritionStore, TYPES as NUTRITION_TYPES
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -249,6 +250,7 @@ class Store:
         self.timetable = Timetable(self.db)
         self.todos = TodoStore(self.db, self._write_transaction, self._archive)
         self.sleep = SleepStore(self.db, self._write_transaction, self._archive)
+        self.mood = MoodStore(self.db, self._write_transaction, self._archive)
         self.activity = ActivityStore(self.db, self._write_transaction, self._archive)
         self.nutrition = NutritionStore(self.db, self._write_transaction, self._archive)
         self.adaptive = AdaptiveStore(self.db, self._write_transaction, self.planning_task)
@@ -584,6 +586,8 @@ class Store:
                 for task in (record, *payload["children"]):
                     task["course_id"] = self.timetable.catalog.resolve(task["course_id"], preserve_unknown=True)
                 self.todos.restore(record, payload["children"])
+            elif kind == "mood":
+                self.mood.restore(record)
             elif kind == "activity":
                 self.activity.save(record, insert=True)
             elif kind in NUTRITION_TYPES:
@@ -656,13 +660,15 @@ class Store:
                                    show_on_desktop=row.get("show_on_desktop", False), repeat=row.get("repeat"))
             if "sleep" in payload:
                 self.sleep.import_data(payload["sleep"])
+            if "mood" in payload:
+                self.mood.import_data(payload["mood"])
             if "activity" in payload:
                 self.activity.import_data(payload["activity"])
             if "nutrition" in payload:
                 self.nutrition.import_data(payload["nutrition"])
         return len(records["courses"]), len(records["events"])
 
-    def export_json(self, path):
+    def export_json(self, path, *, include_mood=False, include_hidden=False):
         destination = Path(path)
         if destination.exists() and (destination.name.casefold() == "sleep_records.json"
                                      or any(part.casefold() == "sleep_health" for part in destination.resolve().parts)):
@@ -672,6 +678,8 @@ class Store:
         sleep = self.sleep.export()
         if any(sleep.values()):
             payload["sleep"] = sleep
+        if include_mood:
+            payload["mood"] = self.mood.export(private=True, include_hidden=include_hidden)
         payload["activity"] = self.activity.export()
         payload["nutrition"] = self.nutrition.export()
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

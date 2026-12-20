@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "若给此刻添一笔，你想用哪一种颜色？",
+    "mood.rest": "这幅画先留白，搁笔看看远山。",
+    "mood.journal": "案上小卷里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进案上小卷。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "「早餐」的时间到了。案上小卷先放在手边，等这段结束再翻开。",
     "nutrition.lunch": "「午餐」的时间到了。案上小卷先放在手边，等这段结束再翻开。",
     "nutrition.dinner": "「晚餐」的时间到了。案上小卷先放在手边，等这段结束再翻开。",
@@ -81,6 +85,10 @@
     "routine.wake_greeting": "{time} · 醒了？先看窗外的光，别急着把一整天空白都填掉。"
   },
   "dialect": {
+    "mood.check": "倷今朝心情哪能？",
+    "mood.rest": "搿幅画先搁一搁，歇歇眼睛。",
+    "mood.journal": "搿张纸留拨倷，想写就写。",
+    "mood.saved": "记好哉，慢慢来。",
     "nutrition.breakfast": "到「早餐」哉，笔搁一搁，勿必急煞。",
     "nutrition.lunch": "到「午餐」哉，笔搁一搁，勿必急煞。",
     "nutrition.dinner": "到「晚餐」哉，笔搁一搁，勿必急煞。",

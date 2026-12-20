@@ -1,5 +1,9 @@
 {
   "normal": {
+    "mood.check": "交班之前问一句，今天还好吗？",
+    "mood.rest": "值班簿先放下，出去走一圈。",
+    "mood.journal": "值班簿里留了一点空白，想记下此刻的感受吗？",
+    "mood.saved": "这一笔已收进值班簿。谢谢你为自己留了点时间。",
     "nutrition.breakfast": "现在是「早餐」。值班簿留到之后再看，这一段按自己的节奏来。",
     "nutrition.lunch": "现在是「午餐」。值班簿留到之后再看，这一段按自己的节奏来。",
     "nutrition.dinner": "现在是「晚餐」。值班簿留到之后再看，这一段按自己的节奏来。",
@@ -81,6 +85,10 @@
     "routine.wake_greeting": "{time} · 早。先核对今天第一项安排，时间够就从容准备。"
   },
   "dialect": {
+    "mood.check": "交更之前問句，今日仲好嘛？",
+    "mood.rest": "放低份文件，出去行兩步啦。",
+    "mood.journal": "值班簿有位，想記低就寫兩句。",
+    "mood.saved": "記低咗，辛苦晒。",
     "nutrition.breakfast": "到「早餐」喇，手頭嘢先記低。",
     "nutrition.lunch": "到「午餐」喇，手頭嘢先記低。",
     "nutrition.dinner": "到「晚餐」喇，手頭嘢先記低。",

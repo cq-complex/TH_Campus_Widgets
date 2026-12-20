@@ -56,6 +56,10 @@ PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
 PERSONAL.add("routine.sleep_shortfall")
 PERSONAL.update(SLEEP_ANALYSIS_KEYS)
+MOOD_KEYS = {"mood.saved", "mood.journal", "mood.check", "mood.rest"}
+FIELDS.update({key: frozenset() for key in MOOD_KEYS})
+REQUIRED.update(MOOD_KEYS)
+PERSONAL.update(MOOD_KEYS)
 DREAM_KEYS = {f"dream.{key}" for key in ("saved","pleasant","nightmare","fuzzy","update","care")}
 FIELDS.update({key: frozenset() for key in DREAM_KEYS})
 REQUIRED.update(DREAM_KEYS)
@@ -117,7 +121,7 @@ def validate(root=RESOURCE_ROOT):
         for section, strings in (("normal", theme.normal), ("dialect", theme.dialect)):
             if section == "normal" or strings:
                 coverage[(theme.id, section)] = len(PERSONAL & strings.keys()), len(PERSONAL)
-                missing = (SLEEP_ANALYSIS_KEYS | PLAN_KEYS | {"quota.pace"}) - strings.keys()
+                missing = (SLEEP_ANALYSIS_KEYS | MOOD_KEYS | PLAN_KEYS | {"quota.pace"}) - strings.keys()
                 if missing:
                     failures.append(f"{theme.id}/{section}: missing contextual text: {sorted(missing)}")
             for key, template in strings.items():
