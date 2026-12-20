@@ -2,12 +2,12 @@
 import hashlib
 import json
 from pathlib import Path
-import tempfile
+import shutil
 from zipfile import ZipFile
 
 from . import __version__
 from .pet_assets import asset_hash
-from .pet_store import PetStore
+from .pet_store import PetStore, resource_staging
 
 # Only byte-identical, reviewed offline releases may enter the staging directory.
 RELEASES = {"7ea0c6fc2a7380ed0fff0f57de235e36fb2482e2544f5be9956f2ed0f1dac13b": "0.1.0"}
@@ -42,9 +42,12 @@ def stage_package(path, root):
 
 def plan(store, staged):
     additions = []
+    store.scan()
     for key, record in staged.scan().items():
         target = store.skin_folder(*key.split("/"))
         store._check_target(target)
+        if target in store.denied:
+            target = store.recovery_folder(target)
         if not target.exists():
             additions.append((record.folder, target))
             continue
@@ -61,11 +64,12 @@ def plan(store, staged):
 
 def install_package(store, path, engine, confirm):
     store.ensure_folder()
-    with tempfile.TemporaryDirectory(prefix=".install-", dir=store.folder) as tmp:
-        staged = stage_package(path, Path(tmp))
+    tmp = resource_staging(store.folder, ".install-")
+    try:
+        staged = stage_package(path, tmp)
         store.invalidate()
         additions = plan(store, staged)
-        names = [src.relative_to(tmp).as_posix() for src, _ in additions]
+        names = [dest.relative_to(store.folder).as_posix() for _, dest in additions]
         if not additions or not confirm(names):
             return 0
         moved = []
@@ -87,4 +91,6 @@ def install_package(store, path, engine, confirm):
                 dest.rename(src)
             store.invalidate()
             raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return len(moved)

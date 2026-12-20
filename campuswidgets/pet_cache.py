@@ -11,7 +11,6 @@ from pathlib import Path
 import shutil
 import subprocess
 from statistics import median
-from tempfile import mkdtemp
 
 SIZE = 1000
 REFERENCE_SIZE = 400
@@ -200,11 +199,11 @@ def build_skin(folder, ffmpeg, *, cancel=None, on_stage=None, on_progress=None,
     top = min(y1 + offsets[key] for key, group in boxes.items() for _, y1, _, _ in group) - padding
     bottom = max(y2 + offsets[key] for key, group in boxes.items() for _, _, _, y2 in group) + padding
     width, height = half * 2, bottom - top
-    from .pet_store import install_directory
+    from .pet_store import install_directory, resource_staging
     render = folder / "render"
     if render.is_dir() and any(clip.stem not in sources for clip in render.glob("*.webp")):
         raise ConversionError("部分动画没有原始文件，已保留原有缓存")
-    staging = Path(mkdtemp(prefix=".staging-render-", dir=folder))
+    staging = resource_staging(folder, ".staging-render-")
     index = {"schema_version": CACHE_SCHEMA, "size": [width, height], "anchor": [half, foot - top],
              "pixel_ratio": SIZE / REFERENCE_SIZE,
              "encoding": {"codec": "webp", "source_canvas": SIZE, "fps": FPS,

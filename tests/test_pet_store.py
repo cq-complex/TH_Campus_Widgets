@@ -75,6 +75,48 @@ class StoreTestCase(TestCase):
         return items, records
 
 
+class PermissionTests(StoreTestCase):
+    def test_unreadable_resource_is_isolated_and_retryable(self):
+        source = self.temp() / "local" / "cat"
+        for skin in ("base", "outfit"):
+            write_skin(source / "pet" / "form" / skin)
+        store = PetStore(self.temp() / "pets")
+        _, (base, other) = self.import_items(store, source)
+        original = Path.iterdir
+        for blocked in (base.folder, base.folder / "render", base.folder.parent,
+                        base.folder.parents[1], base.folder.parents[3], store.folder):
+            def restricted(path):
+                if path == blocked:
+                    raise PermissionError(13, "Access denied", str(path))
+                return original(path)
+            store.invalidate()
+            with patch.object(Path, "iterdir", restricted), self.assertLogs(level="WARNING"):
+                skins = store.load_skins(fake_engine())
+                self.assertNotIn(base.id, skins, str(blocked))
+                self.assertTrue(store.scan_errors)
+                if blocked in (base.folder, base.folder / "render"):
+                    self.assertIn(other.id, skins)
+                    self.assertIsNone(store.locate_skin(base.id))
+                    self.assertIn("无权", store.status(store.scan()[base.id]))
+                    self.assertTrue(store.audit(skins))
+                    with self.assertRaises(PermissionError):
+                        store.delete_skin(base.id)
+                    self.assertFalse(store.inspect_import(source, game="local", character="cat")[0].importable)
+            store.invalidate()
+            self.assertIn(base.id, store.load_skins(fake_engine()))
+            self.assertFalse(store.scan_errors)
+
+    def test_windows_install_directories_do_not_request_owner_only_acl(self):
+        from campuswidgets.pet_store import resource_staging
+        folder = self.temp()
+        import os
+        if os.name != "nt":
+            self.skipTest("Windows directory creation modes")
+        with patch.object(Path, "mkdir") as mkdir:
+            resource_staging(folder, ".staging-")
+            mkdir.assert_called_once_with(mode=0o777)
+
+
 class ImportTests(StoreTestCase):
     def test_detect_root_identity_and_classification(self):
         root = self.temp() / "local" / "cat"

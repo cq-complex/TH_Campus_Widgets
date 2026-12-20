@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 import shutil
 from types import SimpleNamespace
-from tempfile import mkdtemp
+from uuid import uuid4
 from time import sleep
 
 from . import __version__
@@ -53,6 +53,17 @@ def promotion_map(value):
             not ID_SEGMENT.fullmatch(name) or base != f"base_{name}" for name, base in value.items()):
         raise ValueError("升变回退必须指向同形态的 base_<升变>")
     return value
+
+
+def resource_staging(parent, prefix):
+    """Create an exclusive sibling that will retain the parent's inherited Windows ACL.
+
+    tempfile uses mode 0700, which on Windows can restrict a renamed directory
+    to the creating token's owner and Administrators. Never reuse an existing path.
+    """
+    folder = Path(parent) / (prefix + uuid4().hex)
+    folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+    return folder
 
 
 def replace_directory(source, target):
@@ -179,6 +190,8 @@ class ImportItem:
 class PetStore:
     def __init__(self, folder):
         self.folder = Path(folder)
+        self.scan_errors = {}
+        self.denied = set()
         self._tuning = None
         self._records = None
         self._cache_ok = None
@@ -204,14 +217,14 @@ class PetStore:
         if self._tuning is None:
             payload = {}
             path = self.folder / TUNING_FILE
-            if path.is_file():
-                try:
+            try:
+                if path.is_file():
                     loaded = read_json(path)
                     if (isinstance(loaded, dict) and loaded.get("schema_version") == TUNING_SCHEMA
                             and isinstance(loaded.get("skins"), dict)):
                         payload = loaded
-                except (OSError, ValueError) as error:
-                    logging.warning("Ignoring unreadable pet tuning store %s: %s", path, error)
+            except (OSError, ValueError) as error:
+                logging.warning("Ignoring unreadable pet tuning store %s: %s", path, error)
             payload.setdefault("schema_version", TUNING_SCHEMA)
             payload.setdefault("skins", {})
             self._tuning = payload
@@ -291,34 +304,72 @@ class PetStore:
         self._save_tuning()
 
     # ------------------------------------------------------------------- scan
+    def _scan_error(self, path, error):
+        reason = "当前账户无权访问" if isinstance(error, PermissionError) else "无法读取"
+        if isinstance(error, PermissionError):
+            self.denied.add(path)
+        self.scan_errors[path] = reason
+        logging.warning("Skipping unreadable companion directory %s: %s", path, error)
+        return reason
+
+    def _directories(self, parent):
+        try:
+            children = sorted(parent.iterdir())
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            self._scan_error(parent, error)
+            return
+        for child in children:
+            try:
+                if not child.name.startswith(".") and child.is_dir() and not redirected(child):
+                    yield child
+            except OSError as error:
+                self._scan_error(child, error)
+
+    def recovery_folder(self, original):
+        """A package copy for this exact ID, used only while the original denies access."""
+        path = self.folder / ".recovery" / original.relative_to(self.folder)
+        self._check_target(path)
+        return path
+
+    def _scan_skin(self, identity, skin):
+        try:
+            return self._record_from_folder(*identity)
+        except OSError as error:
+            reason = self._scan_error(skin, error)
+            if isinstance(error, PermissionError):
+                try:
+                    alternate = self.recovery_folder(skin)
+                    if alternate.is_dir():
+                        return self._record_from_folder(*identity, folder=alternate)
+                except (OSError, ValueError) as recovery_error:
+                    logging.warning("Skipping unusable recovery copy: %s", recovery_error)
+            return SkinRecord("/".join(identity), *identity, skin, problems=[reason])
+
     def scan(self):
         """Every local skin record, keyed by skin ID. Cached until the next write."""
         if self._records is None:
             records = {}
-            if self.folder.is_dir():
-                for game_dir in sorted(self.folder.iterdir()):
-                    if not game_dir.is_dir() or redirected(game_dir) or not ID_SEGMENT.fullmatch(game_dir.name):
+            self.scan_errors.clear()
+            self.denied.clear()
+            for game in self._directories(self.folder):
+                if not ID_SEGMENT.fullmatch(game.name):
+                    continue
+                for character in self._directories(game):
+                    pet = character / "pet"
+                    if not ID_SEGMENT.fullmatch(character.name) or redirected(pet):
                         continue
-                    for character_dir in sorted(game_dir.iterdir()):
-                        pet = character_dir / "pet"
-                        if not character_dir.is_dir() or redirected(character_dir) or redirected(pet):
-                            continue
-                        if not ID_SEGMENT.fullmatch(character_dir.name) or not pet.is_dir():
-                            continue
-                        for form_dir in sorted(pet.iterdir()):
-                            if not form_dir.is_dir() or redirected(form_dir) or form_dir.name.startswith("."):
-                                continue
-                            for skin_dir in sorted(form_dir.iterdir()):
-                                if not skin_dir.is_dir() or redirected(skin_dir) or skin_dir.name.startswith("."):
-                                    continue
-                                record = self._record_from_folder(game_dir.name, character_dir.name,
-                                                                  form_dir.name, skin_dir.name)
-                                records[record.id] = record
+                    for form in self._directories(pet):
+                        for skin in self._directories(form):
+                            identity = (game.name, character.name, form.name, skin.name)
+                            record = self._scan_skin(identity, skin)
+                            records[record.id] = record
             self._records = records
         return self._records
 
-    def _record_from_folder(self, game, character, form, skin):
-        folder = self.skin_folder(game, character, form, skin)
+    def _record_from_folder(self, game, character, form, skin, *, folder=None):
+        folder = folder or self.skin_folder(game, character, form, skin)
         skin_id = f"{game}/{character}/{form}/{skin}"
         problems = []
         metadata = {}
@@ -326,7 +377,11 @@ class PetStore:
             if not name_ok.fullmatch(locals()[label]):
                 problems.append(f"目录名不符合资源命名规范：{label} {locals()[label]!r}")
         path = folder / SKIN_FILE
-        if path.is_file():
+        # Directory access must be checked even when is_file() suppresses access errors.
+        children = list(folder.iterdir())
+        if any(redirected(child) for child in children):
+            return SkinRecord(skin_id, game, character, form, skin, folder, problems=["资源包含重定向路径"])
+        if path in children:
             try:
                 metadata = read_object(path)
                 if metadata.get("schema_version") != SKIN_SCHEMA:
@@ -343,6 +398,8 @@ class PetStore:
                 for key in ("resource_version", "text_version", "min_app_version"):
                     if versions.get(key) is not None and not is_version(versions[key]):
                         problems.append(f"skin.json 版本字段无效：{key}")
+            except PermissionError:
+                raise
             except (OSError, ValueError) as error:
                 metadata = {}
                 problems.append(f"skin.json 无法读取：{error}")
@@ -350,14 +407,13 @@ class PetStore:
             problems.append(f"缺少 {SKIN_FILE}")
         record = SkinRecord(skin_id, game, character, form, skin, folder, metadata, problems)
         render = folder / RENDER_DIR
-        if (folder.is_dir() and any(redirected(child) for child in folder.iterdir())) or (
-                render.is_dir() and any(redirected(child) for child in render.iterdir())):
+        if render in children and any(redirected(child) for child in render.iterdir()):
             record.problems.append("资源包含重定向路径")
         return record
 
     def record(self, skin_id):
         game, character, form, skin = skin_id.split("/", 3)
-        return self._record_from_folder(game, character, form, skin)
+        return self._scan_skin((game, character, form, skin), self.skin_folder(game, character, form, skin))
 
     # ------------------------------------------------------------ integration
     def cache_ready(self, skin_id):
@@ -368,7 +424,7 @@ class PetStore:
             from .pet_cache import valid_cache
             record = self.scan().get(skin_id)
             actions = ()
-            if record is not None:
+            if record is not None and not record.problems:
                 actions = tuple(action for action in ACTIONS if (record.folder / f"{action}.webm").is_file())
                 self._cache_ok[skin_id] = valid_cache(record.folder, actions, allow_cache_only=True)
             else:
@@ -377,6 +433,8 @@ class PetStore:
 
     def status(self, record):
         """One-line resource state used by the library table and the audit list."""
+        if record.folder in self.scan_errors:
+            return self.scan_errors[record.folder]
         if record.problems or self.requires_newer_app(record):
             return "已停用"
         if self.cache_ready(record.id):
@@ -392,7 +450,7 @@ class PetStore:
         its render cache matches its sources; otherwise the packaged copy wins.
         """
         record = self.scan().get(key)
-        if record is None or not record.folder.is_dir() or record.problems:
+        if record is None or record.problems or not record.folder.is_dir():
             return None
         if self.requires_newer_app(record):
             return None
@@ -462,6 +520,9 @@ class PetStore:
         problems = []
         for skin_id, record in self.scan().items():
             messages = list(record.problems)
+            if record.folder in self.scan_errors:
+                problems.append((skin_id, messages))
+                continue
             if (record.has_sources or (record.folder / RENDER_DIR).exists()) and not self.cache_ready(skin_id):
                 messages.append("动画缓存缺失或与素材不匹配，已回退内置素材" if skin_id in loaded_skins
                                 else "动画缓存缺失或与素材不匹配")
@@ -541,7 +602,7 @@ class PetStore:
         if dialogue.is_file():
             metadata["text_sha256"] = file_sha256(dialogue)
         target.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(mkdtemp(prefix=f".staging-{skin_name}-", dir=target.parent))
+        staging = resource_staging(target.parent, f".staging-{skin_name}-")
         try:
             shutil.copytree(source, staging, dirs_exist_ok=True)
             self._prune_unrecognized(staging)
@@ -769,6 +830,10 @@ class PetStore:
         if not item.importable:
             return item
         key = f"{game}/{character}/{item.form}/{item.skin}"
+        if self.skin_folder(game, character, item.form, item.skin) in self.scan_errors:
+            item.status = "invalid"
+            item.reasons.append("原目录不可读，已保留原素材。")
+            return item
         if key in local:
             item.existing_id = key
             item.status = "duplicate" if self._import_is_duplicate(item, local[key]) else "update"
@@ -808,7 +873,7 @@ class PetStore:
         target_parent = self.character_folder(item.game, item.character) / "pet" / item.form
         self._check_target(target_parent)
         target_parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(mkdtemp(prefix=f".staging-{item.skin}-", dir=target_parent))
+        staging = resource_staging(target_parent, f".staging-{item.skin}-")
         try:
             for name, expected in item.files.items():
                 source = item.source / name
@@ -843,6 +908,8 @@ class PetStore:
 
     def _install_staged(self, staging, target):
         self._check_target(target)
+        if target in self.scan_errors:
+            raise PermissionError(f"原目录不可读，不能覆盖：{target}")
         install_directory(staging, target)
 
     def previous_metadata(self, skin_id):
@@ -979,7 +1046,7 @@ class PetStore:
             "render_cache": ["render/"] if render.is_dir() else [],
             "render_cache_regenerable": regenerable,
         }
-        staging = Path(mkdtemp(prefix=".export-", dir=target_root))
+        staging = resource_staging(target_root, ".export-")
         try:
             for name in originals:
                 shutil.copy2(record.folder / name, staging / name)
@@ -1014,6 +1081,8 @@ class PetStore:
         if record is None or not record.folder.is_dir():
             raise ValueError("本地资源不存在或已删除")
         self._check_target(record.folder)
+        if self.skin_folder(*skin_id.split("/")) in self.scan_errors:
+            raise PermissionError("原目录不可读，已保留素材与微调。")
         shutil.rmtree(record.folder)
         self.reset_tuning(skin_id)
         self.invalidate()

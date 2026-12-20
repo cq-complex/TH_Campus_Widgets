@@ -10,6 +10,9 @@ from campuswidgets.theme_engine import ThemeEngine
 
 PACKAGE = Path(__file__).resolve().parents[2] / "CampusWidgets_Pets/dist/0.1.0/CampusWidgets-Pets-0.1.0.thcwpet"
 
+if (PACKAGE.parent / "standard-user" / PACKAGE.name).is_file():
+    PACKAGE = PACKAGE.parent / "standard-user" / PACKAGE.name
+
 
 class PackageTests(unittest.TestCase):
     def setUp(self):
@@ -61,5 +64,25 @@ class PackageTests(unittest.TestCase):
                 "medic__solo_around_the_world":"base_medic"
             }.get(key.split("/")[-1],key.split("/")[-1]))
             self.assertTrue(all(p.is_relative_to(store.folder) for p in skin.runtime_files()))
+        # Simulate a skin installed under a different Windows token.
+        key = "arknights/lappland/lappland/base"
+        locked = store.skin_folder(*key.split("/"))
+        original = Path.iterdir
+        def restricted(path):
+            if path == locked:
+                raise PermissionError(13, "Access denied", str(path))
+            return original(path)
+        with patch.object(Path, "iterdir", restricted), self.assertLogs(level="WARNING"):
+            store.invalidate()
+            self.assertNotIn(key, store.load_skins(engine))
+            self.assertEqual(install_package(store, PACKAGE, engine, lambda names: False), 0)
+            self.assertFalse(store.recovery_folder(locked).exists())
+            self.assertEqual(install_package(store, PACKAGE, engine,
+                                             lambda names: len(names) == 1 and names[0].startswith(".recovery/")), 1)
+            self.assertEqual(store.locate_skin(key), store.recovery_folder(locked))
+            self.assertEqual(store.load_skins(engine)[key].sound.parent, store.recovery_folder(locked))
+        store.invalidate()
+        self.assertEqual(store.locate_skin(key), locked)
+        self.assertEqual(raw, tuning.read_bytes())
         with self.assertRaises(ValueError):
             store.clean_cache("arknights/amiya/amiya/base")

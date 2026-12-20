@@ -303,6 +303,8 @@ class PetResourcesDialog(QDialog):
         self.store.invalidate()
         self.update_header()
         records = sorted(self.store.scan().values(), key=lambda record: record.id)
+        if self.store.scan_errors:
+            self.header.setText(self.header.text() + "\n部分原目录不可读。可安装官方资源包补齐同名副本，原目录恢复可读后优先使用原件。")
         self.table.setRowCount(len(records))
         self.records = records
         for row, record in enumerate(records):
@@ -315,6 +317,8 @@ class PetResourcesDialog(QDialog):
             state = self.store.status(record)
             if state == "缓存就绪" and not record.has_sources:
                 state = "运行资源（受保护）"
+            if record.folder.is_relative_to(self.store.folder / ".recovery"):
+                state = "恢复副本 · " + state
             cell = QTableWidgetItem(state)
             if record.problems:
                 cell.setToolTip("；".join(record.problems))
@@ -377,7 +381,8 @@ class PetResourcesDialog(QDialog):
             return
 
         def approve(names):
-            return QMessageBox.question(self, "确认安装", "仅补齐以下资源，保留现有素材和微调。\n"
+            return QMessageBox.question(self, "确认安装", "仅补齐以下资源，保留现有素材和微调。"
+                                        "原目录无权访问时将使用 .recovery 下的独立副本。\n"
                                         + "\n".join(names)) == QMessageBox.Yes
 
         try:
