@@ -28,6 +28,10 @@ TODO_CARD_ID = "todo-list"
 TIMELINE_CARD_ID = "timeline"
 
 
+def is_quota_card(card_id):
+    return card_id == QUOTA_CARD_ID or card_id.startswith(QUOTA_CARD_ID + ":")
+
+
 def countdown_sort_key(event):
     return event.get("sort_due", event["due"]) or datetime.max.isoformat()
 
@@ -248,7 +252,7 @@ class CountdownCard(QFrame):
         layout.addWidget(self.details)
         layout.addWidget(self.quota_rings)
         layout.addWidget(self.quota_countdown)
-        if card_id == QUOTA_CARD_ID:
+        if is_quota_card(card_id):
             self.balance_display = BalanceDisplay()
             layout.addWidget(self.balance_display)
         self.departure_value = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="departureDigits")
@@ -286,16 +290,17 @@ class CountdownCard(QFrame):
             controls.addWidget(reset)
             controls.addWidget(self.timeline_open_button)
             layout.addLayout(controls)
+        kind = QUOTA_CARD_ID if is_quota_card(card_id) else card_id
         self.close_button = QPushButton("从浮窗移除" if card_id.startswith(DAY_PREFIX) else
                                        {SLEEP_CARD_ID: "隐藏本次作息倒计时", QUOTA_CARD_ID: "隐藏额度浮窗",
                                         TIMELINE_CARD_ID: "隐藏时间轴"}
-                                       .get(card_id, "关闭此倒计时"))
+                                       .get(kind, "关闭此倒计时"))
         self.close_button.setToolTip({
             COURSE_COUNTDOWN_ID: "可从右键菜单重新打开课程倒计时",
             SLEEP_CARD_ID: "睡前提醒仍会按设置发送",
             QUOTA_CARD_ID: "可在「设置 → 小部件」重新显示额度",
             TIMELINE_CARD_ID: "可在「设置 → 倒计时」重新显示时间轴",
-        }.get(card_id, "将任务标记为已完成并停止后续提醒"))
+        }.get(kind, "将任务标记为已完成并停止后续提醒"))
         if card_id.startswith(DAY_PREFIX):
             self.close_button.setToolTip("可在编辑倒数日时重新启用右下角显示")
         if card_id == TODO_CARD_ID:
@@ -309,7 +314,9 @@ class CountdownCard(QFrame):
         self.route_button.setToolTip("在百度地图中搜索事件地点")
         self.route_button.clicked.connect(self.open_route)
         self.quota_refresh_button = QPushButton("立即刷新")
-        self.quota_refresh_button.clicked.connect(refresh_quota)
+        if is_quota_card(card_id):
+            provider = event["quota_provider"]
+            self.quota_refresh_button.clicked.connect(lambda: refresh_quota(provider))
         self.pomodoro_controls = None
         if card_id == POMODORO_CARD_ID:
             self.pomodoro_progress = PomodoroProgress()
@@ -391,7 +398,7 @@ class CountdownCard(QFrame):
         self.title.setText(prefix + event["name"])
         self.link_button.setVisible(valid_link(event.get("url", "")))
         self.route_button.setVisible(bool(route_url(event)))
-        self.quota_refresh_button.setVisible(event["id"] == QUOTA_CARD_ID)
+        self.quota_refresh_button.setVisible(is_quota_card(event["id"]))
         self.quota_refresh_button.setEnabled(not event.get("quota_pending", False))
         if self.pomodoro_controls is not None:
             self.update_pomodoro(event)
@@ -402,7 +409,7 @@ class CountdownCard(QFrame):
         if self.timeline is not None:
             self.update_timeline(event)
             return
-        if event["id"] == QUOTA_CARD_ID:
+        if is_quota_card(event["id"]):
             for label in (self.remaining, self.current, self.target, self.next_course, self.other_note, self.details,
                           self.progress, self.other_progress):
                 label.hide()
@@ -743,7 +750,7 @@ class CountdownSelector(QComboBox):
 
 class CountdownOverlay(QWidget):
     complete = Signal(str, str)
-    refresh_quota = Signal()
+    refresh_quota = Signal(str)
     timeline_open_requested = Signal()
     pomodoro_action = Signal(str, str, int)
     todo_checked = Signal(str, bool)

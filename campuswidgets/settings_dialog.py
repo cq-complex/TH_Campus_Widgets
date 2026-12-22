@@ -315,9 +315,28 @@ class SettingsDialog(QDialog):
         path_layout.addWidget(self.codex_path)
         path_layout.addWidget(self.command("浏览…", self.find_codex))
         form.addRow(self.quota_enabled)
-        form.addRow("额度提供商", self.quota_provider)
         form.addRow(self.quota_overlay)
+        choices = QGroupBox("同时查询（可多选）")
+        grid = QGridLayout(choices)
+        self.quota_checks = {}
+        self.overlay_checks = {}
+        for row, (key, (label, _)) in enumerate(QUOTA_PROVIDERS.items()):
+            selected = QCheckBox(label, checked=key in options.providers)
+            floating = QCheckBox("浮窗", checked=key not in options.quota_hidden.split(","))
+            grid.addWidget(selected, row, 0)
+            grid.addWidget(floating, row, 1)
+            self.quota_checks[key] = selected
+            self.overlay_checks[key] = floating
+            selected.toggled.connect(self.sync_quota_choices)
+            floating.toggled.connect(self.sync_quota_choices)
+        form.addRow(choices)
+        self.quota_enabled.toggled.connect(self.sync_quota_choices)
+        self.quota_overlay.toggled.connect(self.sync_quota_choices)
+        self.window_owner.widgets.overlay_changed.connect(self.load_overlay_checks)
+        self.sync_quota_choices()
         form.addRow("自动查询间隔", self.quota_interval)
+        form.addRow("配置提供商", self.quota_provider)
+        self.quota_provider.setToolTip("仅切换下方配置。实际查询的提供商由上方勾选项决定。")
         self.quota_pace = QCheckBox("动态额度提醒")
         self.quota_pace.setChecked(options.quota_pace_enabled)
         self.pace_percent = QSpinBox()
@@ -333,7 +352,7 @@ class SettingsDialog(QDialog):
         self.deepseek_low = QDoubleSpinBox(minimum=0, maximum=1000000, decimals=2, suffix=" 元")
         self.deepseek_low.setSpecialValueText("关闭")
         self.deepseek_low.setValue(options.deepseek_low_fen / 100)
-        self.deepseek_low.setToolTip("仅人民币余额低于此值时变红并显示进度条，设为 0 关闭。")
+        self.deepseek_low.setToolTip("人民币余额低于此值时优先显示，变红并显示进度条。设为 0 关闭。")
         self.deepseek_fun = QCheckBox("玩梗显示（梁文峰 / 梁文谷）", checked=options.deepseek_fun)
         self.deepseek_progress = QCheckBox("显示峰谷倒计时与进度条", checked=options.deepseek_progress)
         self.deepseek_lead = DurationInput(options.deepseek_lead)
@@ -374,8 +393,8 @@ class SettingsDialog(QDialog):
                 except (OSError, ValueError):
                     message(self, "warning", "密钥", "无法保存，请检查格式及 Windows 凭据管理器。")
                     return
-                panel = self.window_owner.widgets
-                if panel.options.quota_provider == provider:
+                panel = self.window_owner.widgets.quotas.get(provider)
+                if panel is not None:
                     panel.reader.clear()
                     panel.update_quota()
                     panel.refresh_quota()
@@ -540,6 +559,33 @@ class SettingsDialog(QDialog):
         if options != pet.options:
             pet.configure(options)
 
+    def sync_quota_choices(self):
+        enabled = self.quota_enabled.isChecked()
+        selected = [k for k, box in self.quota_checks.items() if box.isChecked()]
+        visible = [k for k in selected if self.overlay_checks[k].isChecked()]
+        if selected and not visible and self.quota_overlay.isChecked():
+            # Removing the only floating provider must not expose a previously hidden balance.
+            if self.sender() is self.quota_overlay:
+                self.overlay_checks[selected[0]].setChecked(True)
+            else:
+                self.quota_overlay.setChecked(False)
+            return
+        for key, box in self.quota_checks.items():
+            last = selected == [key]
+            box.setEnabled(enabled and not last)
+            box.setToolTip("至少保留一项。可先勾选其他提供商，或关闭额度查询。" if last else "")
+            floating = self.overlay_checks[key]
+            floating.setVisible(key in selected)
+            floating.setEnabled(enabled and self.quota_overlay.isChecked() and key in selected
+                                and visible != [key])
+            floating.setToolTip("可取消上方「在浮窗显示额度」隐藏全部。" if visible == [key] else "")
+
+    def load_overlay_checks(self):
+        options = self.window_owner.widgets.options
+        self.quota_overlay.setChecked(options.quota_overlay)
+        for key, box in self.overlay_checks.items():
+            box.setChecked(key not in options.quota_hidden.split(","))
+
     def sync_quota_result(self):
         self.quota_result.setText(self.window_owner.widgets.quota_result())
 
@@ -549,6 +595,13 @@ class SettingsDialog(QDialog):
             self.codex_path.setText(path)
 
     def widget_options(self):
+        previous = self.window_owner.widgets.options.quota_provider
+        selected = [k for k, box in self.quota_checks.items() if box.isChecked()]
+        if not selected:
+            selected = [previous]
+        primary = previous if previous in selected else selected[0]
+        hidden = [k for k in selected if not self.overlay_checks[k].isChecked()]
+        show_overlay = self.quota_overlay.isChecked() and len(hidden) < len(selected)
         return WidgetOptions(
             pomodoro_enabled=self.pomodoro_enabled.isChecked(),
             pomodoro_overlay=self.pomodoro_overlay.isChecked(),
@@ -558,14 +611,16 @@ class SettingsDialog(QDialog):
             sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
-            quota_overlay=self.quota_overlay.isChecked(), quota_interval=self.quota_interval.value(),
+            quota_overlay=show_overlay, quota_interval=self.quota_interval.value(),
             deepseek_low_fen=round(self.deepseek_low.value() * 100),
             deepseek_fun=self.deepseek_fun.isChecked(),
             deepseek_progress=self.deepseek_progress.isChecked(),
             deepseek_lead=self.deepseek_lead.seconds(),
             quota_pace_enabled=self.quota_pace.isChecked(),
             quota_pace_percent=self.pace_percent.value(),
-            quota_provider=self.quota_provider.currentData(),
+            quota_provider=primary,
+            quota_extra=",".join(k for k in selected if k != primary),
+            quota_hidden=",".join(hidden) if len(hidden) < len(selected) else "",
             codex_path=self.codex_path.text().strip(),
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},
         )

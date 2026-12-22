@@ -22,7 +22,7 @@ QUOTA_RESET_VOICES = {key: text(key, "quota_reset") for key in TONES}
 class WidgetTests(unittest.TestCase):
     def test_quota_pace(self):
         from types import SimpleNamespace
-        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
         now = datetime(2026, 12, 14)
         short = QuotaWindow("5 小时", 60, now + timedelta(hours=4))
         weekly = QuotaWindow("每周", 50, now + timedelta(days=6))
@@ -32,11 +32,11 @@ class WidgetTests(unittest.TestCase):
         self.assertFalse(QuotaWindow("每周", 1, None, True).ahead_of_pace(now, 0, 75))
         reader = SimpleNamespace(windows=[short, weekly], updated=now, status="", restricted=False)
         panel = SimpleNamespace(options=WidgetOptions(), reader=reader, tone="munin", sleep_copy=lambda: ("", "", ""))
-        self.assertIn("每周额度消耗偏快", WidgetsPanel.quota_text(panel, now))
+        self.assertIn("每周额度消耗偏快", QuotaPanel.quota_text(panel, now))
         for opts in (WidgetOptions(quota_provider="zcode"), WidgetOptions(quota_pace_enabled=False),
                      WidgetOptions(quota_pace_percent=50)):
             panel.options = opts
-            self.assertNotIn("消耗偏快", WidgetsPanel.quota_text(panel, now))
+            self.assertNotIn("消耗偏快", QuotaPanel.quota_text(panel, now))
 
     def test_silver_palace(self):
         for key, color in (("munin", "purple"), ("silverpalace_alf", "pink")):
@@ -50,7 +50,7 @@ class WidgetTests(unittest.TestCase):
         from types import SimpleNamespace
 
         from campuswidgets.countdown import duration_text
-        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
 
         now = datetime(2030, 1, 8, 9, 30)
         primary = {"usedPercent": 0, "windowDurationMins": 300}
@@ -60,15 +60,15 @@ class WidgetTests(unittest.TestCase):
             self.assertFalse(parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=invalid)}})[0].not_started)
         windows = parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=None), "secondary": secondary}})
         panel = SimpleNamespace(reader=SimpleNamespace(windows=windows), options=WidgetOptions())
-        rows = WidgetsPanel.quota_countdown_rows(panel, now)
+        rows = QuotaPanel.quota_countdown_rows(panel, now)
         self.assertEqual([duration_text(row[1]) for row in rows], ["05:00:00", "7 天 00:00:00"])
-        self.assertEqual(rows, WidgetsPanel.quota_countdown_rows(panel, now + timedelta(minutes=5)))
+        self.assertEqual(rows, QuotaPanel.quota_countdown_rows(panel, now + timedelta(minutes=5)))
         self.assertTrue(all("未开始使用" in window.text() for window in windows))
         active = dict(primary, resetsAt=now.timestamp() + 300)
         panel.reader.windows = parse_quota({"rateLimits": {"primary": active}})
         self.assertEqual(panel.reader.windows[0].remaining, 100)
         self.assertFalse(panel.reader.windows[0].not_started)
-        self.assertEqual(WidgetsPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
+        self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
 
     def test_pet_notices_are_deduplicated_per_confirmed_quota_window(self):
         now = datetime(2026, 12, 1, 9)
@@ -121,14 +121,14 @@ class WidgetTests(unittest.TestCase):
 
     def test_color_and_pet_reset_thresholds_are_independent(self):
         from types import SimpleNamespace
-        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
 
         now = datetime(2030, 1, 2, 9)
         five = QuotaWindow("5 小时", 80, now + timedelta(seconds=240))
         week = QuotaWindow("每周", 80, now + timedelta(seconds=120))
         options = WidgetOptions(quota_color_short=240, quota_color_weekly=0, quota_pet_short=30, quota_pet_weekly=120)
         panel = SimpleNamespace(reader=SimpleNamespace(windows=(five, week)), options=options)
-        rows = WidgetsPanel.quota_countdown_rows(panel, now)
+        rows = QuotaPanel.quota_countdown_rows(panel, now)
         self.assertEqual([row[2] for row in rows], [240, 0])
         state, cues = quota_pet_notices({}, now, (five, week), near_leads=options.quota_leads(pet=True))
         self.assertEqual([values["window"] for _, values in cues], ["每周"])
@@ -301,7 +301,7 @@ else:
     def test_automatic_quota_retries_five_times_before_showing_error_and_uses_cached_voice(self):
         from types import SimpleNamespace
 
-        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
 
         fixture = """
 import json, sys
@@ -338,7 +338,7 @@ print(json.dumps({"id": query["id"], "error": {"message": "offline"}}), flush=Tr
             self.assertIn("无法读取额度", statuses[-1][1])
             panel = SimpleNamespace(reader=reader, options=WidgetOptions(), tone="exusiai",
                                     sleep_copy=lambda: ("", "", "无缓存提示"))
-            display = WidgetsPanel.quota_text(panel, now)
+            display = QuotaPanel.quota_text(panel, now)
             self.assertIn(QUOTA_VOICES["exusiai"][0], display)
             self.assertNotIn(QUOTA_VOICES["exusiai"][4], display)
             self.assertIn("无法读取额度", display)

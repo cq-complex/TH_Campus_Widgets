@@ -720,56 +720,57 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             preferences.quota_overlay.setChecked(True)
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.apply_button.click()
+            codex = window.widgets.quotas["codex"]
             for _ in range(10):
-                if not window.widgets.reader.pending:
+                if not codex.reader.pending:
                     break
                 app.processEvents()
-            if window.widgets.reader.pending:
+            if codex.reader.pending:
                 raise RuntimeError("Smoke test did not finish the automatic quota retries")
-            window.widgets.reader.status = ""
+            codex.reader.status = ""
             preferences.quota_refresh_button.click()
             if "找不到 Codex" not in preferences.quota_result.text():
                 raise RuntimeError("Smoke test could not request a quota refresh from Settings")
-            window.widgets.reader.status = ""
+            codex.reader.status = ""
             window.tray.hide()
             window.quota_refresh_action.trigger()
-            if window.quota_tray_pending or "找不到 Codex" not in window.widgets.reader.status:
+            if window.quota_tray_pending or "找不到 Codex" not in codex.reader.status:
                 raise RuntimeError("Smoke test could not request a quota refresh from the tray")
             window.tray.show()
             quota_reset = datetime.now().replace(microsecond=0) + timedelta(minutes=5, seconds=7)
-            window.widgets.reader.windows = [
+            codex.reader.windows = [
                 QuotaWindow("5 小时", 72, quota_reset),
                 QuotaWindow("每周", 38, quota_reset + timedelta(hours=2)),
             ]
-            window.widgets.reader.updated = datetime.now()
-            window.widgets.reader.status = ""
-            window.widgets.update_quota()
-            if (window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=307))[0][1] != 307
-                    or window.widgets.quota_countdown_rows(quota_reset - timedelta(seconds=306))[0][1] != 306
-                    or window.widgets.quota_countdown_rows(quota_reset)[0] != ("5 小时", 0, 180, True)):
+            codex.reader.updated = datetime.now()
+            codex.reader.status = ""
+            codex.update_quota()
+            if (codex.quota_countdown_rows(quota_reset - timedelta(seconds=307))[0][1] != 307
+                    or codex.quota_countdown_rows(quota_reset - timedelta(seconds=306))[0][1] != 306
+                    or codex.quota_countdown_rows(quota_reset)[0] != ("5 小时", 0, 180, True)):
                 raise RuntimeError("Smoke test could not count down to the quota reset by the second")
             quota_urgent = quota_reset - timedelta(minutes=3)
-            window.widgets.render_quota(quota_urgent)
+            codex.render_quota(quota_urgent)
             window.update_countdowns(quota_urgent, force=True)
             overlay.selector.setCurrentIndex(overlay.selector.findData(QUOTA_CARD_ID))
             quota_card = overlay.cards[QUOTA_CARD_ID]
             if quota_card.quota_refresh_button.isHidden():
                 raise RuntimeError("Smoke test could not find the quota overlay refresh button")
             if ("5 小时 · 状态：足够" not in quota_card.note.text()
-                    or "每周 · 状态：告急" not in window.widgets.quota_status.text()
+                    or "每周 · 状态：告急" not in codex.quota_status.text()
                     or f"{quota_reset:%H:%M:%S}" not in quota_card.note.text()
                     or "即将重置" not in quota_card.note.text()
                     or quota_card.quota_countdown.rows[0][1].font().pixelSize() != 22
                     or not quota_card.quota_countdown.rows[0][1].styleSheet()
-                    or window.widgets.quota_countdowns.rows[0][1].text() != "00:03:00"):
+                    or codex.quota_countdowns.rows[0][1].text() != "00:03:00"):
                 raise RuntimeError("Smoke test could not show the same quota in both views")
-            for rings, clocks in ((window.widgets.quota_rings, window.widgets.quota_countdowns),
+            for rings, clocks in ((codex.quota_rings, codex.quota_countdowns),
                                   (quota_card.quota_rings, quota_card.quota_countdown)):
                 rings.layout().activate()
                 first, last = rings.rings.values()
                 if ([ring.value for ring in rings.rings.values()] != [72, 38]
                         or [(row[2].bar.value(), row[2].bar.maximum(), row[2].color) for row in clocks.rows]
-                        != [(180, 180, window.widgets.quota_green), (7380, 10800, window.widgets.quota_green)]):
+                        != [(180, 180, codex.quota_green), (7380, 10800, codex.quota_green)]):
                     raise RuntimeError("Smoke test could not show both quota rings and reset progress bars")
                 if abs(first.x() - (rings.width() - last.x() - last.width())) > 1:
                     raise RuntimeError("Smoke test could not center the quota rings")
@@ -778,15 +779,15 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     or window.menu_button.font().pixelSize() != 18 or preferences.font_size.font().pixelSize() != 18
                     or window.brand.font().pixelSize() != scaled_size(21, 18)
                     or quota_card.quota_countdown.rows[0][1].font().pixelSize() != scaled_size(22, 18)
-                    or window.widgets.quota_countdowns.rows[0][1].font().pixelSize() != scaled_size(22, 18)):
+                    or codex.quota_countdowns.rows[0][1].font().pixelSize() != scaled_size(22, 18)):
                 raise RuntimeError("Smoke test could not apply the saved font size to the main window and overlays")
             preferences.reset_font_button.click()
             if (settings.value("font_size", type=int) != DEFAULT_FONT_SIZE
                     or quota_card.quota_countdown.rows[0][1].font().pixelSize() != 22):
                 raise RuntimeError("Smoke test could not restore the default font size")
-            window.widgets.reader.status = ""
+            codex.reader.status = ""
             quota_card.quota_refresh_button.click()
-            if "找不到 Codex" not in window.widgets.reader.status:
+            if "找不到 Codex" not in codex.reader.status:
                 raise RuntimeError("Smoke test could not request a quota refresh from the overlay")
             overlay.cards[QUOTA_CARD_ID].close_button.click()
             if window.widgets.options.quota_overlay or not window.widgets.options.quota_enabled:
@@ -799,7 +800,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 for provider, expected in (("deepseek", "北京时间"), ("zcode", "ZHIPUAI_API_KEY")):
                     preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData(provider))
                     window.widgets.configure(replace_options(saved_options, quota_provider=provider))
-                    if expected not in window.widgets.quota_status.text():
+                    if expected not in window.widgets.quotas[provider].quota_status.text():
                         raise RuntimeError("Quota provider selection did not refresh the card")
                     if provider == "deepseek":
                         from campuswidgets.online_quota import BEIJING
@@ -810,7 +811,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                             raise RuntimeError("DeepSeek controls did not track repeated changes")
                         preferences.deepseek_progress.click()
                         preferences.deepseek_fun.click()
-                        panel = window.widgets
+                        panel = window.widgets.quotas[provider]
                         panel.reader.accept_data(dict(is_available=True, balance_infos=[
                             dict(currency="CNY", total_balance="5", topped_up_balance="5", granted_balance="0")]))
                         panel.render_quota(datetime(2026, 12, 14, 8, 55, tzinfo=BEIJING))
@@ -819,6 +820,43 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                                 or display.progress.color == panel.quota_green):
                             raise RuntimeError("Missing DeepSeek low balance or peak forecast")
                 preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData("codex"))
+                preferences.quota_overlay.setChecked(True)
+                for key in ("deepseek", "zcode"):
+                    for _ in range(5):
+                        preferences.quota_checks[key].click()
+                preferences.apply_button.click()
+                providers = window.widgets.quotas
+                if (set(providers) != {"codex", "deepseek", "zcode"}
+                        or set(WidgetOptions.load(settings).overlay_providers) != set(providers)):
+                    raise RuntimeError("Multi-provider selection was not persisted")
+                deepseek = providers["deepseek"]
+                deepseek.reader.amounts = {"CNY": "0"}
+                deepseek.update_quota()
+                window.update_countdowns(datetime.now(), force=True)
+                ids = [row["id"] for row in overlay.events if "quota_provider" in row]
+                if len(set(ids)) != 3 or ids[0] != deepseek.card_id:
+                    raise RuntimeError("Low DeepSeek balance did not move to the front")
+                overlay.selector.setCurrentIndex(overlay.selector.findData(deepseek.card_id))
+                with (temporary_patch.object(deepseek.reader, "refresh") as refresh,
+                      temporary_patch.object(providers["zcode"].reader, "refresh") as other):
+                    overlay.cards[deepseek.card_id].quota_refresh_button.click()
+                    refresh.assert_called_once()
+                    other.assert_not_called()
+                overlay.cards[deepseek.card_id].close_button.click()
+                if (set(window.widgets.options.overlay_providers) != {"codex", "zcode"}
+                        or preferences.overlay_checks["deepseek"].isChecked()
+                        or len(window.widgets.quotas) != 3):
+                    raise RuntimeError("Hiding one quota affected the others")
+                for key in ("codex", "zcode"):
+                    preferences.quota_checks[key].click()
+                if preferences.quota_overlay.isChecked() or preferences.widget_options().overlay_providers:
+                    raise RuntimeError("Removing other providers exposed a hidden balance")
+                preferences.quota_overlay.click()
+                if preferences.widget_options().overlay_providers != ("deepseek",):
+                    raise RuntimeError("Could not restore the remaining provider")
+                preferences.quota_checks["codex"].click()
+                preferences.quota_checks["deepseek"].click()
+                preferences.quota_overlay.setChecked(False)
             window.widgets.configure(WidgetOptions())
             window.switch(0)
             if list(preferences.retention_parts) != ["months", "days", "hours", "minutes", "seconds"]:

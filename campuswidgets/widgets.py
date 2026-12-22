@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 import logging
 import sqlite3
 
-from PySide6.QtCore import QProcess, QTimer, Qt, Signal
+from PySide6.QtCore import QProcess, QSignalBlocker, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .theme_engine import ACCENTS, ENGINE, text
@@ -40,6 +40,8 @@ class WidgetOptions:
     quota_pace_enabled: bool = True
     quota_pace_percent: int = 75
     quota_provider: str = DEFAULT_QUOTA_PROVIDER
+    quota_extra: str = ""
+    quota_hidden: str = ""
     quota_overlay: bool = False
     quota_interval: int = 60
     quota_color_short: int = QUOTA_RESET_LEADS["5 小时"]
@@ -51,6 +53,20 @@ class WidgetOptions:
     pomodoro_overlay: bool = True
     pomodoro_summary_seconds: int = 5
     pomodoro_progress_mode: str = "increase"
+
+    @property
+    def providers(self):
+        # Keep the existing selection first, including on upgrades from single-provider settings.
+        extra = self.quota_extra.split(",")
+        return (self.quota_provider, *(key for key in QUOTA_PROVIDERS
+                                      if key != self.quota_provider and key in extra))
+
+    @property
+    def overlay_providers(self):
+        if not self.quota_enabled or not self.quota_overlay:
+            return ()
+        hidden = self.quota_hidden.split(",")
+        return tuple(key for key in self.providers if key not in hidden)
 
     def quota_leads(self, *, pet=False):
         short, weekly = (self.quota_pet_short, self.quota_pet_weekly) if pet else (
@@ -83,39 +99,24 @@ class WidgetOptions:
         return cls(**values)
 
 
-class WidgetsPanel(QWidget):
-    changed = Signal()
-    quota_changed = Signal()
-    routine_changed = Signal(str)
-    routine_visibility_changed = Signal(bool)
+class QuotaPanel(QGroupBox):
+    """One provider owns its reader, retry/reset state, timer and both card views."""
+    quota_changed = Signal(str)
 
-    def __init__(self, settings, parent=None, *, store):
-        super().__init__(parent)
-        self.settings = settings
-        self.store = store
-        self.options = WidgetOptions.load(settings)
+    def __init__(self, provider, options):
+        super().__init__(f"Agent 额度 · {QUOTA_PROVIDERS[provider][0]}")
+        self.options = replace(options, quota_provider=provider)
+        self.card_id = QUOTA_CARD_ID if provider == DEFAULT_QUOTA_PROVIDER else f"{QUOTA_CARD_ID}:{provider}"
         self.tone = "default"
         self.dark = False
         self.quota_green = ACCENTS["green"].light
-        self.last_check = None
-        self.last_wake_greeting = None
-        self.hidden_bedtime = None
         self.reader = QUOTA_PROVIDERS[self.options.quota_provider][1](self)
         self.attempted_quota_resets = {}
         self.reader.changed.connect(self.update_quota)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_quota)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.empty = QLabel("在「设置 → 小部件」启用番茄钟或额度查询。", wordWrap=True,
-                            alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.empty)
-        self.pomodoro = PomodoroPanel(settings, store, progress_mode=self.options.pomodoro_progress_mode)
-        self.pomodoro.changed.connect(self.changed)
-        layout.addWidget(self.pomodoro)
-        self.quota_box = QGroupBox(self.quota_title())
-        quota_layout = QVBoxLayout(self.quota_box)
+        quota_layout = QVBoxLayout(self)
         self.quota_status = self.description()
         self.quota_rings = QuotaRings()
         quota_layout.addWidget(self.quota_rings)
@@ -127,56 +128,12 @@ class WidgetsPanel(QWidget):
         self.refresh_button = QPushButton("立即查询")
         self.refresh_button.clicked.connect(self.refresh_quota_once)
         quota_layout.addWidget(self.refresh_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(self.quota_box)
-        layout.addStretch()
-        self.refresh_visibility()
-        self.render(datetime.now())
 
     @staticmethod
     def description():
         label = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True)
         label.setProperty("tone_dynamic", True)
         return label
-
-    def refresh_visibility(self):
-        self.routine_visibility_changed.emit(self.options.sleep_enabled)
-        self.quota_box.setVisible(self.options.quota_enabled)
-        self.quota_box.setTitle(self.quota_title())
-        self.pomodoro.setVisible(self.options.pomodoro_enabled)
-        self.empty.setVisible(not (self.options.quota_enabled
-                                   or self.options.pomodoro_enabled))
-
-    def configure(self, options):
-        if options.quota_provider not in QUOTA_PROVIDERS:
-            options = replace(options, quota_provider=DEFAULT_QUOTA_PROVIDER)
-        previous = self.options
-        self.options = options
-        self.pomodoro.progress_mode = options.pomodoro_progress_mode
-        for key, value in asdict(options).items():
-            self.settings.setValue(f"widgets/{key}", value)
-        self.settings.sync()
-        if previous.bedtime != options.bedtime or (options.sleep_overlay and not previous.sleep_overlay):
-            self.hidden_bedtime = None
-        self.last_check = None
-        if previous.pomodoro_enabled and not options.pomodoro_enabled:
-            self.pomodoro.reset()
-        else:
-            self.pomodoro.update_clock()
-        if previous.quota_provider != options.quota_provider:
-            self.reader.changed.disconnect(self.update_quota)
-            self.reader.clear()
-            self.reader.deleteLater()
-            self.reader = QUOTA_PROVIDERS[options.quota_provider][1](self)
-            self.reader.changed.connect(self.update_quota)
-            self.attempted_quota_resets.clear()
-            self.update_quota()
-        elif not options.quota_enabled or previous.codex_path != options.codex_path:
-            self.attempted_quota_resets.clear()
-            self.reader.clear()
-        self.refresh_visibility()
-        self.start()
-        self.render(datetime.now())
-        self.changed.emit()
 
     def start(self):
         if self.options.quota_enabled:
@@ -187,7 +144,6 @@ class WidgetsPanel(QWidget):
             self.timer.stop()
 
     def stop(self):
-        self.pomodoro.shutdown()
         self.timer.stop()
         self.reader.blockSignals(True)
         self.reader.clear()
@@ -224,8 +180,7 @@ class WidgetsPanel(QWidget):
     def update_quota(self):
         self.refresh_button.setEnabled(not self.reader.pending)
         self.render_quota(datetime.now())
-        self.quota_changed.emit()
-        self.changed.emit()
+        self.quota_changed.emit(self.options.quota_provider)
 
     def quota_text(self, now, *, compact=False):
         reader = self.reader
@@ -247,7 +202,7 @@ class WidgetsPanel(QWidget):
             if self.options.deepseek_fun:
                 period = period.replace("高峰", "梁文峰").replace("空闲（谷）", "梁文谷")
             return "\n".join(filter(None, (period, reader.balance, stamp, reader.status, note)))
-        unavailable = self.sleep_copy()[2]
+        unavailable = next(ENGINE.candidates(self.tone, "widget.2"))
         if not reader.windows:
             return "\n".join(filter(None, (reader.status, unavailable)))
         stamp = f"{reader.updated:%m-%d %H:%M:%S}"
@@ -316,10 +271,175 @@ class WidgetsPanel(QWidget):
     def set_tone(self, tone, dark, colors):
         self.dark = dark
         self.tone = tone
-        self.pomodoro.set_colors(colors)
-        self.pomodoro.set_tone(tone)
         self.quota_rings.set_colors(colors)
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
+
+    def tick(self, now):
+        if self.options.quota_enabled and not self.reader.pending:
+            due = due_quota_resets(self.reader.windows, now, self.attempted_quota_resets)
+            if due:
+                self.refresh_quota_once(at_reset=due, automatic=True)
+
+    def sort_due(self, now):
+        if isinstance(self.reader, BalanceReader):
+            if balance_progress(self.reader.amounts.get("CNY"), self.options.deepseek_low_fen) is not None:
+                return datetime.min.isoformat()
+            remaining = tariff_clock(now, self.options.deepseek_lead)["remaining"]
+            return (now + timedelta(seconds=remaining)).isoformat(timespec="seconds")
+        resets = [w.reset for w in self.reader.windows if w.reset and w.reset > now]
+        return min(resets).isoformat(timespec="seconds") if resets else datetime.max.isoformat()
+
+    def overlay_card(self, now):
+        return dict(id=self.card_id, name=self.quota_title(), due="", quota_provider=self.options.quota_provider,
+                    balance_display=self.balance_state(now), sort_due=self.sort_due(now),
+                    quota_text=self.quota_text(now, compact=True), quota_green=self.quota_green,
+                    quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(),
+                    show_rings=not isinstance(self.reader, BalanceReader), quota_pending=self.reader.pending)
+
+
+class WidgetsPanel(QWidget):
+    changed = Signal()
+    quota_changed = Signal()
+    quota_sample = Signal(str)
+    overlay_changed = Signal()
+    routine_changed = Signal(str)
+    routine_visibility_changed = Signal(bool)
+
+    def __init__(self, settings, parent=None, *, store):
+        super().__init__(parent)
+        self.settings = settings
+        self.store = store
+        self.options = WidgetOptions.load(settings)
+        self.tone = "default"
+        self.dark = False
+        self.last_check = None
+        self.last_wake_greeting = None
+        self.hidden_bedtime = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.empty = QLabel("在「设置 → 小部件」启用番茄钟或额度查询。", wordWrap=True,
+                            alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.empty)
+        self.pomodoro = PomodoroPanel(settings, store, progress_mode=self.options.pomodoro_progress_mode)
+        self.pomodoro.changed.connect(self.changed)
+        layout.addWidget(self.pomodoro)
+        self.quotas = {}
+        self.refreshing_all = False
+        self.colors = None
+        self.sync_quotas()
+        layout.addStretch()
+        self.refresh_visibility()
+        self.render(datetime.now())
+
+    def refresh_visibility(self):
+        self.routine_visibility_changed.emit(self.options.sleep_enabled)
+        for panel in self.quotas.values():
+            panel.setVisible(self.options.quota_enabled)
+        self.pomodoro.setVisible(self.options.pomodoro_enabled)
+        self.empty.setVisible(not (self.options.quota_enabled
+                                   or self.options.pomodoro_enabled))
+
+    def configure(self, options):
+        if options.quota_provider not in QUOTA_PROVIDERS:
+            options = replace(options, quota_provider=DEFAULT_QUOTA_PROVIDER)
+        previous = self.options
+        self.options = options
+        self.pomodoro.progress_mode = options.pomodoro_progress_mode
+        for key, value in asdict(options).items():
+            self.settings.setValue(f"widgets/{key}", value)
+        self.settings.sync()
+        if previous.bedtime != options.bedtime or (options.sleep_overlay and not previous.sleep_overlay):
+            self.hidden_bedtime = None
+        self.last_check = None
+        if previous.pomodoro_enabled and not options.pomodoro_enabled:
+            self.pomodoro.reset()
+        else:
+            self.pomodoro.update_clock()
+        self.sync_quotas()
+        self.refresh_visibility()
+        self.start()
+        self.render(datetime.now())
+        self.quota_changed.emit()
+        self.changed.emit()
+
+    def sync_quotas(self):
+        previous, self.quotas = self.quotas, {}
+        for key in self.options.providers:
+            panel = previous.pop(key, None)
+            if panel is None:
+                panel = QuotaPanel(key, self.options)
+                panel.quota_changed.connect(self.on_quota_changed)
+                if self.colors is not None:
+                    panel.set_tone(self.tone, self.dark, self.colors)
+            elif not self.options.quota_enabled or (
+                    key == "codex" and panel.options.codex_path != self.options.codex_path):
+                with QSignalBlocker(panel.reader):
+                    panel.reader.clear()
+                panel.attempted_quota_resets.clear()
+                panel.refresh_button.setEnabled(True)
+            panel.options = replace(self.options, quota_provider=key)
+            self.quotas[key] = panel
+        for panel in previous.values():
+            panel.stop()
+            self.layout().removeWidget(panel)
+            panel.hide()
+            panel.deleteLater()
+        self.order_quotas(datetime.now())
+
+    def order_quotas(self, now):
+        first = self.layout().indexOf(self.pomodoro) + 1
+        for index, panel in enumerate(sorted(self.quotas.values(), key=lambda p: p.sort_due(now)), first):
+            if self.layout().indexOf(panel) != index:
+                self.layout().insertWidget(index, panel)
+
+    def on_quota_changed(self, provider):
+        self.order_quotas(datetime.now())
+        self.quota_sample.emit(provider)
+        self.quota_changed.emit()
+        self.changed.emit()
+
+    def start(self):
+        for panel in self.quotas.values():
+            panel.start()
+
+    def stop(self):
+        self.pomodoro.shutdown()
+        for panel in self.quotas.values():
+            panel.stop()
+
+    def refresh_provider(self, provider):
+        if provider in self.quotas:
+            self.quotas[provider].refresh_quota_once()
+
+    def refresh_quota_once(self):
+        # Missing keys/executables can emit a result synchronously within the batch.
+        self.refreshing_all = True
+        try:
+            for panel in self.quotas.values():
+                panel.refresh_quota_once()
+        finally:
+            self.refreshing_all = False
+        self.quota_changed.emit()
+
+    def quota_title(self):
+        if len(self.quotas) == 1:
+            return next(iter(self.quotas.values())).quota_title()
+        return "Agent 额度"
+
+    def quota_result(self):
+        if len(self.quotas) == 1:
+            return next(iter(self.quotas.values())).quota_result()
+        return "\n\n".join(f"{QUOTA_PROVIDERS[key][0]}\n{panel.quota_result()}"
+                           for key, panel in self.quotas.items())
+
+    def set_tone(self, tone, dark, colors):
+        self.dark = dark
+        self.tone = tone
+        self.pomodoro.set_colors(colors)
+        self.pomodoro.set_tone(tone)
+        self.colors = colors
+        for panel in self.quotas.values():
+            panel.set_tone(tone, dark, colors)
         self.render(datetime.now())
 
     def sleep_copy(self):
@@ -330,16 +450,17 @@ class WidgetsPanel(QWidget):
             target = self.target(now)
             left, _ = remaining_text(now, target)
             self.routine_changed.emit(f"下次休息 {target:%m-%d %H:%M:%S} · 还有 {left}\n{self.sleep_copy()[1]}")
-        self.render_quota(now)
+        if self.options.quota_enabled:
+            for panel in self.quotas.values():
+                panel.render_quota(now)
+            self.order_quotas(now)
 
     def target(self, now):
         return next_bedtime(now, time.fromisoformat(self.options.bedtime))
 
     def tick(self, now):
-        if self.options.quota_enabled and not self.reader.pending:
-            due = due_quota_resets(self.reader.windows, now, self.attempted_quota_resets)
-            if due:
-                self.refresh_quota_once(at_reset=due, automatic=True)
+        for panel in self.quotas.values():
+            panel.tick(now)
         second = now.replace(microsecond=0)
         if self.last_check == second:
             return None
@@ -404,19 +525,22 @@ class WidgetsPanel(QWidget):
             if due != self.hidden_bedtime and target - now <= timedelta(seconds=options.sleep_lead or 60):
                 cards.append(dict(id=SLEEP_CARD_ID, name="睡眠倒计时", due=due, note=self.sleep_copy()[1],
                                   sleep_schedule=self.sleep_schedule(now, term)))
-        if options.quota_enabled and options.quota_overlay:
-            resets = [window.reset for window in self.reader.windows if window.reset and window.reset > now]
-            next_reset = min(resets).isoformat(timespec="seconds") if resets else ""
-            cards.append(dict(id=QUOTA_CARD_ID, name=self.quota_title(), due="",
-                              balance_display=self.balance_state(now),
-                              sort_due=next_reset, quota_text=self.quota_text(now, compact=True), quota_green=self.quota_green,
-                              quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(), show_rings=not isinstance(self.reader, BalanceReader),
-                              quota_pending=self.reader.pending))
+        for key in options.overlay_providers:
+            cards.append(self.quotas[key].overlay_card(now))
         return cards
 
     def dismiss(self, card_id, due):
-        if card_id == QUOTA_CARD_ID:
-            self.configure(replace(self.options, quota_overlay=False))
+        if card_id in {p.card_id for p in self.quotas.values()}:
+            hidden = [k for k, p in self.quotas.items() if p.card_id == card_id or
+                      k not in self.options.overlay_providers]
+            active = len(hidden) < len(self.quotas)
+            self.options = replace(self.options, quota_overlay=active,
+                                   quota_hidden=",".join(hidden) if active else "")
+            self.settings.setValue("widgets/quota_overlay", active)
+            self.settings.setValue("widgets/quota_hidden", self.options.quota_hidden)
+            self.settings.sync()
+            self.overlay_changed.emit()
+            self.changed.emit()
         else:
             self.hidden_bedtime = due
             self.changed.emit()

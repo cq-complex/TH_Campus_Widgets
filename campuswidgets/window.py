@@ -24,7 +24,7 @@ from .adaptive_plan import ASSIGNMENT_PREFIX
 from .planning_context import fixed_constraints
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE, MAX_COURSE_LEAD
 from .calendar_schedule import ScheduleEntry, course_entries, quota_entries, schedule_range
-from .countdown import COURSE_COUNTDOWN_ID, QUOTA_CARD_ID, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
+from .countdown import COURSE_COUNTDOWN_ID, is_quota_card, SLEEP_CARD_ID, TIMELINE_CARD_ID, TODO_CARD_ID, CountdownOverlay
 from .countdown_days import CountdownDays
 from .theme_engine import DAY_PREFIX, DEFAULT_DAY_THRESHOLD
 from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
@@ -605,12 +605,11 @@ class CampusWindow(QWidget):
         self.widgets.pomodoro.study_completed.connect(lambda key: self.todo.set_completion(key, True))
         self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=WIDGETS_PAGE))
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
-        self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_quota_once)
+        self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_provider)
         self.quota_tray_pending = False
-        self.quota_provider = self.widgets.options.quota_provider
-        self.quota_pet_state = settings.value(self.notice_key(), {})
+        self.quota_pet_states = {}
         self.widgets.quota_changed.connect(self.show_tray_quota_result)
-        self.widgets.quota_changed.connect(self.check_quota_pet_sample)
+        self.widgets.quota_sample.connect(self.check_quota_pet_sample)
         self.widgets_scroll = QScrollArea()
         self.widgets_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.widgets_scroll.setWidgetResizable(True)
@@ -939,36 +938,47 @@ class CampusWindow(QWidget):
         self.widgets.refresh_quota_once()
 
     def show_tray_quota_result(self):
-        if self.quota_tray_pending and not self.widgets.reader.pending:
+        if (self.quota_tray_pending and not self.widgets.refreshing_all
+                and not any(p.reader.pending for p in self.widgets.quotas.values())):
             self.quota_tray_pending = False
             if self.tray.isVisible() and not self.fullscreen_silent:
                 self.tray.showMessage(self.widgets.quota_title(), self.widgets.quota_result())
 
-    def check_quota_pet_sample(self):
-        reader = self.widgets.reader
+    def check_quota_pet_sample(self, provider):
+        reader = self.widgets.quotas[provider].reader
         if reader.updated is not None and not reader.status:
-            self.check_quota_pet_notices(datetime.now(), fresh=True)
+            self.check_quota_pet_notices(datetime.now(), fresh_provider=provider)
 
     def quota_windows(self):
-        return self.widgets.reader.windows if self.widgets.options.quota_enabled else ()
+        if not self.widgets.options.quota_enabled:
+            return ()
+        multiple = len(self.widgets.quotas) > 1
+        return tuple(replace(w, label=f"{w.provider} · {w.label}") if multiple else w
+                     for panel in self.widgets.quotas.values() for w in panel.reader.windows)
 
-    def notice_key(self):
-        return "quota/pet_notices" if self.quota_provider == "codex" else f"quota/{self.quota_provider}/pet_notices"
-
-    def check_quota_pet_notices(self, now, *, fresh=False):
-        if self.widgets.options.quota_provider != self.quota_provider:
-            self.quota_provider = self.widgets.options.quota_provider
-            self.quota_pet_state = self.settings.value(self.notice_key(), {})
+    def check_quota_pet_notices(self, now, *, fresh_provider=None):
         if not self.widgets.options.quota_enabled:
             return
-        state, cues = quota_pet_notices(self.quota_pet_state, now, self.quota_windows(), fresh=fresh,
-                                       near_leads=self.widgets.options.quota_leads(pet=True))
-        if state != self.quota_pet_state:
-            self.quota_pet_state = state
-            self.settings.setValue(self.notice_key(), state)
-            self.settings.sync()
-        for cue, values in cues:
-            self.desktop_pet.speak(cue, **values)
+        for provider, panel in self.widgets.quotas.items():
+            if provider == "deepseek":
+                continue
+            key = "quota/pet_notices" if provider == "codex" else f"quota/{provider}/pet_notices"
+            if provider not in self.quota_pet_states:
+                self.quota_pet_states[provider] = self.settings.value(key, {})
+            previous = self.quota_pet_states[provider]
+            state, cues = quota_pet_notices(previous, now, panel.reader.windows,
+                                           fresh=provider == fresh_provider,
+                                           near_leads=self.widgets.options.quota_leads(pet=True))
+            if state != previous:
+                self.quota_pet_states[provider] = state
+                self.settings.setValue(key, state)
+                self.settings.sync()
+            for cue, values in cues:
+                if len(self.widgets.quotas) > 1:
+                    values = values.copy()
+                    label = "ChatGPT" if provider == "codex" else "ZCode"
+                    values["window"] = f"{label} · {values['window']}"
+                self.desktop_pet.speak(cue, **values)
 
     def random_pet_agenda(self, now):
         def entry(title, kind, target=None):
@@ -1311,7 +1321,7 @@ class CampusWindow(QWidget):
                 self.countdown_days.refresh(now.date())
                 self.update_countdowns(now, force=True)
             return
-        if event_id in (SLEEP_CARD_ID, QUOTA_CARD_ID):
+        if event_id == SLEEP_CARD_ID or is_quota_card(event_id):
             self.widgets.dismiss(event_id, due)
             return
         if event_id == COURSE_COUNTDOWN_ID:
@@ -1658,7 +1668,10 @@ class CampusWindow(QWidget):
             self.open_todo(entry.id)
         elif entry.kind == "quota":
             self.switch(WIDGETS_PAGE)
-            self.widgets_scroll.ensureWidgetVisible(self.widgets.quota_box)
+            target = next((panel for panel in self.widgets.quotas.values()
+                           if any(entry.id == f"quota:{w.provider} · {w.label}" for w in panel.reader.windows)),
+                          next(iter(self.widgets.quotas.values())))
+            self.widgets_scroll.ensureWidgetVisible(target)
         elif entry.kind in ("sleep_actual", "sleep_plan"):
             self.switch(SLEEP_PAGE)
             if entry.kind == "sleep_actual":
