@@ -42,6 +42,7 @@ class WidgetOptions:
     quota_provider: str = DEFAULT_QUOTA_PROVIDER
     quota_extra: str = ""
     quota_hidden: str = ""
+    quota_paused: str = ""
     quota_overlay: bool = False
     quota_interval: int = 60
     quota_color_short: int = QUOTA_RESET_LEADS["5 小时"]
@@ -135,13 +136,23 @@ class QuotaPanel(QGroupBox):
         label.setProperty("tone_dynamic", True)
         return label
 
+    @property
+    def auto_query(self):
+        return self.options.quota_enabled and self.options.quota_provider not in self.options.quota_paused.split(",")
+
     def start(self):
-        if self.options.quota_enabled:
+        if self.auto_query:
+            resume = not self.timer.isActive()
             self.timer.start(self.options.quota_interval * 1000)
-            if self.reader.updated is None:
+            if resume or self.reader.updated is None:
                 self.refresh_quota()
         else:
             self.timer.stop()
+            if self.reader.pending and self.reader.automatic:
+                with QSignalBlocker(self.reader):
+                    self.reader.cancel()
+                self.refresh_button.setEnabled(True)
+        self.setTitle(self.quota_title() + ("（自动查询已关闭）" if not self.auto_query else ""))
 
     def stop(self):
         self.timer.stop()
@@ -151,13 +162,13 @@ class QuotaPanel(QGroupBox):
             self.reader.process.waitForFinished(1000)
 
     def refresh_quota(self):
-        if self.options.quota_enabled:
+        if self.auto_query:
             self.refresh_quota_once(automatic=True)
 
     def refresh_quota_once(self, *, at_reset=None, automatic=False):
-        if self.reader.pending:
+        if self.reader.pending or (automatic and not self.auto_query):
             return
-        if self.options.quota_enabled:
+        if self.auto_query:
             due = at_reset if at_reset is not None else due_quota_resets(
                 self.reader.windows, datetime.now(), self.attempted_quota_resets)
             if due:
@@ -275,7 +286,7 @@ class QuotaPanel(QGroupBox):
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
 
     def tick(self, now):
-        if self.options.quota_enabled and not self.reader.pending:
+        if self.auto_query and not self.reader.pending:
             due = due_quota_resets(self.reader.windows, now, self.attempted_quota_resets)
             if due:
                 self.refresh_quota_once(at_reset=due, automatic=True)
@@ -534,8 +545,16 @@ class WidgetsPanel(QWidget):
             hidden = [k for k, p in self.quotas.items() if p.card_id == card_id or
                       k not in self.options.overlay_providers]
             active = len(hidden) < len(self.quotas)
+            key = next(k for k, panel in self.quotas.items() if panel.card_id == card_id)
+            paused = set(self.options.quota_paused.split(",")) | {key}
             self.options = replace(self.options, quota_overlay=active,
+                                   quota_paused=",".join(k for k in self.quotas if k in paused),
                                    quota_hidden=",".join(hidden) if active else "")
+            panel = self.quotas[key]
+            panel.options = replace(self.options, quota_provider=key)
+            panel.start()
+            panel.render_quota(datetime.now())
+            self.settings.setValue("widgets/quota_paused", self.options.quota_paused)
             self.settings.setValue("widgets/quota_overlay", active)
             self.settings.setValue("widgets/quota_hidden", self.options.quota_hidden)
             self.settings.sync()

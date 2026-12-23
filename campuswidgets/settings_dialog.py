@@ -16,7 +16,7 @@ from .theme_engine import DEFAULT_DAY_THRESHOLD
 from .theme_engine import DIALECTS
 from .data import KINDS
 from .display import RESTART_DISPLAY_LABEL
-from .event_editor import EventColorDialog
+from .event_editor import EventColorDialog, PRIORITIES, event_priority_default
 from .pomodoro import PROGRESS_MODES
 from .pet_state import MAX_PET_SIZE, MIN_PET_SIZE, PetOptions
 from .pet_dialog import PetDialog, crop_pet_thumbnail
@@ -85,6 +85,15 @@ class SettingsDialog(QDialog):
         self.toggle(reminders, window.app_reminder_action)
         self.button(reminders, "设置课前提醒…", window.edit_course_notices)
         self.button(reminders, "测试提醒", window.test_reminder)
+
+        defaults = QGroupBox("新建事件的默认提醒优先级")
+        priority_form = QFormLayout(defaults)
+        self.event_priorities = {}
+        for kind, label in KINDS.items():
+            self.event_priorities[kind] = self.choice(
+                priority_form, label, PRIORITIES, event_priority_default(window.settings, kind),
+                lambda value, key=kind: window.settings.setValue(f"event_priority/{key}", value))
+        reminders.addRow(defaults)
 
         countdown = self.page("倒计时")
         reopen_action = window.restore_countdown_action
@@ -320,9 +329,15 @@ class SettingsDialog(QDialog):
         grid = QGridLayout(choices)
         self.quota_checks = {}
         self.overlay_checks = {}
+        self.auto_checks = {}
         for row, (key, (label, _)) in enumerate(QUOTA_PROVIDERS.items()):
             selected = QCheckBox(label, checked=key in options.providers)
             floating = QCheckBox("浮窗", checked=key not in options.quota_hidden.split(","))
+            auto = QCheckBox("自动查询", checked=key not in options.quota_paused.split(","))
+            auto.setToolTip("隐藏额度浮窗会关闭此项。关闭后仍可手动查询。")
+            self.auto_checks[key] = auto
+            floating.clicked.connect(auto.setChecked)
+            grid.addWidget(auto, row, 2)
             grid.addWidget(selected, row, 0)
             grid.addWidget(floating, row, 1)
             self.quota_checks[key] = selected
@@ -332,6 +347,7 @@ class SettingsDialog(QDialog):
         form.addRow(choices)
         self.quota_enabled.toggled.connect(self.sync_quota_choices)
         self.quota_overlay.toggled.connect(self.sync_quota_choices)
+        self.quota_overlay.clicked.connect(self.toggle_visible_queries)
         self.window_owner.widgets.overlay_changed.connect(self.load_overlay_checks)
         self.sync_quota_choices()
         form.addRow("自动查询间隔", self.quota_interval)
@@ -559,6 +575,11 @@ class SettingsDialog(QDialog):
         if options != pet.options:
             pet.configure(options)
 
+    def toggle_visible_queries(self, enabled):
+        for key, floating in self.overlay_checks.items():
+            if self.quota_checks[key].isChecked() and floating.isChecked():
+                self.auto_checks[key].setChecked(enabled)
+
     def sync_quota_choices(self):
         enabled = self.quota_enabled.isChecked()
         selected = [k for k, box in self.quota_checks.items() if box.isChecked()]
@@ -575,6 +596,8 @@ class SettingsDialog(QDialog):
             box.setEnabled(enabled and not last)
             box.setToolTip("至少保留一项。可先勾选其他提供商，或关闭额度查询。" if last else "")
             floating = self.overlay_checks[key]
+            self.auto_checks[key].setVisible(key in selected)
+            self.auto_checks[key].setEnabled(enabled and key in selected)
             floating.setVisible(key in selected)
             floating.setEnabled(enabled and self.quota_overlay.isChecked() and key in selected
                                 and visible != [key])
@@ -585,6 +608,7 @@ class SettingsDialog(QDialog):
         self.quota_overlay.setChecked(options.quota_overlay)
         for key, box in self.overlay_checks.items():
             box.setChecked(key not in options.quota_hidden.split(","))
+            self.auto_checks[key].setChecked(key not in options.quota_paused.split(","))
 
     def sync_quota_result(self):
         self.quota_result.setText(self.window_owner.widgets.quota_result())
@@ -620,6 +644,7 @@ class SettingsDialog(QDialog):
             quota_pace_percent=self.pace_percent.value(),
             quota_provider=primary,
             quota_extra=",".join(k for k in selected if k != primary),
+            quota_paused=",".join(k for k in selected if not self.auto_checks[k].isChecked()),
             quota_hidden=",".join(hidden) if len(hidden) < len(selected) else "",
             codex_path=self.codex_path.text().strip(),
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},

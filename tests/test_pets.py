@@ -68,6 +68,23 @@ class DesktopPetTests(unittest.TestCase):
         self.assertEqual(motion.advance(100, 297, 0, 250, 0.04, (), **bounds),
                          (100, 300, 0, 0, True))
 
+    def test_birthday_switches_on_click_at_local_midnight(self):
+        from unittest.mock import Mock, patch
+
+        skins = pet_skins(ENGINE, strict=True)
+        pet = SimpleNamespace(options=SimpleNamespace(bubbles=True), timer=Mock(), fullscreen_hidden=False,
+                              fullscreen_silent=False, greeting_index=0, sleeping_hours=lambda now: False,
+                              show_bubble=Mock(), agenda=lambda now: "")
+        with patch("campuswidgets.pet_window.datetime") as clock:
+            for day, prefix in ((23, self.AMIYA), (24, self.EXUSIAI)):
+                clock.now.return_value = datetime(2026, 12, day)
+                for key, skin in skins.items():
+                    pet.skin = skin
+                    DesktopPet.speak(pet, "interact")
+                    self.assertEqual("生日" in pet.show_bubble.call_args.args[0], key.startswith(prefix))
+        unknown = replace(skins[self.AMIYA + "base"], id="other/amiya/amiya/base")
+        self.assertEqual(unknown.greeting(datetime(2026, 12, 23), False), unknown.line("interact"))
+
     def test_sleep_interactions_cover_each_skin_under_its_voice_inheritance(self):
         skins = pet_skins(ENGINE, strict=True)
         for skin in skins.values():

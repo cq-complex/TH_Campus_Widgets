@@ -12,6 +12,15 @@ from .repeat_editor import RepeatEditor
 DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ss"
 
 
+PRIORITIES = {"normal": "普通", "high": "高（全屏仍提醒）"}
+
+
+def event_priority_default(settings, kind):
+    fallback = "high" if kind == "assignment" else "normal"
+    value = settings.value(f"event_priority/{kind}", fallback)
+    return value if value in PRIORITIES else fallback
+
+
 def event_color_defaults(settings, kind, key):
     return min(86400, max(0, settings.value(f"event_colors/{kind}/{key}", 60, type=int)))
 

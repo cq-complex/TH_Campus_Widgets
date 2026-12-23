@@ -34,7 +34,7 @@ from .data import EXAM_KINDS, KINDS, LEADS, MAX_LEAD, WEEKDAYS, next_course
 from .theme_engine import DIALECTS
 from .theme_engine.migration import canonical_id
 from .display import RESET_DISPLAY, RESTART_DISPLAY_LABEL
-from .event_editor import EventOptionsEditor, event_color_defaults
+from .event_editor import EventOptionsEditor, PRIORITIES, event_color_defaults, event_priority_default
 from .html_timetable import read_html
 from .pomodoro import POMODORO_CARD_ID
 from .pet_store import PetStore
@@ -250,9 +250,21 @@ class RecordDialog(QDialog):
                                  if "due" in self.record else QDateTime.currentDateTime().addSecs(3600))
             form.addRow("时间", self.due)
             self.reminder_priority = QComboBox()
-            self.reminder_priority.addItem("普通", "normal")
-            self.reminder_priority.addItem("高（全屏仍提醒）", "high")
-            self.reminder_priority.setCurrentIndex(int(self.record.get("reminder_priority") == "high"))
+            owner = getattr(parent, "window_owner", parent)
+            for key, label in PRIORITIES.items():
+                self.reminder_priority.addItem(label, key)
+
+            def sync_priority():
+                kind = self.kind.currentData()
+                # Older records store normal priority by omitting the field.
+                if self.record.get("kind") == kind:
+                    value = self.record.get("reminder_priority", "normal")
+                else:
+                    value = event_priority_default(owner.settings, kind)
+                self.reminder_priority.setCurrentIndex(self.reminder_priority.findData(value))
+
+            self.kind.currentIndexChanged.connect(sync_priority)
+            sync_priority()
             form.addRow("提醒优先级", self.reminder_priority)
             self.location = QLineEdit(self.record.get("location", ""))
             self.location.setMaxLength(160)
@@ -292,7 +304,6 @@ class RecordDialog(QDialog):
             form.addRow(self.allow_route)
             self.location.textChanged.connect(self.update_route_availability)
             self.countdown.toggled.connect(self.update_route_availability)
-            owner = getattr(parent, "window_owner", parent)
             self.event_options = EventOptionsEditor(form, self.record, self.due, self.kind, owner.settings,
                                                     self.delete_on_final)
             self.event_options.interval.toggled.connect(self.update_countdown_availability)

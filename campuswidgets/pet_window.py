@@ -497,7 +497,7 @@ class DesktopPet(QWidget):
         if cue == "interact":
             now = datetime.now()
             sleeping = self.sleeping_hours(now)
-            greeting = self.skin.line("interact_sleep" if sleeping else cue, self.greeting_index)
+            greeting = self.skin.greeting(now, sleeping, self.greeting_index)
             agenda = "" if sleeping else self.agenda(now)
             self.show_bubble(f"{greeting}\n{agenda}" if agenda else greeting)
             self.greeting_index += 1

@@ -32,6 +32,25 @@ class MultiQuotaTests(unittest.TestCase):
             self.assertEqual(replace(options, quota_enabled=False).overlay_providers, ())
             self.assertEqual(replace(options, quota_overlay=False).overlay_providers, ())
 
+    def test_paused_provider_ignores_reset_even_after_restart(self):
+        with TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "paused.ini")
+            settings = QSettings(path, QSettings.Format.IniFormat)
+            settings.setValue("widgets/quota_enabled", True)
+            settings.setValue("widgets/quota_paused", "codex")
+            settings.sync()
+            options = WidgetOptions.load(QSettings(path, QSettings.Format.IniFormat))
+            now = datetime(2026, 12, 24)
+            panel = SimpleNamespace(options=options, attempted_quota_resets={}, refresh_quota_once=Mock(),
+                                    reader=SimpleNamespace(pending=False, windows=[QuotaWindow("5 小时", 10, now)]))
+            panel.auto_query = QuotaPanel.auto_query.fget(panel)
+            QuotaPanel.tick(panel, now)
+            panel.refresh_quota_once.assert_not_called()
+            panel.options = replace(options, quota_provider="zcode")
+            panel.auto_query = QuotaPanel.auto_query.fget(panel)
+            QuotaPanel.tick(panel, now)
+            panel.refresh_quota_once.assert_called_once_with(at_reset={"5 小时": now}, automatic=True)
+
     def test_balance_threshold_and_tariff_order(self):
         now = datetime(2026, 12, 14, 8, 55, 0, 350000, tzinfo=BEIJING)
         reader = Mock(spec=BalanceReader)

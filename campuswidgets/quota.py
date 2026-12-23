@@ -117,7 +117,9 @@ def quota_pet_notices(state, now, windows=(), *, fresh=True, near_leads=None):
     return state, cues
 
 
-def parse_quota(result):
+def parse_quota(result, now=None):
+    # Classify once at receipt, never from a subsequent UI tick.
+    now = now or datetime.now()
     buckets = result.get("rateLimitsByLimitId")
     snapshot = buckets.get("codex") if isinstance(buckets, dict) else None
     snapshot = snapshot or result.get("rateLimits")
@@ -143,11 +145,12 @@ def parse_quota(result):
             except (OverflowError, OSError, ValueError):
                 pass
         remaining = value if key == "individualLimit" else 100 - value
-        # A present zero-usage window with an explicit null anchor is distinct
-        # from a missing window, an omitted anchor, or a rounded active reading.
-        not_started = (key != "individualLimit" and label in QUOTA_WINDOW_SECONDS
-                       and value == 0 and "resetsAt" in raw and timestamp is None)
-        windows.append(QuotaWindow(label, remaining, reset, not_started))
+        duration = QUOTA_WINDOW_SECONDS.get(label)
+        # Match the countdown's whole seconds even when the response arrives mid-second.
+        full = reset is not None and math.ceil(timestamp - now.timestamp()) == duration
+        not_started = (key != "individualLimit" and duration is not None
+                       and (full or (value == 0 and "resetsAt" in raw and timestamp is None)))
+        windows.append(QuotaWindow(label, remaining, None if not_started else reset, not_started))
     return windows
 
 
@@ -198,12 +201,16 @@ class QuotaReader(QObject):
     def pending(self):
         return self.phase != "idle"
 
-    def clear(self):
+    def cancel(self):
+        self.status = ""
         self.phase = "idle"
         self.timeout.stop()
         self.retry.stop()
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
+
+    def clear(self):
+        self.cancel()
         self.windows, self.updated, self.status, self.restricted = [], None, "", False
         self.changed.emit()
 
@@ -272,13 +279,14 @@ class QuotaReader(QObject):
                     self.read_failed("无法读取额度，请确认 Codex 已登录 ChatGPT、联网且有额度查询权限。",
                                      "read request failed")
                     continue
-                windows = parse_quota(result)
+                received = datetime.now()
+                windows = parse_quota(result, received)
                 if not windows:
                     self.read_failed("当前 Codex 账户没有返回可显示的额度窗口。", "empty quota windows")
                     continue
                 self.windows = windows
                 self.restricted = result.get("ordinaryUsageAllowed") is False
-                self.updated = datetime.now()
+                self.updated = received
                 self.finish("")
 
     def process_failed(self, error):

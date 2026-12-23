@@ -70,6 +70,31 @@ class WidgetTests(unittest.TestCase):
         self.assertFalse(panel.reader.windows[0].not_started)
         self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
 
+    def test_full_windows_freeze_only_at_sample_time(self):
+        from types import SimpleNamespace
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
+        now = datetime(2030, 1, 8, 9, 30, 0, 450000)
+        for minutes in (300, 10080):
+            duration = minutes * 60
+            def sample(offset, used=12):
+                raw = dict(usedPercent=used, windowDurationMins=minutes,
+                           resetsAt=int(now.timestamp()) + duration + offset)
+                return parse_quota({"rateLimits": {"primary": raw}}, now)[0]
+            frozen = sample(0)
+            self.assertTrue(frozen.not_started)
+            self.assertIsNone(frozen.reset)
+            self.assertIn("未开始使用", frozen.text())
+            later = now + timedelta(days=8)
+            panel = SimpleNamespace(reader=SimpleNamespace(windows=[frozen]), options=WidgetOptions())
+            self.assertEqual(QuotaPanel.quota_countdown_rows(panel, later)[0][1], duration)
+            self.assertFalse(due_quota_resets([frozen], later, {}))
+            self.assertFalse(sample(1).not_started)
+            active = sample(-1, used=0)
+            self.assertFalse(active.not_started)
+            panel.reader.windows = [active]
+            self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now + timedelta(seconds=6))[0][1],
+                             duration - 7)
+
     def test_pet_notices_are_deduplicated_per_confirmed_quota_window(self):
         now = datetime(2026, 12, 1, 9)
         reset = now + timedelta(hours=2)

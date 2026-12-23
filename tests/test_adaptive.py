@@ -237,9 +237,10 @@ class AdaptivePlanTests(unittest.TestCase):
         course_id = self.store.timetable.save_course(dict(term_id=term_id, weekday=2, weeks=[1, 3], first_period=1,
                                                    last_period=2, room="101", teacher="A", name="数学"))
         course, = self.store.timetable.records(term_id)
-        for _ in range(2):
-            self.store.add_course_quizzes(term, course, [1, 3], "08:05", "08:20")
+        for priority in ("high", "normal"):
+            self.store.add_course_quizzes(term, course, [1, 3], "08:05", "08:20", priority=priority)
         row, = self.store.events()
+        self.assertEqual(row["reminder_priority"], "high")
         self.assertEqual((row["quiz_course_id"], row["kind"]), (course_id, "quiz"))
         self.assertEqual(row["repeat"]["count"], 2)
         first, second = map(datetime.fromisoformat, row["repeat"]["dates"])

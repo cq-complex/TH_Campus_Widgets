@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from .data import WEEKDAYS
+from .event_editor import event_priority_default
 from .attendance import parse_weeks
 from .course_options import AttendanceEditor, course_type_fields
 from .interface_copy import message
@@ -218,7 +219,8 @@ class TermCourseDialog(ScheduleDialog):
             stored = next(row for row in self.timetable.records(self.term["id"]) if row["id"] == key)
             weeks = parse_weeks(self.quiz_weeks.text(), self.term["week_count"]) if self.quiz_weeks.text().strip() else stored["weeks"]
             self.parent().store.add_course_quizzes(self.term, stored, weeks, self.quiz_start.time().toString("HH:mm"),
-                                                  self.quiz_end.time().toString("HH:mm"), self.previous_quizzes)
+                                                  self.quiz_end.time().toString("HH:mm"), self.previous_quizzes,
+                                                  priority=event_priority_default(self.parent().settings, "quiz"))
         else:
             for event in self.previous_quizzes:
                 self.parent().store.delete("events", event["id"])

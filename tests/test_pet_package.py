@@ -64,6 +64,19 @@ class PackageTests(unittest.TestCase):
                 "medic__solo_around_the_world":"base_medic"
             }.get(key.split("/")[-1],key.split("/")[-1]))
             self.assertTrue(all(p.is_relative_to(store.folder) for p in skin.runtime_files()))
+        from datetime import datetime, timedelta
+        days = dict(angelina=(5, 14), lappland=(11, 11), amiya=(12, 23), exusiai=(12, 24))
+        greetings = {}
+        for key, skin in skins.items():
+            now = datetime(2026, *days[key.split("/")[1]])
+            self.assertEqual(skin.greeting(now - timedelta(seconds=1), False), skin.line("interact"))
+            self.assertEqual(skin.greeting(now + timedelta(days=1), True), skin.line("interact_sleep"))
+            lines = (skin.greeting(now, False), skin.greeting(now, False, 1), skin.greeting(now, True))
+            self.assertEqual(len(set(lines)), 3)
+            self.assertTrue(all("生日" in line for line in lines))
+            self.assertEqual(greetings.setdefault(skin.sound, lines), lines)
+        self.assertEqual(len(greetings), 8)
+        self.assertEqual(len({line for lines in greetings.values() for line in lines}), 24)
         # Simulate a skin installed under a different Windows token.
         key = "arknights/lappland/lappland/base"
         locked = store.skin_folder(*key.split("/"))

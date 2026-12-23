@@ -789,8 +789,14 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             quota_card.quota_refresh_button.click()
             if "找不到 Codex" not in codex.reader.status:
                 raise RuntimeError("Smoke test could not request a quota refresh from the overlay")
+            codex.reader.automatic = True
+            codex.reader.phase = "retry"
+            codex.reader.retry.start(60000)
             overlay.cards[QUOTA_CARD_ID].close_button.click()
-            if window.widgets.options.quota_overlay or not window.widgets.options.quota_enabled:
+            if codex.reader.pending or codex.reader.retry.isActive():
+                raise RuntimeError("Hiding a quota left an automatic retry running")
+            if (window.widgets.options.quota_overlay or not window.widgets.options.quota_enabled
+                    or codex.timer.isActive() or codex.auto_query or preferences.auto_checks["codex"].isChecked()):
                 raise RuntimeError("Smoke test could not hide just the quota overlay")
             from dataclasses import replace as replace_options
             from unittest.mock import patch as temporary_patch
@@ -820,7 +826,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                                 or display.progress.color == panel.quota_green):
                             raise RuntimeError("Missing DeepSeek low balance or peak forecast")
                 preferences.quota_provider.setCurrentIndex(preferences.quota_provider.findData("codex"))
-                preferences.quota_overlay.setChecked(True)
+                preferences.quota_overlay.click()
                 for key in ("deepseek", "zcode"):
                     for _ in range(5):
                         preferences.quota_checks[key].click()
@@ -845,8 +851,17 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 overlay.cards[deepseek.card_id].close_button.click()
                 if (set(window.widgets.options.overlay_providers) != {"codex", "zcode"}
                         or preferences.overlay_checks["deepseek"].isChecked()
-                        or len(window.widgets.quotas) != 3):
+                        or len(window.widgets.quotas) != 3 or deepseek.timer.isActive()
+                        or preferences.auto_checks["deepseek"].isChecked()
+                        or not all(providers[key].timer.isActive() for key in ("codex", "zcode"))
+                        or WidgetOptions.load(settings).quota_paused != "deepseek"):
                     raise RuntimeError("Hiding one quota affected the others")
+                with temporary_patch.object(deepseek.reader, "refresh") as refresh:
+                    deepseek.refresh_quota()
+                    deepseek.tick(datetime.now())
+                    refresh.assert_not_called()
+                    deepseek.refresh_quota_once()
+                    refresh.assert_called_once()
                 for key in ("codex", "zcode"):
                     preferences.quota_checks[key].click()
                 if preferences.quota_overlay.isChecked() or preferences.widget_options().overlay_providers:
@@ -1122,6 +1137,21 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             window.switch(1)
             task_due = datetime(2031, 1, 1, 12)
             task = RecordDialog("events", None, store, window)
+            if task.reminder_priority.currentData() != "high":
+                raise RuntimeError("New assignments must default to high priority")
+            personal = preferences.event_priorities["personal"]
+            personal.setCurrentIndex(1)
+            personal.activated.emit(1)
+            task.kind.setCurrentIndex(task.kind.findData("personal"))
+            if task.reminder_priority.currentData() != "high":
+                raise RuntimeError("Custom event priority was not saved")
+            personal.setCurrentIndex(0)
+            personal.activated.emit(0)
+            task.kind.setCurrentIndex(task.kind.findData("exam"))
+            if task.reminder_priority.currentData() != "normal":
+                raise RuntimeError("New events lost their type defaults")
+            task.kind.setCurrentIndex(task.kind.findData("assignment"))
+            task.reminder_priority.setCurrentIndex(0)
             task.name.setText("Interval smoke test")
             task.due.setDateTime(QDateTime(task_due))
             task.countdown.setChecked(True)
@@ -1137,6 +1167,8 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             task.save()
             event = next(item for item in store.events() if item["name"] == "Interval smoke test")
             reopened_task = RecordDialog("events", event, store, window)
+            if reopened_task.reminder_priority.currentData() != "normal":
+                raise RuntimeError("Reopening an assignment replaced its priority")
             if not reopened_task.allow_route.isChecked():
                 raise RuntimeError("Smoke test could not reopen saved route permission")
             reopened_task.deleteLater()
@@ -1616,6 +1648,9 @@ def verify_desktop_companion(app, window, preferences):
     from campuswidgets.pet_window import walking_area
     from campuswidgets.pet_dialog import crop_pet_thumbnail
 
+    from campuswidgets.pet_assets import birthday_voices
+    if len(birthday_voices()) != 8:
+        raise RuntimeError("Missing companion birthday text supplement")
     pet = window.desktop_pet
     if getattr(sys, "frozen", False):
         if pet.skins or pet.isVisible() or preferences.pet_skin.count():
@@ -1999,7 +2034,7 @@ def verify_companion_sleep(pet):
         if pet.clip != "sleep" or pet.frame.isNull():
             raise RuntimeError("The desktop companion did not start its cached sleep action during sleep hours")
         pet.request("interact")
-        if pet.bubble.label.text() != pet.skin.line("interact_sleep"):
+        if pet.bubble.label.text() != pet.skin.greeting(datetime.now(), True):
             raise RuntimeError("Clicking during sleep hours did not show the dedicated bedtime dialogue")
     finally:
         pet.routine = routine

@@ -123,10 +123,14 @@ class PlanReader(QObject):
     def pending(self):
         return self.reply is not None
 
-    def clear(self):
+    def cancel(self):
+        self.status = ''
         reply, self.reply = self.reply, None
         if reply is not None:
             reply.abort()
+
+    def clear(self):
+        self.cancel()
         self.windows = ()
         self.amounts = {}
         self.balance = self.status = ''
@@ -135,6 +139,7 @@ class PlanReader(QObject):
     def refresh(self, configured='', *, automatic=False):
         if self.pending:
             return
+        self.automatic = automatic
         key = os.getenv(self.variable, '').strip() or credential(self.variable)
         if not key or not key.isascii() or not key.isprintable():
             self.status = f'请在小部件设置中配置密钥或设置 {self.variable}。'

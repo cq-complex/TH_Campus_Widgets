@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from hashlib import file_digest
+from functools import cache
 import json
 import logging
 from pathlib import Path
@@ -37,6 +38,21 @@ PET_TEXTS = {
 }
 
 
+@cache
+def birthday_voices():
+    """Text supplement supplied by CampusWidgets Pets, independent of installed media."""
+    try:
+        data = json.loads(Path(__file__).with_name("pet_birthdays.json").read_text("utf-8"))
+        if data["schema_version"] != 1:
+            return {}
+        return {f"{character}/{voice}": (entry["date"], tuple(lines["interact"]), lines["interact_sleep"])
+                for character, entry in data["characters"].items()
+                for voice, lines in entry["voices"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        logging.warning("Birthday text supplement unavailable")
+        return {}
+
+
 @dataclass(frozen=True)
 class PetSkin:
     id: str
@@ -69,6 +85,15 @@ class PetSkin:
     def line(self, cue, index=0, **values):
         choices = self.lines.get(cue, (PET_TEXTS[cue],))
         return choices[index % len(choices)].format(**values)
+
+    def greeting(self, now, sleeping, index=0):
+        if self.sound is not None:
+            # The resolved voice includes promotion and same-form costume inheritance.
+            voice = self.id.rsplit("/", 1)[0] + "/" + self.sound.parent.name
+            birthday = birthday_voices().get(voice)
+            if birthday and now.strftime("%m-%d") == birthday[0] and birthday[1]:
+                return birthday[2] if sleeping else birthday[1][index % len(birthday[1])]
+        return self.line("interact_sleep" if sleeping else "interact", index)
 
     def runtime_files(self):
         files = [self.thumbnail, *self.cache_files]

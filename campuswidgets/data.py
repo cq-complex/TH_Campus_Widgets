@@ -699,7 +699,7 @@ class Store:
         times = (first["due"][11:], first.get("end", "")[11:])
         return [row for row in rows if (row["due"][11:], row.get("end", "")[11:]) == times]
 
-    def add_course_quizzes(self, term, course, weeks, starts, ends, previous=()):
+    def add_course_quizzes(self, term, course, weeks, starts, ends, previous=(), *, priority="normal"):
         """Keep a single event with the exact dates, including gaps between teaching weeks."""
         first = term["periods"][course["first_period"] - 1][0]
         last = term["periods"][course["last_period"] - 1][1]
@@ -716,6 +716,8 @@ class Store:
         event = dict(old or {}, kind="quiz", name=f"{course['name'][:115]} · 小测",
                      quiz_course_id=course["id"], category_id=course.get("category_id"), location=course["room"],
                      repeat=rule, repeat_anchor=dates[0])
+        if not old:
+            event["reminder_priority"] = priority
         event.setdefault("leads", [600])
         event.setdefault("countdown", True)
         if not old or old.get("repeat") != rule:
