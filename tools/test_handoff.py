@@ -29,7 +29,7 @@ class HandoffTests(unittest.TestCase):
         self.fixture = {"baseline": self.baseline.copy(), "git": {"unstaged_inputs": False},
                         "artifacts": {"dist/1.2.3/CampusWidgets.exe": None}}
         (self.current / "HANDOFF.md").write_text("~~~json\n" + json.dumps(self.baseline) + "\n~~~\n")
-        (self.current / "CHANGELOG.md").write_text("## 1.2.3\n")
+        (self.current / "CHANGELOG.md").write_text("## 1.2.3\n\n**参与开发的 Agent**：Codex\n", encoding="utf8")
         (self.current / "README.md").write_text(
             "# CampusWidgets Pets 1.2.3\n目标 CampusWidgets 1.0.0\ndist/1.2.3/CampusWidgets.exe", encoding="utf8")
         (self.current / "inventory.json").write_text("{}")
@@ -59,6 +59,15 @@ class HandoffTests(unittest.TestCase):
         errors = str(self.errors())
         self.assertIn("CHANGELOG", errors)
         self.assertIn("unstaged", errors)
+
+    def test_agent_credit_for_each_version(self):
+        header = "## 1.2.3\n\n**参与开发的 Agent**：Antigravity\n\n## 1.2.0 · 示例\n\n"
+        credit = "**参与开发的 Agent**：ZCode、Qoder、Codex"
+        self.assertEqual([], check.check_changelog(header + credit, "1.2.3"))
+        for text in ("", credit.split("：")[0] + "：", credit + "、Codex", credit + "、",
+                     credit + "\n\n" + credit, "- Update\n" + credit):
+            with self.subTest(text=text):
+                self.assertIn("1.2.0", str(check.check_changelog(header + text, "1.2.3")))
 
     def test_wrong_artifact_hash(self):
         path = next(iter(self.fixture["artifacts"]))

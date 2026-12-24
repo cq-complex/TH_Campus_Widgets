@@ -20,6 +20,24 @@ REQUIRED = (
 )
 
 
+def check_changelog(markdown, current):
+    headings = list(re.finditer(r"^## (\d+\.\d+\.\d+)\b.*$", markdown, re.M))
+    errors = []
+    if not headings or headings[0][1] != current:
+        errors.append(f"CHANGELOG.md: expected {current} first")
+    label = "**参与开发的 Agent**"
+    for i, heading in enumerate(headings):
+        end = headings[i + 1].start() if i + 1 < len(headings) else len(markdown)
+        body = markdown[heading.end():end].strip()
+        first = body.partition("\n")[0]
+        names = first.removeprefix(label + "：").split("、")
+        if (not first.startswith(label + "：") or body.count(label) != 1
+                or any(not name.strip() or name != name.strip() for name in names)
+                or len(set(names)) != len(names)):
+            errors.append(f"CHANGELOG.md: {heading[1]} missing or invalid Agent credit")
+    return errors
+
+
 def check_documents(root, result):
     errors = []
     for name in REQUIRED:
@@ -48,9 +66,7 @@ def check_documents(root, result):
     if result["git"]["unstaged_inputs"]:
         errors.append("unstaged source inputs: review the working tree before updating the baseline")
     current = expected[VERSION_KEY]
-    first = re.search(r"^## (\d+\.\d+\.\d+)\b", read(root / "CHANGELOG.md"), re.M)
-    if not first or first[1] != current:
-        errors.append(f"CHANGELOG.md: expected {current} first")
+    errors.extend(check_changelog(read(root / "CHANGELOG.md"), current))
     path = f"dist/{current}/CampusWidgets.exe"
     if path not in read(root / "README.md"):
         errors.append("README.md: update EXE path")
