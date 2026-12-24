@@ -79,7 +79,7 @@ class AntigravityQuotaTests(unittest.TestCase):
         self.assertTrue(all(w.provider == "Antigravity" for w in windows))
         self.assertFalse(windows[0].not_started)
         self.assertIsNotNone(windows[0].reset)
-        self.assertTrue(windows[2].not_started)
+        self.assertFalse(windows[2].not_started)
         self.assertIsNone(windows[2].reset)
 
     def test_parse_edge_cases(self):
@@ -101,10 +101,26 @@ class AntigravityQuotaTests(unittest.TestCase):
         self.assertEqual(len(windows), 2)
         self.assertTrue(windows[0].not_started)
         self.assertIsNone(windows[0].reset)
-        self.assertTrue(windows[1].not_started)
+        self.assertFalse(windows[1].not_started)
         self.assertEqual(windows[1].remaining, 75)
         self.assertEqual(parse_antigravity_quota({"status": "ERROR", "groups": direct["groups"]}, now), [])
         self.assertEqual(parse_antigravity_quota({}, now), [])
+
+    def test_unstarted_window_requires_full_unrounded_balance_and_matching_reset(self):
+        now = datetime(2026, 12, 24, 12)
+        for name, duration in (("5h", 18000), ("weekly", 604800)):
+            for offset in (1, 0, -1, -2, -3):
+                reset = now + timedelta(seconds=duration + offset)
+                def sample(**fields):
+                    bucket = dict(window=name, reset_time=reset.astimezone().isoformat(), **fields)
+                    return parse_antigravity_quota({"groups": [{"buckets": [bucket]}]}, now)[0]
+                for full in (sample(remaining_fraction=1), sample(remaining_percent=100)):
+                    self.assertEqual(full.not_started, -2 <= offset <= 0)
+                for partial in (sample(remaining_fraction=0.9999, remaining_percent=100),
+                                sample(remaining_percent=99.99), sample(remaining_fraction=1, remaining_percent=99.99)):
+                    self.assertAlmostEqual(partial.remaining, 99.99)
+                    self.assertFalse(partial.not_started)
+                    self.assertEqual(partial.reset, reset)
 
     def test_executable_resolution(self):
         with TemporaryDirectory() as tmp:

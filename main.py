@@ -718,6 +718,19 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             if preferences.quota_provider.currentData() != "codex":
                 raise RuntimeError("Agent quota did not select the existing Codex provider")
             preferences.quota_overlay.setChecked(True)
+            # Click the real controls before Apply, without starting any extra provider.
+            extra = ("antigravity", "deepseek", "zcode")
+            for key in extra:
+                preferences.quota_checks[key].click()
+            for key, floating in preferences.overlay_checks.items():
+                for expected in (False, True, False, True):
+                    floating.click()
+                    if (floating.isChecked() != expected or preferences.auto_checks[key].isChecked() != expected
+                            or any(not box.isChecked() for other, box in preferences.auto_checks.items()
+                                   if other != key)):
+                        raise RuntimeError("Quota overlay click did not sync just its own auto-query")
+            for key in extra:
+                preferences.quota_checks[key].click()
             preferences.codex_path.setText(str(folder / "missing-codex.exe"))
             preferences.apply_button.click()
             codex = window.widgets.quotas["codex"]
@@ -774,6 +787,24 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     raise RuntimeError("Smoke test could not show both quota rings and reset progress bars")
                 if abs(first.x() - (rings.width() - last.x() - last.width())) > 1:
                     raise RuntimeError("Smoke test could not center the quota rings")
+            both_windows = codex.reader.windows
+            weekly_only = [QuotaWindow("每周", 99.99, quota_reset)]
+            for windows in (weekly_only, [], both_windows[:1], both_windows):
+                codex.reader.windows = windows
+                codex.render_quota(quota_urgent)
+                quota_card.update_clock(codex.overlay_card(quota_urgent), quota_urgent)
+                for rings in (codex.quota_rings, quota_card.quota_rings):
+                    rings.layout().activate()
+                    visible = [ring for ring in rings.rings.values() if not ring.isHidden()]
+                    if (rings.isHidden() != (not windows)
+                            or [ring.value for ring in visible] != [w.remaining for w in windows]):
+                        raise RuntimeError("Quota rings did not follow available windows")
+                    if len(visible) == 1:
+                        ring = visible[0]
+                        if windows is weekly_only and "99.99%" not in ring.toolTip():
+                            raise RuntimeError("Weekly quota lost fractional precision")
+                        if abs(2 * ring.x() + ring.width() - rings.width()) > 1:
+                            raise RuntimeError("Single quota ring was not centered")
             preferences.font_size.setValue(18)
             if (window.font_size != 18 or settings.value("font_size", type=int) != 18 or app.font().pixelSize() != 18
                     or window.menu_button.font().pixelSize() != 18 or preferences.font_size.font().pixelSize() != 18

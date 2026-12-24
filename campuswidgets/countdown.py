@@ -14,7 +14,7 @@ from .theme_engine import event_countdown_text
 from .event_options import route_url, valid_link
 from .interface_copy import rephrase_widgets
 from .pomodoro import POMODORO_CARD_ID, PomodoroProgress, PomodoroTotals, time_display
-from .quota import QUOTA_LEVEL_COLORS, QUOTA_NOT_STARTED, quota_level
+from .quota import QUOTA_LEVEL_COLORS, QUOTA_NOT_STARTED, quota_level, quota_percent
 from .todo_panel import TodoOverlayList
 from .timeline_dialog import TimelineView
 from .typography import DEFAULT_FONT_SIZE, scaled_size
@@ -124,13 +124,13 @@ class QuotaRing(QWidget):
         self.update()
 
     def sizeHint(self):
-        side = max(56, self.fontMetrics().horizontalAdvance("100.0%") + 18)
+        side = max(56, self.fontMetrics().horizontalAdvance("99.99%") + 18)
         return QSize(side, side + self.label.sizeHint().height())
 
     def set_remaining(self, value):
         if value != self.value:
             self.value = value
-            self.setAccessibleName(f"{self.label.text()}剩余 {value:g}%" if value is not None
+            self.setAccessibleName(f"{self.label.text()}剩余 {quota_percent(value)}" if value is not None
                                    else f"{self.label.text()}剩余额度未知")
             self.setToolTip(self.accessibleName())
             self.update()
@@ -147,7 +147,12 @@ class QuotaRing(QWidget):
                                 Qt.PenCapStyle.RoundCap))
             painter.drawArc(bounds, 90 * 16, round(-360 * 16 * self.value / 100))
         painter.setPen(self.ink)
-        percent = "—" if self.value is None else f"{self.value:.1f}".removesuffix(".0") + "%"
+        percent = "—" if self.value is None else quota_percent(self.value)
+        width = painter.fontMetrics().horizontalAdvance(percent)
+        if width > bounds.width() - 8:
+            font = painter.font()
+            font.setPixelSize(max(1, int(painter.fontInfo().pixelSize() * (bounds.width() - 8) / width)))
+            painter.setFont(font)
         painter.drawText(bounds, Qt.AlignmentFlag.AlignCenter, percent)
 
 
@@ -166,7 +171,11 @@ class QuotaRings(QWidget):
 
     def update_values(self, values):
         for label, ring in self.rings.items():
-            ring.set_remaining(values.get(label))
+            value = values.get(label)
+            ring.set_remaining(value)
+            # A real window at 0% or still unstarted still has a valid percentage.
+            ring.setVisible(value is not None)
+        self.setVisible(any(ring.value is not None for ring in self.rings.values()))
 
     def set_colors(self, colors):
         for ring in self.rings.values():
@@ -417,8 +426,7 @@ class CountdownCard(QFrame):
             self.note.setText(event["quota_text"])
             self.note.show()
             self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"])
-            self.quota_rings.setVisible(event.get("show_rings", True))
-            self.quota_rings.update_values(event["quota_remaining"])
+            self.quota_rings.update_values(event["quota_remaining"] if event.get("show_rings", True) else {})
             return
         self.quota_countdown.hide()
         self.quota_rings.hide()

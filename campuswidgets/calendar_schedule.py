@@ -7,6 +7,7 @@ from .event_options import KINDS, next_occurrence
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
 from .course_catalog import COURSE_TYPES, DEFAULT_COURSE_TYPE
 from .timetable import week_number
+from .quota import quota_percent
 
 MAX_DAY_ENTRIES_PER_EVENT = 250
 
@@ -64,7 +65,7 @@ def quota_entries(windows, start, end):
     for window in windows:
         if window.reset is not None and not window.not_started and start <= window.reset < end:
             yield ScheduleEntry(f"quota:{window.label}", f"额度重置 · {window.label}", "quota", window.reset, None,
-                                f"{getattr(window, 'provider', 'Codex')} · 最近查询剩余 {window.remaining:g}%（{window.status_label}）")
+                                f"{getattr(window, 'provider', 'Codex')} · 最近查询剩余 {quota_percent(window.remaining)}（{window.status_label}）")
 
 
 def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None,

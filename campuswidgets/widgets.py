@@ -280,8 +280,7 @@ class QuotaPanel(QGroupBox):
 
     def render_quota(self, now):
         self.balance_display.display(self.balance_state(now))
-        self.quota_rings.setVisible(not isinstance(self.reader, BalanceReader))
-        self.quota_rings.update_values(self.quota_remaining())
+        self.quota_rings.update_values({} if isinstance(self.reader, BalanceReader) else self.quota_remaining())
         self.quota_status.setText(self.quota_text(now, compact=True))
         self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
 

@@ -10,7 +10,7 @@
 | 番茄钟按实际有效区间结算 | 暂停跨日和恢复后预计结束时间可能改变，不能沿用初始起点 | test_study_views、test_planning、源码冒烟 |
 | 计划先预览再写入 | 保护用户锁定、固定课、考试、睡眠与生活时间，无可行解要显示原因 | test_adaptive、test_planning |
 | 隐藏浮窗仅影响临时可见性 | 全屏期间不改启用状态，不堆积过期提醒。高优先级事件有单独通知策略 | window.tick、test_adaptive、手测多屏 |
-| 额度接收时按时长判定 | 网络延迟容许 0–2 秒，100% 不代表窗口未启动。隐藏某提供商浮窗会暂停它的自动查询，手动刷新保留 | test_widgets、test_multi_quota |
+| 额度窗口在接收时判定 | ChatGPT 与 Antigravity 同时要求余量未消耗、重置倒计时等于完整周期或比它短 1–2 秒。缺失重置时间不作推断。百分比仅在展示时取舍小数。隐藏某提供商浮窗会暂停它的自动查询，手动刷新保留 | test_widgets、test_antigravity_quota、test_multi_quota |
 | 0.24.0 起正式 EXE 不含桌宠媒体 | 控制体积，独立升级。0.24.4 起运行包中的 WebP 可能没有 WebM 原件 | test_pet_package、test_pet_store |
 | 按动作固定画布，字段级合并 | 避免逐帧跳动，官方补正不抹去个人偏移。旧整体倍率保留可撤销入口 | test_pets、main.py 的资源微调冒烟 |
 | 阿米娅以升变服装表达差异 | 同一角色，不同语音归属，允许仅语音依赖，不复制大文件 | test_pet_package、Pets 的 test_package |

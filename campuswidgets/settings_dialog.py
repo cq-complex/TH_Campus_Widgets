@@ -346,7 +346,8 @@ class SettingsDialog(QDialog):
             auto = QCheckBox("自动查询", checked=key not in options.quota_paused.split(","))
             auto.setToolTip("隐藏额度浮窗会关闭此项。关闭后仍可手动查询。")
             self.auto_checks[key] = auto
-            floating.clicked.connect(auto.setChecked)
+            # Select clicked(bool) explicitly. Programmatic reloads must not toggle auto-query.
+            floating.clicked[bool].connect(auto.setChecked)
             grid.addWidget(auto, row, 2)
             grid.addWidget(selected, row, 0)
             grid.addWidget(floating, row, 1)
@@ -357,7 +358,7 @@ class SettingsDialog(QDialog):
         form.addRow(choices)
         self.quota_enabled.toggled.connect(self.sync_quota_choices)
         self.quota_overlay.toggled.connect(self.sync_quota_choices)
-        self.quota_overlay.clicked.connect(self.toggle_visible_queries)
+        self.quota_overlay.clicked[bool].connect(self.toggle_visible_queries)
         self.window_owner.widgets.overlay_changed.connect(self.load_overlay_checks)
         self.sync_quota_choices()
         form.addRow("自动查询间隔", self.quota_interval)

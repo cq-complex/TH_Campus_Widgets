@@ -2,7 +2,6 @@
 import ctypes
 import json
 import logging
-import math
 import os
 import sys
 from datetime import datetime, timezone
@@ -11,7 +10,7 @@ from shutil import which
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
-from .quota import QUOTA_WINDOW_SECONDS, QuotaWindow
+from .quota import QuotaWindow, quota_not_started
 
 INITIALIZE_TIMEOUT_MS = 30000
 RETRY_DELAY_MS = 1500
@@ -99,24 +98,20 @@ def parse_antigravity_quota(payload, now=None):
                 continue
             fraction = bucket.get("remaining_fraction")
             percent = bucket.get("remaining_percent")
-            if type(fraction) in (int, float) and math.isfinite(fraction) and 0 <= fraction <= 1:
-                remaining = round(float(fraction) * 100, 1)
-                if remaining.is_integer():
-                    remaining = int(remaining)
-            elif type(percent) in (int, float) and math.isfinite(percent) and 0 <= percent <= 100:
-                remaining = round(float(percent), 1)
-                if remaining.is_integer():
-                    remaining = int(remaining)
+            valid_percent = type(percent) in (int, float) and 0 <= percent <= 100
+            if type(fraction) in (int, float) and 0 <= fraction <= 1:
+                remaining = fraction * 100
+                # Prefer the fraction, unless it hides consumption reported separately.
+                if fraction == 1 and valid_percent and percent < 100:
+                    remaining = percent
+            elif valid_percent:
+                remaining = percent
             else:
                 continue
             base_label = _window_label(bucket)
             label = base_label if not prefix else f"{prefix} · {base_label}"
             reset = _parse_reset(bucket.get("reset_time"))
-            duration = QUOTA_WINDOW_SECONDS.get(base_label)
-            seconds = math.ceil((reset - now).total_seconds()) if reset is not None else None
-            full = (duration is not None and seconds is not None
-                    and duration - 2 <= seconds <= duration and remaining >= 100)
-            not_started = duration is not None and (reset is None or full)
+            not_started = quota_not_started(base_label, reset, now, full_balance=remaining == 100)
             windows.append(QuotaWindow(
                 label, remaining, None if not_started else reset,
                 not_started, provider="Antigravity",

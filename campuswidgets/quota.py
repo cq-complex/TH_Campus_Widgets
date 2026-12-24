@@ -25,6 +25,24 @@ RETRY_DELAY_MS = 1500
 AUTOMATIC_RETRIES = 5
 
 
+def quota_percent(value):
+    """Keep compact labels without turning a partial balance into 0% or 100%."""
+    if 0 < value < 0.01:
+        return "<0.01%"
+    if 99.99 < value < 100:
+        return ">99.99%"
+    return f"{value:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def quota_not_started(label, reset, now, *, full_balance):
+    duration = QUOTA_WINDOW_SECONDS.get(label)
+    if not full_balance or duration is None or reset is None:
+        return False
+    # Match whole countdown seconds at receipt, before any UI rounding.
+    seconds = math.ceil(reset.timestamp() - now.timestamp())
+    return duration - 2 <= seconds <= duration
+
+
 def quota_level(remaining):
     for index, floor in enumerate((75, 40, 15)):
         if remaining >= floor:
@@ -47,7 +65,9 @@ class QuotaWindow:
     def text(self):
         suffix = f" · {self.reset:%m-%d %H:%M:%S} 重置" if self.reset else (
             f" · {QUOTA_NOT_STARTED}" if self.not_started else "")
-        return f"{self.label} · 状态：{self.status_label}{suffix}"
+        # Additional model groups do not have rings of their own.
+        detail = "" if self.label in QUOTA_RESET_LABELS else f" · {quota_percent(self.remaining)}"
+        return f"{self.label} · 状态：{self.status_label}{detail}{suffix}"
 
     @property
     def reset_lead(self):
@@ -103,7 +123,7 @@ def quota_pet_notices(state, now, windows=(), *, fresh=True, near_leads=None):
         entry = state.get(window.label, {})
         if deadline <= entry.get("reset_notified", 0):
             continue
-        values = {"window": window.label, "remaining": f"{window.remaining:g}%"}
+        values = {"window": window.label, "remaining": quota_percent(window.remaining)}
         if fresh:
             state[window.label] = entry
             entry["active"] = deadline
@@ -145,12 +165,7 @@ def parse_quota(result, now=None):
             except (OverflowError, OSError, ValueError):
                 pass
         remaining = value if key == "individualLimit" else 100 - value
-        duration = QUOTA_WINDOW_SECONDS.get(label)
-        # Match the countdown's whole seconds even when the response arrives mid-second.
-        seconds = math.ceil(timestamp - now.timestamp()) if reset is not None else None
-        full = duration is not None and seconds is not None and duration - 2 <= seconds <= duration
-        not_started = (key != "individualLimit" and duration is not None
-                       and (full or (value == 0 and "resetsAt" in raw and timestamp is None)))
+        not_started = quota_not_started(label, reset, now, full_balance=key != "individualLimit" and value == 0)
         windows.append(QuotaWindow(label, remaining, None if not_started else reset, not_started))
     return windows
 

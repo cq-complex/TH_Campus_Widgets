@@ -46,7 +46,7 @@ class WidgetTests(unittest.TestCase):
             self.assertIn("高峰" if key == "munin" else "正忙", text(key, "quota.peak"))
             self.assertIn("醒", text(key, "dream.care"))
 
-    def test_quota_not_started_requires_explicit_null_and_known_zero_usage_window(self):
+    def test_quota_not_started_requires_valid_reset_and_known_zero_usage_window(self):
         from types import SimpleNamespace
 
         from campuswidgets.countdown import duration_text
@@ -56,9 +56,12 @@ class WidgetTests(unittest.TestCase):
         primary = {"usedPercent": 0, "windowDurationMins": 300}
         secondary = {"usedPercent": 0, "windowDurationMins": 10080, "resetsAt": None}
         self.assertFalse(parse_quota({"rateLimits": {"primary": primary}})[0].not_started)
-        for invalid in (0, "", False):
+        for invalid in (None, 0, "", False):
             self.assertFalse(parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=invalid)}})[0].not_started)
-        windows = parse_quota({"rateLimits": {"primary": dict(primary, resetsAt=None), "secondary": secondary}})
+        windows = parse_quota({"rateLimits": {
+            "primary": dict(primary, resetsAt=now.timestamp() + 18000),
+            "secondary": dict(secondary, resetsAt=now.timestamp() + 604800),
+        }}, now)
         panel = SimpleNamespace(reader=SimpleNamespace(windows=windows), options=WidgetOptions())
         rows = QuotaPanel.quota_countdown_rows(panel, now)
         self.assertEqual([duration_text(row[1]) for row in rows], ["05:00:00", "7 天 00:00:00"])
@@ -70,18 +73,32 @@ class WidgetTests(unittest.TestCase):
         self.assertFalse(panel.reader.windows[0].not_started)
         self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now), [("5 小时", 300, 180, False)])
 
+    def test_quota_precision(self):
+        from campuswidgets.quota import quota_percent
+        for amount, label in ((0, "0%"), (0.001, "<0.01%"), (15.2, "15.2%"), (72.3456, "72.35%"),
+                              (99.99, "99.99%"), (99.999, ">99.99%"), (100, "100%")):
+            self.assertEqual(quota_percent(amount), label)
+        window, = parse_quota({"rateLimits": {"primary": {"usedPercent": 0.01, "windowDurationMins": 300}}})
+        self.assertEqual(quota_percent(window.remaining), "99.99%")
+        self.assertIn("99.99%", QuotaWindow("Claude/GPT · 每周", 99.99, None).text())
+
     def test_full_windows_freeze_only_at_sample_time(self):
         from types import SimpleNamespace
         from campuswidgets.widgets import WidgetOptions, QuotaPanel
         now = datetime(2030, 1, 8, 9, 30, 0, 450000)
         for minutes in (300, 10080):
             duration = minutes * 60
-            def sample(offset, used=12):
+            def sample(offset, used=0):
                 raw = dict(usedPercent=used, windowDurationMins=minutes,
                            resetsAt=int(now.timestamp()) + duration + offset)
                 return parse_quota({"rateLimits": {"primary": raw}}, now)[0]
             for offset in (0, -1, -2):
                 self.assertTrue(sample(offset).not_started)
+                for used in (0.001, 0.01, 12, 100):
+                    window = sample(offset, used)
+                    self.assertFalse(window.not_started)
+                    self.assertIsNotNone(window.reset)
+                    self.assertNotIn("未开始使用", window.text())
             frozen = sample(-2)
             self.assertTrue(frozen.not_started)
             self.assertIsNone(frozen.reset)

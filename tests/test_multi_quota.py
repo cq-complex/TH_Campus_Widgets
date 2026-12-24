@@ -15,6 +15,25 @@ from campuswidgets.widgets import QuotaPanel, WidgetOptions, WidgetsPanel
 
 
 class MultiQuotaTests(unittest.TestCase):
+    def test_weekly_only_accounts_have_no_placeholder_short_window(self):
+        from campuswidgets.antigravity_quota import parse_antigravity_quota
+        from campuswidgets.online_quota import parse_plan
+        from campuswidgets.quota import parse_quota
+
+        now = datetime(2026, 12, 25)
+        samples = (
+            (parse_quota({"rateLimits": {"primary": None, "secondary": {
+                "windowDurationMins": 10080, "usedPercent": 100}}}, now), 0),
+            (parse_antigravity_quota({"groups": [{"name": "Gemini", "buckets": [
+                {"window": "weekly", "remaining_fraction": 1.0}]}]}, now), 100),
+            (parse_plan({"data": {"limits": [
+                {"type": "TOKENS_LIMIT", "unit": 6, "percentage": 27}]}}), 73),
+        )
+        for windows, expected in samples:
+            with self.subTest(windows=windows):
+                panel = SimpleNamespace(reader=SimpleNamespace(windows=windows))
+                self.assertEqual(QuotaPanel.quota_remaining(panel), {"每周": expected})
+
     def test_upgrade_and_reopen(self):
         with TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "settings.ini")
