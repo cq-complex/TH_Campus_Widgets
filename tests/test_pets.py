@@ -416,6 +416,26 @@ class DesktopPetTests(unittest.TestCase):
         self.assertEqual((y, speed), (340, 0))
         self.assertEqual(fall_step(360, 500, 100, 0.1, visible, 340), (340, 0))
 
+    def test_unlimited_throw_can_return_from_above_the_screen(self):
+        drag = DragMotion()
+        drag.record(0, 50, 400)
+        drag.record(0.05, 50, 100)
+        self.assertEqual(drag.release(0.05), (0, -700))
+        self.assertEqual(drag.release(0.05, unlimited=True), (0, -6000))
+        self.assertIsNone(drag.release(0.5, unlimited=True))
+        for advance in (projectile_step, ShimejiMotion().advance):
+            x, y, vx, vy = 50, 500, 0, -6000
+            heights = []
+            for _ in range(2000):
+                x, y, vx, vy, landed = advance(x, y, vx, vy, 0.04, (Platform(0, 100, 250),),
+                                               left=0, right=100, ceiling=float("-inf"), floor=600)
+                heights.append(y)
+                if landed:
+                    break
+            self.assertLess(min(heights), -500)
+            self.assertTrue(landed)
+            self.assertEqual(y, 250)
+
     def test_throw_uses_recent_drag_and_ignores_a_pause_before_releasing(self):
         drag = DragMotion()
         drag.record(0.0, 20, 40)

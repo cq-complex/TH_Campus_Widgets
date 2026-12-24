@@ -568,7 +568,10 @@ class TuningTests(StoreTestCase):
 
         store.reset_tuning_action(key, "relax")
         self.assertEqual(sorted(store.tuning(key)["actions"]), ["sit"])
-        store.set_tuning(key, {"actions": {"sit": {"baseline": 5000, "dy": 900}}})
+        store.set_tuning(key, {"actions": {"sit": {"baseline": 5000, "dy": 900, "dx": -1024, "scale": 2.5}}})
+        self.assertEqual(PetStore(store.folder).tuning(key)["actions"]["sit"],
+                         {"dy": 900, "dx": -1024, "scale": 2.5})
+        store.set_tuning(key, {"actions": {"sit": {"baseline": 5000, "dy": 1025}}})
         self.assertNotIn("actions", store.tuning(key))
         store.reset_tuning(key)
         self.assertEqual(store.tuning(key), {})

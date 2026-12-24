@@ -120,6 +120,7 @@ class DesktopPet(QWidget):
         self.bubble_queue = deque()
         self.fullscreen_hidden = False
         self.fullscreen_silent = False
+        self.above_screen = False
         self.fullscreen_was_visible = False
         self.fullscreen_deferred = False
         self.greeting_index = 0
@@ -144,6 +145,11 @@ class DesktopPet(QWidget):
             self.request("relax")
         if not options.follow_window:
             self.support = None
+        if previous.unlimited_throw and (not options.unlimited_throw or not options.throw_on_release):
+            if self.throw_velocity is not None:
+                self.level = None
+                self.throw_velocity = None
+                self.shimeji.remainder = 0.0
         if not options.throw_on_release:
             self.throw_velocity = None
         if not options.bubbles:
@@ -326,6 +332,7 @@ class DesktopPet(QWidget):
 
     def move_pet(self, distance, *, elapsed=0.0, keyboard=0):
         if self.options.floating:
+            self.above_screen = False
             self.setVisible(not (self.fullscreen_hidden or self.fullscreen_deferred))
             self.follow_bubble()
             return
@@ -359,6 +366,8 @@ class DesktopPet(QWidget):
         previous_x, previous_y = self.position, self.level
         bounds = dict(left=low + half, right=high + half, ceiling=work.top() + contact, floor=floor)
         if self.throw_velocity is not None:
+            if self.options.unlimited_throw:
+                bounds["ceiling"] = float("-inf")
             advance = self.shimeji.advance if self.options.shimeji_motion else projectile_step
             x, self.level, vx, vy, landed = advance(
                 self.position + half, self.level, *self.throw_velocity, elapsed, platforms,
@@ -431,6 +440,13 @@ class DesktopPet(QWidget):
                 draw_x, draw_y, *_ = resolve_overlay(self.position, self.level, draw_x, draw_y, obstacle.getRect(),
                                                        self.width(), self.height(), contact, low, high, work.top() + contact, floor)
         x, y = round(draw_x), round(draw_y) - contact
+        # Keep the physical height in the simulation, not in native window coordinates.
+        self.above_screen = (self.throw_velocity is not None and self.options.unlimited_throw
+                             and y + self.height() <= geometry.top())
+        if self.above_screen:
+            self.hide()
+            self.bubble.hide()
+            return
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
         if self.fullscreen_hidden or self.fullscreen_deferred:
@@ -444,7 +460,7 @@ class DesktopPet(QWidget):
             return
         self.fullscreen_hidden = hidden
         if hidden:
-            self.fullscreen_was_visible = self.options.enabled and self.isVisible()
+            self.fullscreen_was_visible = self.options.enabled and (self.isVisible() or self.above_screen)
             self.keys.clear()
             self.pointer_start = self.pointer_offset = None
             self.dragging = False
@@ -749,12 +765,13 @@ class DesktopPet(QWidget):
                 if self.primary is None:
                     self.settings.setValue("pet/floating_position", self.pos())
             elif throw and self.options.throw_on_release:
+                velocity = self.drag_motion.release(now, unlimited=self.options.unlimited_throw)
                 if self.options.shimeji_motion:
-                    velocity = self.shimeji.launch_velocity()
-                    if any(velocity):
-                        self.throw_velocity = velocity
-                else:
-                    self.throw_velocity = self.drag_motion.release(now)
+                    filtered = self.shimeji.launch_velocity()
+                    # Quick flicks can end before the first 40 ms Shimeji sample.
+                    if not self.options.unlimited_throw or velocity is None or velocity[1] >= 0:
+                        velocity = filtered if any(filtered) else None
+                self.throw_velocity = velocity
             if self.throw_velocity is not None and self.throw_velocity[0]:
                 self.direction = 1 if self.throw_velocity[0] > 0 else -1
             self.platform_deadline = 0

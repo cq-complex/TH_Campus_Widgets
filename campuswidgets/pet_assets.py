@@ -12,6 +12,8 @@ from string import Formatter
 ACTIONS = ("relax", "move", "sit", "sleep", "interact", "special")
 CACHE_SCHEMA = 1
 DEFAULT_WALK_SPEED = 50
+ACTION_SCALE = (0.25, 3.0)
+ACTION_OFFSET = 1024
 BUBBLE_GAP_DEFAULT = 4
 BUBBLE_GAP_RANGE = (-100, 200)
 FORM_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
@@ -233,7 +235,7 @@ def animation_layout(caches, transforms=None):
 def validate_transform(value, *, scale_limit=(0.5, 1.5)):
     if (not isinstance(value, (list, tuple)) or len(value) != 3
             or type(value[0]) not in (int, float) or not scale_limit[0] <= value[0] <= scale_limit[1]
-            or any(type(part) is not int or abs(part) > 250 for part in value[1:])):
+            or any(type(part) is not int or abs(part) > ACTION_OFFSET for part in value[1:])):
         return None
     return tuple(value)
 
@@ -256,7 +258,7 @@ def merge_tuning(declared, tuning, action, *, strict=False, strict_error=""):
     if not overrides:
         return resolved
     scale, dx, dy = overrides.get("scale", resolved[0]), overrides.get("dx", resolved[1]), overrides.get("dy", resolved[2])
-    merged = validate_transform((scale, dx, dy), scale_limit=(0.5, 2.0))
+    merged = validate_transform((scale, dx, dy), scale_limit=ACTION_SCALE)
     if merged is None:
         logging.warning("Ignoring invalid companion tuning transform: %s/%s", strict_error, action)
         return resolved

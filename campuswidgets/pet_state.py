@@ -28,6 +28,7 @@ class PetOptions:
     size_percent: int = 100
     bubbles: bool = True
     throw_on_release: bool = True
+    unlimited_throw: bool = False
     shimeji_motion: bool = False
     follow_window: bool = True
     run_enabled: bool = False

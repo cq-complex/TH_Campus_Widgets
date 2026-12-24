@@ -80,7 +80,9 @@ class WidgetTests(unittest.TestCase):
                 raw = dict(usedPercent=used, windowDurationMins=minutes,
                            resetsAt=int(now.timestamp()) + duration + offset)
                 return parse_quota({"rateLimits": {"primary": raw}}, now)[0]
-            frozen = sample(0)
+            for offset in (0, -1, -2):
+                self.assertTrue(sample(offset).not_started)
+            frozen = sample(-2)
             self.assertTrue(frozen.not_started)
             self.assertIsNone(frozen.reset)
             self.assertIn("未开始使用", frozen.text())
@@ -89,11 +91,11 @@ class WidgetTests(unittest.TestCase):
             self.assertEqual(QuotaPanel.quota_countdown_rows(panel, later)[0][1], duration)
             self.assertFalse(due_quota_resets([frozen], later, {}))
             self.assertFalse(sample(1).not_started)
-            active = sample(-1, used=0)
+            active = sample(-3, used=0)
             self.assertFalse(active.not_started)
             panel.reader.windows = [active]
             self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now + timedelta(seconds=6))[0][1],
-                             duration - 7)
+                             duration - 9)
 
     def test_pet_notices_are_deduplicated_per_confirmed_quota_window(self):
         now = datetime(2026, 12, 1, 9)

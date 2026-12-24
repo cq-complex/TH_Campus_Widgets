@@ -21,6 +21,31 @@ class SleepTests(unittest.TestCase):
                                  {"average_hrv_ms": "42"}, {"time_in_bed_seconds": ("8", "15")})
         self.nap = dict(type="short", start="2026-12-01T13:20:00", end="2026-12-01T13:35:00")
 
+    def test_wake_record_prompt_once_per_morning(self):
+        from types import SimpleNamespace
+        from PySide6.QtCore import QSettings
+        from campuswidgets.widgets import WidgetOptions, WidgetsPanel
+        from dataclasses import replace
+
+        prompt = WidgetsPanel.sleep_log_reminder
+        with TemporaryDirectory() as tmp:
+            def reopen():
+                return QSettings(str(Path(tmp) / "wake.ini"), QSettings.Format.IniFormat)
+            options = WidgetOptions(sleep_enabled=True, bedtime="00:30:00")
+            panel = SimpleNamespace(store=self.store, settings=reopen(), options=options)
+            self.store.sleep.save(self.night)
+            self.assertIsNone(prompt(panel, datetime(2026, 12, 1, 8)))
+            morning = datetime(2026, 12, 2, 7)
+            self.assertIsNone(prompt(panel, morning.replace(hour=6)))
+            panel.options = replace(options, wake_log=False)
+            self.assertIsNone(prompt(panel, morning))
+            panel.options = options
+            self.store.sleep.save(dict(type="short", start="2026-12-02T05:20:00", end="2026-12-02T05:35:00"))
+            self.assertIn("昨晚", prompt(panel, morning))
+            panel.settings = reopen()
+            self.assertIsNone(prompt(panel, morning))
+            self.assertIsNone(prompt(panel, datetime(2026, 12, 3, 10)))
+
     def test_legacy_formats_are_previewed_preserved_and_deduplicated(self):
         raw = {**self.night, "device_extension": {"algorithm": 2}}
         payload = {"records": {"legacy-key": raw, "nap": self.nap},

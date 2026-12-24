@@ -10,7 +10,10 @@ from .pet_assets import asset_hash
 from .pet_store import PetStore, resource_staging
 
 # Only byte-identical, reviewed offline releases may enter the staging directory.
-RELEASES = {"7ea0c6fc2a7380ed0fff0f57de235e36fb2482e2544f5be9956f2ed0f1dac13b": "0.1.0"}
+RELEASES = {
+    "7ea0c6fc2a7380ed0fff0f57de235e36fb2482e2544f5be9956f2ed0f1dac13b": "0.1.0",
+    "6c2d3d7da9a71f1101fd8cc7ad788835bd6ac72b37f900a3e7c1887137bb0483": "0.1.1",
+}
 
 
 def version(value):

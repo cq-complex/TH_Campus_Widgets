@@ -2334,13 +2334,16 @@ class CampusWindow(QWidget):
         self.check_quota_pet_notices(now)
         sleep_reminder = self.widgets.tick(now)
         greeting = self.widgets.wake_greeting(now)
+        sleep_prompt = self.widgets.sleep_log_reminder(now)
         if sleep_reminder:
             bedtime = time.fromisoformat(self.widgets.options.bedtime)
             self.desktop_pet.speak("bedtime", time=f"{bedtime:%H:%M}")
         if greeting:
             wake = time.fromisoformat(self.widgets.options.wake_time)
             self.desktop_pet.speak("wake", time=f"{wake:%H:%M}")
-            self.notify(self.copy_text("routine.wake_title"), greeting, page=SLEEP_PAGE)
+        if greeting or sleep_prompt:
+            title = self.copy_text("routine.wake_title") if greeting else "记录前夜睡眠"
+            self.notify(title, "\n".join(filter(None, (greeting, sleep_prompt))), page=SLEEP_PAGE)
         self.sleep_page.tell_pet(now)
         self.mood_page.tick(now)
         self.activity_page.tick(now)

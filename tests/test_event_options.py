@@ -52,6 +52,21 @@ class EventOptionTests(unittest.TestCase):
         self.assertEqual(self.store.delete_due_events(datetime(2030, 3, 1)), 1)
         self.assertEqual(self.store.events()[0]["due"], "2030-03-31T10:00:00")
 
+    def test_closing_finite_countdown_only_advances_the_displayed_date(self):
+        event = dict(self.event, repeat={"mode": "daily", "count": 2}, delete_on_final=True)
+        self.store.save("events", event)
+        first = self.start - timedelta(minutes=4)
+        self.assertEqual(len(self.store.claim_reminders(first)), 1)
+        for _ in range(2):
+            self.store.complete_countdown(event["id"], event["due"], first)
+        following = first + timedelta(days=1)
+        self.assertEqual(len(self.store.claim_reminders(following)), 1)
+        self.assertFalse(self.store.claim_reminders(following))
+        active, = self.store.active_countdowns(following)
+        self.assertEqual(active["due"], (self.start + timedelta(days=1)).isoformat())
+        self.store.complete_countdown(event["id"], active["due"], following)
+        self.assertFalse(self.store.events())
+
     def test_calendar_repeat_modes_and_gap_after_sleep(self):
         start = datetime(2032, 2, 29, 14, 15, 16)
         self.assertEqual(next_occurrence(start, start, {"mode": "yearly"}), datetime(2033, 2, 28, 14, 15, 16))

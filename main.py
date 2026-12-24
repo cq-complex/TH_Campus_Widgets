@@ -1925,8 +1925,9 @@ def verify_pet_resource_store(app, window, preferences):
                 or str(store.folder) not in dialog.header.text()):
             raise RuntimeError("The companion resource library did not show its own records")
         dialog.action_choice.setCurrentIndex(dialog.action_choice.findData("relax"))
-        dialog.scale_custom.setChecked(True)
         dialog.scale_value.setValue(1.6)
+        if not dialog.scale_custom.isChecked():
+            raise RuntimeError("Editing the current action did not enable its own scale")
         preview = dialog.current_skin()
         tuned = dialog.resolve(key, dialog.candidate_tuning(preview))
         before, after = preview.frames["relax"], tuned.frames["relax"]
@@ -1937,7 +1938,11 @@ def verify_pet_resource_store(app, window, preferences):
         if (dialog.scale_custom.isChecked() or dialog.dy_custom.isChecked()
                 or dialog.dy_value.value() != 0 or dialog.dx_value.value() != 17):
             raise RuntimeError("Tuning values leaked between companion actions")
-        dialog.dx_value.setValue(48)
+        dialog.scale_value.setValue(2.35)
+        dialog.dx_value.setValue(500)
+        draft = dialog.candidate_tuning(preview)["actions"]
+        if draft["sit"]["dx"] != 500 or draft["sit"]["scale"] != 2.35 or draft["relax"]["scale"] != 1.25:
+            raise RuntimeError("Action zoom or extended offsets changed another action")
         dialog.load_tuning_form()
         if dialog.dx_value.value() != 17 or dialog.resource_size.value() != 150 or dialog.bubble_gap.value() != -12:
             raise RuntimeError("Could not reload applied companion tuning")
@@ -2194,6 +2199,22 @@ def verify_companion_movement(app, window, preferences):
             pet.move_pet(0, elapsed=0.05)
         if pet.throw_velocity is not None or abs(pet.level - platform_top) > 1:
             raise RuntimeError("The thrown companion did not settle on the ledge")
+        preferences.pet_unlimited.setChecked(True)
+        preferences.apply_button.click()
+        if not pet.options.unlimited_throw:
+            raise RuntimeError("Unlimited throws did not apply")
+        pet.throw_velocity = (0, -3000)
+        for _ in range(20):
+            pet.move_pet(0, elapsed=0.05)
+        if not pet.above_screen or pet.isVisible():
+            raise RuntimeError("The companion stopped at the top edge")
+        for _ in range(200):
+            pet.move_pet(0, elapsed=0.05)
+            if pet.throw_velocity is None:
+                break
+        if pet.above_screen or not pet.isVisible() or abs(pet.level - platform_top) > 1:
+            raise RuntimeError("The companion did not reappear on its platform")
+        preferences.pet_unlimited.setChecked(False)
         preferences.pet_throw.setChecked(False)
         preferences.pet_motion.setCurrentIndex(1)
         preferences.apply_button.click()

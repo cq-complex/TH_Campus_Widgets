@@ -21,7 +21,7 @@ from uuid import uuid4
 from time import sleep
 
 from . import __version__
-from .pet_assets import (ACTIONS, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, FORM_ID, SKIN_ID,
+from .pet_assets import (ACTIONS, ACTION_OFFSET, ACTION_SCALE, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, FORM_ID, SKIN_ID,
                          asset_hash, pet_skins, promotion_fallbacks, read_pet_lines)
 
 STORE_SCHEMA = 1
@@ -264,11 +264,11 @@ class PetStore:
                 continue
             cleaned = {}
             scale = entry.get("scale")
-            if isinstance(scale, (int, float)) and 0.5 <= scale <= 2.0:
+            if type(scale) in (int, float) and ACTION_SCALE[0] <= scale <= ACTION_SCALE[1]:
                 cleaned["scale"] = scale
             for key in ("dx", "dy"):
                 number = entry.get(key)
-                if isinstance(number, int) and abs(number) <= 250:
+                if type(number) is int and abs(number) <= ACTION_OFFSET:
                     cleaned[key] = number
             baseline = entry.get("baseline")
             if isinstance(baseline, int) and 0 < baseline <= MAX_BASELINE:
@@ -485,6 +485,16 @@ class PetStore:
             promotions = {}
             for record in sorted(records, key=lambda item: item.skin):
                 layout = record.metadata.get("layout") or {}
+                # Early imports predate the package layout. Apply only to the matching
+                # rendered asset, below explicit skin metadata and user overrides.
+                if record.id == "arknights/amiya/amiya/rippling_moonlight" and not layout.get("special_transform"):
+                    try:
+                        manifest = json.loads((record.folder / RENDER_DIR / "manifest.json").read_text("utf-8"))
+                        if manifest["clips"]["special"]["cache_sha256"] == (
+                                "64100522a287dfcf04ff5ae95cc6086fee20481283a6105e63e0636dd13a60d3"):
+                            layout = {"special_transform": [1.07, 299, 0], "seat_y": 372, **layout}
+                    except (OSError, ValueError, KeyError, TypeError):
+                        pass
                 entry = {"name": record.outfit}
                 display = record.metadata.get("display", {})
                 if display.get("character") and display["character"] not in (form, character):

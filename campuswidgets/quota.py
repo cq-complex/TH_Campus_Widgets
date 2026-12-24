@@ -147,7 +147,8 @@ def parse_quota(result, now=None):
         remaining = value if key == "individualLimit" else 100 - value
         duration = QUOTA_WINDOW_SECONDS.get(label)
         # Match the countdown's whole seconds even when the response arrives mid-second.
-        full = reset is not None and math.ceil(timestamp - now.timestamp()) == duration
+        seconds = math.ceil(timestamp - now.timestamp()) if reset is not None else None
+        full = duration is not None and seconds is not None and duration - 2 <= seconds <= duration
         not_started = (key != "individualLimit" and duration is not None
                        and (full or (value == 0 and "resetsAt" in raw and timestamp is None)))
         windows.append(QuotaWindow(label, remaining, None if not_started else reset, not_started))

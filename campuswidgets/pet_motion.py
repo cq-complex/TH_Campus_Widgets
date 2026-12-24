@@ -94,7 +94,7 @@ class DragMotion:
         while len(self.samples) > 2 and now - self.samples[0][0] > DRAG_HISTORY:
             self.samples.popleft()
 
-    def release(self, now):
+    def release(self, now, *, unlimited=False):
         if len(self.samples) < 2:
             return None
         first, x1, y1 = self.samples[0]
@@ -106,6 +106,8 @@ class DragMotion:
         vx, vy = (x2 - x1) * carry / span, (y2 - y1) * carry / span
         if hypot(vx, vy) < 45:
             return None
+        if unlimited:
+            return vx, vy
         return min(MAX_THROW_X, max(-MAX_THROW_X, vx)), min(MAX_THROW_Y, max(-MAX_THROW_Y, vy))
 
 

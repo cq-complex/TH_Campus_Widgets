@@ -14,12 +14,54 @@ if (PACKAGE.parent / "standard-user" / PACKAGE.name).is_file():
     PACKAGE = PACKAGE.parent / "standard-user" / PACKAGE.name
 
 
+MOON_PACKAGE = Path(__file__).resolve().parents[2] / "CampusWidgets_Pets/dist/0.1.1/CampusWidgets-Pets-0.1.1.thcwpet"
+
+
 class PackageTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.store = PetStore(self.root / "pets")
+
+    @unittest.skipUnless(MOON_PACKAGE.exists(), "Requires local Pets 0.1.1")
+    def test_moonlight_install_and_legacy_import(self):
+        from datetime import date
+        import json
+        from build_windows import stage_runtime_themes
+        themes = self.root / "themes"
+        stage_runtime_themes(Path(__file__).resolve().parents[1] / "themes", themes)
+        engine = ThemeEngine(themes)
+        store = self.store
+        if PACKAGE.exists():
+            self.assertEqual(install_package(store, PACKAGE, engine, bool), 11)
+            with patch.object(store, "load_skins", side_effect=ValueError("rollback")):
+                with self.assertRaisesRegex(ValueError, "rollback"):
+                    install_package(store, MOON_PACKAGE, engine, bool)
+            self.assertEqual(len(store.scan()), 11)
+        self.assertEqual(install_package(store, MOON_PACKAGE, engine, bool), 1 if PACKAGE.exists() else 12)
+        key = "arknights/amiya/amiya/rippling_moonlight"
+        skins = store.load_skins(engine)
+        moon, caster = skins[key], skins["arknights/amiya/amiya/base"]
+        self.assertEqual(moon.sound, caster.sound)
+        self.assertEqual(moon.lines, caster.lines)
+        self.assertEqual(moon.greeting(date(2026, 12, 23), False), caster.greeting(date(2026, 12, 23), False))
+        self.assertEqual(len(moon.clips), 6)
+        self.assertEqual(moon.action_defaults["special"][:3], (1.07, 299, 0))
+        folder = store.scan()[key].folder
+        meta = folder / "skin.json"
+        old = json.loads(meta.read_text("utf8"))
+        old["layout"] = {}
+        meta.write_text(json.dumps(old), encoding="utf8")
+        store.invalidate()
+        self.assertEqual(store.load_skins(engine)[key].frames, moon.frames)
+        store.set_tuning(key, {"actions": {"special": {"dx": 525}}})
+        edited = store.load_skins(engine)[key]
+        self.assertEqual(edited.frames["relax"][2:], moon.frames["relax"][2:])
+        self.assertEqual(edited.frames["special"][0] - edited.anchor[0],
+                         moon.frames["special"][0] - moon.anchor[0] + 226)
+        store.reset_tuning_action(key, "special")
+        self.assertEqual(store.load_skins(engine)[key].frames, moon.frames)
 
     def test_invalid(self):
         path = self.root / "invalid.thcwpet"

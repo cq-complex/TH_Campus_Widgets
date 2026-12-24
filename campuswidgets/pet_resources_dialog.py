@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .interface_copy import exec_window_dialog
-from .pet_assets import ACTIONS, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, pet_skins, promotion_fallbacks
+from .pet_assets import ACTIONS, ACTION_OFFSET, ACTION_SCALE, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, pet_skins, promotion_fallbacks
 from .pet_store import redirected
 from .pet_window import DRAW_SCALE, visible_frame_rows
 from .pet_cache import ConversionError, build_skin, find_ffmpeg
@@ -699,11 +699,14 @@ class PetResourcesDialog(QDialog):
 
         box = QWidget()
         form = QFormLayout(box)
-        self.scale_value = QDoubleSpinBox(decimals=2, minimum=0.5, maximum=2.0, singleStep=0.05, value=1.0)
+        self.scale_value = QDoubleSpinBox(decimals=2, minimum=ACTION_SCALE[0], maximum=ACTION_SCALE[1],
+                                          singleStep=0.01, value=1.0, suffix=" 倍")
+        self.scale_value.setToolTip("仅调整当前动作，1.00 为原始大小。取消自定义可恢复服装默认比例。")
         self.scale_custom = QCheckBox("自定义")
-        self.scale_custom.toggled.connect(self.scale_value.setEnabled)
-        self.dx_value = QSpinBox(minimum=-250, maximum=250, suffix=" px")
-        self.dy_value = QSpinBox(minimum=-250, maximum=250, suffix=" px")
+        self.scale_value.valueChanged.connect(self.edit_action_scale)
+        self.scale_custom.toggled.connect(self.reset_scale_field)
+        self.dx_value = QSpinBox(minimum=-ACTION_OFFSET, maximum=ACTION_OFFSET, suffix=" px")
+        self.dy_value = QSpinBox(minimum=-ACTION_OFFSET, maximum=ACTION_OFFSET, suffix=" px")
         self.baseline_value = QSpinBox(minimum=1, maximum=1020, suffix=" px")
         self.baseline_custom = QCheckBox("自定义")
         self.baseline_custom.toggled.connect(self.baseline_value.setEnabled)
@@ -722,13 +725,16 @@ class PetResourcesDialog(QDialog):
         self.bubble_gap = QSpinBox(minimum=BUBBLE_GAP_RANGE[0], maximum=BUBBLE_GAP_RANGE[1],
                                    singleStep=2, value=BUBBLE_GAP_DEFAULT, suffix=" px")
         self.bubble_gap.setToolTip("调小可让气泡贴近角色。负值允许气泡与角色部分重叠。")
-        form.addRow("动作缩放", self.wrap(self.scale_custom, self.scale_value))
+        form.addRow("当前动作缩放", self.wrap(self.scale_custom, self.scale_value))
         form.addRow("水平偏移", self.wrap(self.dx_custom, self.dx_value))
         form.addRow("垂直偏移", self.wrap(self.dy_custom, self.dy_value))
         form.addRow("底部基线", self.wrap(self.baseline_custom, self.baseline_value))
         form.addRow("默认朝向", self.facing_choice)
         form.addRow("行走速度", self.wrap(self.speed_custom, self.speed_value))
-        form.addRow("整套素材缩放", self.resource_size)
+        # Keep a way to undo pre-0.25.3 multipliers without changing unrelated actions.
+        self.tuning_form = form
+        form.addRow("旧版整体倍率", self.resource_size)
+        self.resource_size.setToolTip("仅为兼容旧设置显示。设为 100% 并保存可取消旧倍率。")
         form.addRow("气泡间距", self.bubble_gap)
         for widget in (self.scale_value, self.dx_value, self.dy_value, self.baseline_value,
                        self.facing_choice, self.speed_value, self.resource_size):
@@ -737,7 +743,8 @@ class PetResourcesDialog(QDialog):
             else:
                 widget.valueChanged.connect(self.render_preview)
         for checkbox, widget in self.field_pairs().values():
-            checkbox.toggled.connect(widget.setEnabled)
+            if checkbox is not self.scale_custom:
+                checkbox.toggled.connect(widget.setEnabled)
             checkbox.toggled.connect(self.render_preview)
         layout.addWidget(box, 2, 0, 3, 2)
 
@@ -846,9 +853,20 @@ class PetResourcesDialog(QDialog):
         self.speed_value.setEnabled(self.speed_custom.isChecked())
         self.speed_value.setValue(tuning.get("walk_speed", skin.walk_speed if skin else 50))
         self.resource_size.setValue(round(100 * tuning.get("resource_scale", 1.0)))
+        self.tuning_form.setRowVisible(self.resource_size, self.resource_size.value() != 100)
         self.bubble_gap.setValue(tuning.get("bubble_gap", BUBBLE_GAP_DEFAULT))
         self.loading_tuning = False
         self.load_action_form()
+
+    def edit_action_scale(self):
+        if not self.loading_tuning:
+            self.scale_custom.setChecked(True)
+
+    def reset_scale_field(self, enabled):
+        if not self.loading_tuning and not enabled and (skin := self.current_skin()):
+            default = skin.action_defaults.get(self.action_choice.currentData(), (1,))[0]
+            with QSignalBlocker(self.scale_value):
+                self.scale_value.setValue(default)
 
     def load_action_form(self):
         skin = self.current_skin()
@@ -862,7 +880,7 @@ class PetResourcesDialog(QDialog):
             active = available and key in entry
             checkbox.setEnabled(available)
             checkbox.setChecked(active)
-            widget.setEnabled(active)
+            widget.setEnabled(available if key == "scale" else active)
             widget.setValue(entry[key] if active else default)
         self.loading_tuning = False
         self.render_preview()
@@ -999,12 +1017,12 @@ class PetResourcesDialog(QDialog):
         dpi = self.preview_area.devicePixelRatioF()
         desktop_ratio = DRAW_SCALE * resolved.resource_scale * self.pet.options.size_percent / (100 * resolved.pixel_ratio)
         show_bubble = self.preview_bubble.isChecked()
-        self.preview_note.setText(f"桌面尺寸 {round(resolved.size[0]*desktop_ratio)} × "
-                                  f"{round(resolved.size[1]*desktop_ratio)} px · 红线为脚部接触线")
+        self.preview_note.setText(f"当前动作 {round(width * desktop_ratio)} × "
+                                  f"{round(height * desktop_ratio)} px · 红线为脚部接触线")
         if ratio == 0:
             viewport = self.preview_area.maximumViewportSize()
-            ratio = dpi * min(max(32, viewport.width() - 4) / skin.size[0],
-                              max(32, viewport.height() - (52 if show_bubble else 4)) / skin.size[1])
+            ratio = dpi * min(max(32, viewport.width() - 4) / resolved.size[0],
+                              max(32, viewport.height() - (52 if show_bubble else 4)) / resolved.size[1])
         elif ratio == -1:
             ratio = dpi * desktop_ratio
         bubble_top = 0
@@ -1022,9 +1040,14 @@ class PetResourcesDialog(QDialog):
         anchor_y = resolved.baselines.get(asset)
         if anchor_y is None:
             anchor_y = resolved.seat_y if asset == "sit" and resolved.seat_y is not None else resolved.anchor[1]
-        canvas = QImage(max(sprite_width, bubble_width),
-                        max(1, round(resolved.size[1] * ratio) + padding, bubble_top + padding + bubble_height if show_bubble else 0),
-                        QImage.Format.Format_ARGB32_Premultiplied)
+        canvas_width = max(sprite_width, bubble_width)
+        canvas_height = max(1, round(resolved.size[1] * ratio) + padding,
+                            bubble_top + padding + bubble_height if show_bubble else 0)
+        if canvas_width * canvas_height > 24_000_000:
+            self.preview.setText("预览尺寸过大，请选择「适应窗口」或降低预览倍率。")
+            self.preview.adjustSize()
+            return
+        canvas = QImage(canvas_width, canvas_height, QImage.Format.Format_ARGB32_Premultiplied)
         if canvas.isNull():
             self.preview.setText("无法分配当前尺寸的预览")
             self.preview.adjustSize()

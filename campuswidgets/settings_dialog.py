@@ -274,9 +274,12 @@ class SettingsDialog(QDialog):
         self.wake_greeting.setChecked(options.wake_greeting)
         form.addRow(self.window_owner.copy_text("routine.wake_time"), self.wake_time)
         form.addRow(self.wake_greeting)
+        self.wake_log = QCheckBox("起床后提醒记录前夜睡眠", checked=options.wake_log)
+        self.wake_log.setToolTip("起床后 3 小时内最多提醒一次。已记录当天醒来的长睡眠时跳过。")
+        form.addRow(self.wake_log)
 
         for widget in (self.bedtime, self.sleep_lead, self.sleep_alert, self.sleep_overlay,
-                       self.wake_time, self.wake_greeting):
+                       self.wake_time, self.wake_greeting, self.wake_log):
             widget.setEnabled(options.sleep_enabled)
             self.sleep_enabled.toggled.connect(widget.setEnabled)
 
@@ -479,6 +482,9 @@ class SettingsDialog(QDialog):
         self.pet_throw = QCheckBox("拖动松手时抛出", checked=options.throw_on_release)
         self.pet_throw.setToolTip("关闭后，桌宠会从松手位置自然下落。")
         form.addRow(self.pet_throw)
+        self.pet_unlimited = QCheckBox("抛出高度不限（可飞出屏幕）", checked=options.unlimited_throw)
+        self.pet_unlimited.setToolTip("快速上抛时可越过屏幕顶部，稍后自然落回。关闭此选项可立即召回。")
+        form.addRow(self.pet_unlimited)
         self.pet_follow_window = QCheckBox("随支撑窗口移动", checked=options.follow_window)
         self.pet_follow_window.setToolTip("关闭后仍可站在窗口上，窗口移开时桌宠会自然下落。")
         form.addRow(self.pet_follow_window)
@@ -521,6 +527,8 @@ class SettingsDialog(QDialog):
             self.pet_enabled.setEnabled(skin is not None)
             self.pet_bubbles.setEnabled(bool(skin and self.pet_enabled.isChecked()))
             self.pet_throw.setEnabled(bool(skin and self.pet_enabled.isChecked()))
+            self.pet_unlimited.setEnabled(self.pet_throw.isEnabled() and self.pet_throw.isChecked()
+                                          and self.pet_display_mode.currentIndex() == 0)
             self.pet_motion.setEnabled(self.pet_throw.isEnabled())
             self.pet_follow_window.setEnabled(self.pet_throw.isEnabled())
             self.pet_actions_mode.setEnabled(self.pet_throw.isEnabled())
@@ -541,6 +549,8 @@ class SettingsDialog(QDialog):
 
         self.pet_skin.currentIndexChanged.connect(refresh_skin)
         self.pet_enabled.toggled.connect(refresh_skin)
+        self.pet_throw.toggled.connect(refresh_skin)
+        self.pet_display_mode.currentIndexChanged.connect(refresh_skin)
         self.pet_actions["sleep"].toggled.connect(refresh_skin)
         pet.options_changed.connect(self.sync_pet_options)
         refresh_skin()
@@ -563,6 +573,7 @@ class SettingsDialog(QDialog):
             auto_special=self.pet_actions["special"].isChecked(), auto_sleep=self.pet_actions["sleep"].isChecked(),
             sleep_idle=self.pet_sleep_idle.seconds(), size_percent=self.pet_size.value(),
             bubbles=self.pet_bubbles.isChecked(), throw_on_release=self.pet_throw.isChecked(),
+            unlimited_throw=self.pet_unlimited.isChecked(),
             shimeji_motion=self.pet_motion.currentIndex() == 1, follow_window=self.pet_follow_window.isChecked(),
             run_enabled=self.pet_run.isChecked(), shimeji_actions=self.pet_actions_mode.currentIndex() == 1,
             floating=self.pet_display_mode.currentIndex() > 0,
@@ -634,6 +645,7 @@ class SettingsDialog(QDialog):
             sleep_enabled=self.sleep_enabled.isChecked(), bedtime=self.bedtime.time().toString("HH:mm:ss"),
             sleep_lead=self.sleep_lead.seconds(), sleep_alert=self.sleep_alert.isChecked(),
             sleep_overlay=self.sleep_overlay.isChecked(), quota_enabled=self.quota_enabled.isChecked(),
+            wake_log=self.wake_log.isChecked(),
             wake_greeting=self.wake_greeting.isChecked(), wake_time=self.wake_time.time().toString("HH:mm:ss"),
             quota_overlay=show_overlay, quota_interval=self.quota_interval.value(),
             deepseek_low_fen=round(self.deepseek_low.value() * 100),
@@ -658,7 +670,7 @@ class SettingsDialog(QDialog):
         options = self.widget_options()
         if not all_pages:
             routine_keys = ("sleep_enabled", "bedtime", "sleep_lead", "sleep_alert",
-                            "sleep_overlay", "wake_greeting", "wake_time")
+                            "sleep_overlay", "wake_greeting", "wake_time", "wake_log")
             base, source = (widgets.options, options) if routine_only else (options, widgets.options)
             options = replace(base, **{key: getattr(source, key) for key in routine_keys})
         if options != widgets.options:

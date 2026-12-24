@@ -31,6 +31,7 @@ class WidgetOptions:
     sleep_alert: bool = True
     sleep_overlay: bool = True
     wake_greeting: bool = False
+    wake_log: bool = True
     wake_time: str = "07:00:00"
     quota_enabled: bool = False
     deepseek_low_fen: int = 1000
@@ -507,6 +508,28 @@ class WidgetsPanel(QWidget):
         return (text(self.tone, f"sleep.schedule_{label}", day=f"{target:%m-%d}"),
                 text(self.tone, "sleep.schedule_has_classes" if lessons else "sleep.schedule_no_classes"),
                 tuple(lessons))
+
+    def sleep_log_reminder(self, now):
+        options = self.options
+        if not (options.sleep_enabled and options.wake_log):
+            return None
+        wake = pending_wake_greeting(now, time.fromisoformat(options.bedtime), time.fromisoformat(options.wake_time))
+        if not wake:
+            return None
+        day = wake.date()
+        key = "routine/last_sleep_log_prompt"
+        if self.settings.value(key, "") == day.isoformat():
+            return None
+        try:
+            records = self.store.sleep.records(first=day, last=day)
+        except sqlite3.Error:
+            logging.exception("Could not check overnight sleep records")
+            return None
+        self.settings.setValue(key, day.isoformat())
+        self.settings.sync()
+        if not any(row["type"] == "long" for row in records.values()):
+            return "趁还记得昨晚的作息，到「睡眠健康」记下入睡、醒来时间和醒后感受吧。"
+        return None
 
     def wake_greeting(self, now):
         options = self.options
