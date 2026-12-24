@@ -22,7 +22,7 @@
 | 时间轴 | calendar_schedule.schedule_range、event_occurrences、timeline_lanes | window.timeline_schedule / open_timeline_entry、timeline_dialog、浮窗 |
 | 睡眠、梦境与作息 | sleep_store、sleep_analysis、dreams、routine、widgets | sleep_page、dream_page、作息设置与提示 |
 | 饮食、运动、情绪 | nutrition、activity、mood | 同名 *_page 模块、规划输入、统计与导出 |
-| 额度 | quota 处理 ChatGPT，online_quota 处理在线提供商，credentials 管凭据 | widgets、settings_dialog、countdown、pet_notices |
+| 额度 | quota 处理 ChatGPT，antigravity_quota 处理 Google Antigravity CLI，online_quota 处理在线提供商，credentials 管凭据 | widgets、settings_dialog、countdown、pet_notices |
 | 数据生命周期 | data、retention、profile、data_reset | recycle_dialog、reset_dialog |
 | 主题与轮换 | theme_engine、theme_engine/migration、theme_rotation | theme_dialog、theme_rotation_dialog、interface_copy，见 [主题指南](THEME_GUIDE.md) |
 | 桌宠 | pet_store、pet_assets、pet_state、pet_motion | pet_window、pet_dialog、pet_bubble、pet_resources_dialog，见 [桌宠系统](PET_SYSTEM.md) |

@@ -1,5 +1,11 @@
 # CampusWidgets 更新日志
 
+## 0.25.4
+
+- 新增「Google Antigravity 额度」提供商，通过本机官方 Antigravity CLI（`agy usage --json`）只读查询剩余额度与重置时间。
+- 参照 ChatGPT 套餐额度显示双环进度、重置倒计时、动态额度提醒、时间轴重置标记及桌宠提醒，支持主模型组（优先 Gemini）与附带模型组（如 Claude/GPT）。
+- 「设置 → 小部件」可单独配置 Antigravity CLI 路径（留空自动查找 `PATH` 与 `%LOCALAPPDATA%\agy\bin\agy.exe`），并可与其他提供商同时启用。
+
 ## 0.25.3
 
 - 桌宠微调可直接编辑当前动作的缩放比例（0.25–3 倍），水平、垂直偏移扩大至 ±1024 px。旧版整体倍率仅在已使用时保留。

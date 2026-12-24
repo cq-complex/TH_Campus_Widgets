@@ -987,7 +987,7 @@ class CampusWindow(QWidget):
             for cue, values in cues:
                 if len(self.widgets.quotas) > 1:
                     values = values.copy()
-                    label = "ChatGPT" if provider == "codex" else "ZCode"
+                    label = {"codex": "ChatGPT", "antigravity": "Antigravity"}.get(provider, "ZCode")
                     values["window"] = f"{label} · {values['window']}"
                 self.desktop_pet.speak(cue, **values)
 

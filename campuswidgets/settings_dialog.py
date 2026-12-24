@@ -326,6 +326,13 @@ class SettingsDialog(QDialog):
         path_layout.setContentsMargins(0, 0, 0, 0)
         path_layout.addWidget(self.codex_path)
         path_layout.addWidget(self.command("浏览…", self.find_codex))
+        self.antigravity_path = QLineEdit(options.antigravity_path)
+        self.antigravity_path.setPlaceholderText("留空自动查找")
+        antigravity_executable_row = QWidget()
+        antigravity_layout = QHBoxLayout(antigravity_executable_row)
+        antigravity_layout.setContentsMargins(0, 0, 0, 0)
+        antigravity_layout.addWidget(self.antigravity_path)
+        antigravity_layout.addWidget(self.command("浏览…", self.find_antigravity))
         form.addRow(self.quota_enabled)
         form.addRow(self.quota_overlay)
         choices = QGroupBox("同时查询（可多选）")
@@ -395,6 +402,7 @@ class SettingsDialog(QDialog):
                 self.quota_threshold_inputs[field] = (threshold, hours * 3600)
                 form.addRow(f"{label}额度 · 重置前{purpose}", threshold)
         form.addRow("Codex 程序", executable)
+        form.addRow("Antigravity CLI", antigravity_executable_row)
         hint = QLabel(wordWrap=True)
         form.insertRow(form.getWidgetPosition(self.quota_provider)[0] + 1, hint)
 
@@ -425,13 +433,15 @@ class SettingsDialog(QDialog):
             provider = self.quota_provider.currentData()
             for field in self.deepseek_fields:
                 form.setRowVisible(field, provider == "deepseek")
-            manage.setVisible(provider != "codex")
-            hint.setText({"deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
+            manage.setVisible(provider in ("deepseek", "zcode"))
+            hint.setText({"antigravity": "通过本机 Antigravity CLI（agy usage --json）查询额度，需先登录 Google 账号。",
+                          "deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
                           "zcode": "配置智谱密钥，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
             hint.setVisible(provider != "codex")
-            form.setRowVisible(self.quota_pace, provider == "codex")
-            form.setRowVisible(self.pace_percent, provider == "codex")
+            form.setRowVisible(self.quota_pace, provider in ("codex", "antigravity"))
+            form.setRowVisible(self.pace_percent, provider in ("codex", "antigravity"))
             form.setRowVisible(executable, provider == "codex")
+            form.setRowVisible(antigravity_executable_row, provider == "antigravity")
             for editor, _ in self.quota_threshold_inputs.values():
                 form.setRowVisible(editor, provider != "deepseek")
 
@@ -629,6 +639,11 @@ class SettingsDialog(QDialog):
         if path:
             self.codex_path.setText(path)
 
+    def find_antigravity(self):
+        path = choose_file(self, "选择 Antigravity CLI 程序", "Antigravity CLI (agy.exe)")
+        if path:
+            self.antigravity_path.setText(path)
+
     def widget_options(self):
         previous = self.window_owner.widgets.options.quota_provider
         selected = [k for k, box in self.quota_checks.items() if box.isChecked()]
@@ -659,6 +674,7 @@ class SettingsDialog(QDialog):
             quota_paused=",".join(k for k in selected if not self.auto_checks[k].isChecked()),
             quota_hidden=",".join(hidden) if len(hidden) < len(selected) else "",
             codex_path=self.codex_path.text().strip(),
+            antigravity_path=self.antigravity_path.text().strip(),
             **{key: min(limit, editor.seconds()) for key, (editor, limit) in self.quota_threshold_inputs.items()},
         )
 

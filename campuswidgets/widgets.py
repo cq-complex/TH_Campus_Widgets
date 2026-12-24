@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidg
 from .theme_engine import ACCENTS, ENGINE, text
 from .attendance import ATTENDANCE, DEFAULT_ATTENDANCE
 from .countdown import QUOTA_CARD_ID, SLEEP_CARD_ID, BalanceDisplay, QuotaCountdownDisplay, QuotaRings, remaining_text, seconds_left
+from .antigravity_quota import AntigravityQuotaReader
 from .online_quota import BEIJING, HOLIDAYS, BalanceReader, PlanReader, balance_progress, tariff, tariff_clock
 from .quota import QUOTA_NOT_STARTED, QUOTA_RESET_LEADS, QUOTA_WINDOW_SECONDS, QuotaReader, due_quota_resets, quota_level
 from .pomodoro import PROGRESS_MODES, PomodoroPanel
@@ -18,6 +19,7 @@ from .timetable import week_number
 DEFAULT_QUOTA_PROVIDER = "codex"
 QUOTA_PROVIDERS = {
     "codex": ("ChatGPT 套餐额度", QuotaReader),
+    "antigravity": ("Google Antigravity 额度", AntigravityQuotaReader),
     "deepseek": ("DeepSeek API / Harness", BalanceReader),
     "zcode": ("ZCode · 智谱 Coding Plan", PlanReader),
 }
@@ -51,6 +53,7 @@ class WidgetOptions:
     quota_pet_short: int = QUOTA_RESET_LEADS["5 小时"]
     quota_pet_weekly: int = QUOTA_RESET_LEADS["每周"]
     codex_path: str = ""
+    antigravity_path: str = ""
     pomodoro_enabled: bool = True
     pomodoro_overlay: bool = True
     pomodoro_summary_seconds: int = 5
@@ -159,7 +162,7 @@ class QuotaPanel(QGroupBox):
         self.timer.stop()
         self.reader.blockSignals(True)
         self.reader.clear()
-        if isinstance(self.reader, QuotaReader) and self.reader.process.state() != QProcess.ProcessState.NotRunning:
+        if isinstance(self.reader, (QuotaReader, AntigravityQuotaReader)) and self.reader.process.state() != QProcess.ProcessState.NotRunning:
             self.reader.process.waitForFinished(1000)
 
     def refresh_quota(self):
@@ -175,7 +178,9 @@ class QuotaPanel(QGroupBox):
             if due:
                 self.attempted_quota_resets.update(due)
                 self.timer.start(self.options.quota_interval * 1000)
-        self.reader.refresh(self.options.codex_path, automatic=automatic)
+        configured = (self.options.antigravity_path if self.options.quota_provider == "antigravity"
+                      else self.options.codex_path)
+        self.reader.refresh(configured, automatic=automatic)
 
     def quota_result(self):
         if isinstance(self.reader, BalanceReader):
@@ -227,7 +232,7 @@ class QuotaPanel(QGroupBox):
             note = text(self.tone, "quota_reset")
             reset_note = f"{'、'.join(near)}即将重置。{note}"
         pace = ""
-        if self.options.quota_provider == "codex" and self.options.quota_pace_enabled and not reader.restricted:
+        if self.options.quota_provider in ("codex", "antigravity") and self.options.quota_pace_enabled and not reader.restricted:
             slow = [w.label for w in reader.windows
                     if w.ahead_of_pace(now, leads.get(w.label, 0), self.options.quota_pace_percent)]
             if slow:
@@ -384,7 +389,8 @@ class WidgetsPanel(QWidget):
                 if self.colors is not None:
                     panel.set_tone(self.tone, self.dark, self.colors)
             elif not self.options.quota_enabled or (
-                    key == "codex" and panel.options.codex_path != self.options.codex_path):
+                    key == "codex" and panel.options.codex_path != self.options.codex_path) or (
+                    key == "antigravity" and panel.options.antigravity_path != self.options.antigravity_path):
                 with QSignalBlocker(panel.reader):
                     panel.reader.clear()
                 panel.attempted_quota_resets.clear()
