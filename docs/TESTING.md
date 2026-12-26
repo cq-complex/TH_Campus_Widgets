@@ -47,7 +47,7 @@ if (!$p.WaitForExit(260000)) { throw "冒烟超时，请检查本次测试进程
 if ($p.ExitCode -ne 0) { throw "冒烟失败 $($p.ExitCode)" }
 ~~~
 
-用 PyInstaller.archive.readers.CArchiveReader 检查 toc 与打包 CHANGELOG。应有主题、头像、生日增量、旧资源索引，不能有主题 pet 目录或桌宠 WebM/WAV。CI 配置见 [.github/workflows/windows.yml](../.github/workflows/windows.yml)。本地超时策略与托管环境不同。
+用 PyInstaller.archive.readers.CArchiveReader 检查 toc 与打包 CHANGELOG。应有主题、头像、生日增量、旧资源索引，不能有主题 pet 目录或桌宠 WebM/WAV。CI 配置见 [.github/workflows/windows.yml](../.github/workflows/windows.yml)。本地及托管环境均等待打包冒烟最多 260 秒。Windows CI 从 RUNNER_TEMP 解析真实路径，并为后续步骤指定专用 TMPDIR、TEMP 和 TMP。避免短路径或联接使测试素材被误判为重定向。不得绕过 PetStore 导入路径检查。
 
 ## 回归矩阵
 

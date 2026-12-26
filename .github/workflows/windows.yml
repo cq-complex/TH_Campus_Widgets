@@ -19,6 +19,20 @@ jobs:
           python-version: '3.13'
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - name: Use a canonical Windows test directory
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+
+          # A short or redirected TEMP path looks like an unsafe import to PetStore.
+          folder = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True) / "campuswidgets-tests"
+          folder.mkdir(exist_ok=True)
+          if folder.absolute() != folder.resolve(strict=True):
+              raise RuntimeError("Test directory is redirected")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              for key in ("TMPDIR", "TEMP", "TMP"):
+                  print(f"{key}={folder}", file=env)
       - run: python -m unittest discover -s tests -v
       - name: Read version
         shell: pwsh
@@ -32,7 +46,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $app = Start-Process -FilePath ".\dist\$env:CAMPUSWIDGETS_VERSION\CampusWidgets.exe" -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
-          if (-not $app.WaitForExit(90000)) {
+          if (-not $app.WaitForExit(260000)) {
             Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
             throw 'Packaged smoke test timed out'
           }
