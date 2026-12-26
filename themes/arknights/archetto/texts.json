@@ -81,7 +81,10 @@
     "pomodoro.break_done": "重新开门之前，看看下一位委托人需要什么。",
     "sleep.schedule_has_classes": "第一项课堂委托已经列出。把材料备齐，夜间窗口可以关门了！",
     "sleep.schedule_no_classes": "课程委托栏空着，今天不用赶开门，安稳睡吧。",
-    "routine.wake_greeting": "{time} · 晨间窗口开啦！先把早餐当第一笔补给，委托单等醒透了再看。"
+    "routine.wake_greeting": "{time} · 晨间窗口开啦！先把早餐当第一笔补给，委托单等醒透了再看。",
+    "life.day": "今天的功课告一段落，来杯麦饮吗？",
+    "life.week": "这周的账慢慢清点，也算上大家相聚的时光吧。",
+    "life.period": "修道院的钟声一次次响起，你想留下怎样的日常？"
   },
   "dialect": {}
 }

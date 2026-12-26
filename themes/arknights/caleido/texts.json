@@ -74,7 +74,10 @@
     "routine.sleep_shortfall": "今日记录的总睡眠比个人目标少 {duration}。把手从玻璃边收回来，看看远处，让眼睛歇一歇。",
     "pomodoro.focus_done": "这一面磨好了。放稳成品，给手腕几分钟歇息。",
     "pomodoro.break_done": "休息够了，从上回留下的那道记号接着做吧。",
-    "routine.wake_greeting": "{time} · 博士，早安。等晨光把镜面照清楚，第一件要做的事再拿上镜台。"
+    "routine.wake_greeting": "{time} · 博士，早安。等晨光把镜面照清楚，第一件要做的事再拿上镜台。",
+    "life.day": "今天的光落在了哪一小片镜面上？",
+    "life.week": "把这一周的碎片拼起来，看见什么颜色了？",
+    "life.period": "转一个角度，两段时光会映出不同的图案。"
   },
   "dialect": {}
 }

@@ -53,6 +53,7 @@ from .timeline_dialog import TimelineDialog
 from .sleep_page import SleepPage
 from .activity_page import ActivityPage
 from .mood_page import MoodPage
+from .life_page import LifePage
 from .nutrition_page import NutritionPage
 from .nutrition import MEALS, KINDS as KINDS_NUTRITION, TYPES as NUTRITION_TYPES
 from .todo_panel import TodoPanel
@@ -66,13 +67,14 @@ from .week_view import CurrentPeriodDelegate, WeekScheduleBrowser
 PAGE_TABS = (
     ("courses", "课程"), ("events", "事件"), ("days", "倒数日"), ("todos", "todo.tab"),
     ("widgets", "小部件"), ("sleep", "睡眠健康"), ("nutrition", "饮食健康"), ("activity", "运动健康"),
-    ("mood", "情绪与压力"),
+    ("mood", "情绪与压力"), ("life", "生活分析"),
 )
 PAGE_INDEX = {group: index for index, (group, _) in enumerate(PAGE_TABS)}
 TODO_PAGE = PAGE_INDEX["todos"]
 WIDGETS_PAGE = PAGE_INDEX["widgets"]
 SLEEP_PAGE = PAGE_INDEX["sleep"]
 NUTRITION_PAGE = PAGE_INDEX["nutrition"]
+LIFE_PAGE = PAGE_INDEX["life"]
 
 
 class ReminderEditor(QWidget):
@@ -492,27 +494,41 @@ class CampusWindow(QWidget):
             self.caption_buttons.append(button)
         layout.addWidget(title)
 
-        self.navigation = (QHBoxLayout(), QHBoxLayout())
-        self.wrapped_tabs = False
+        # One row per category, with a compact selector at narrow widths.
+        sections = QHBoxLayout()
+        sections.setSpacing(5)
+        self.sections = []
+        self.last_pages = [0, SLEEP_PAGE]
+        for section, name in enumerate(("校园", "健康")):
+            button = QPushButton(name, checkable=True)
+            button.clicked.connect(lambda checked=False, i=section: self.switch(self.last_pages[i]))
+            self.sections.append(button)
+            sections.addWidget(button)
         self.tabs = []
+        self.navigation = QHBoxLayout()
+        self.navigation.setSpacing(5)
+        self.page_picker = QComboBox()
+        self.page_picker.activated.connect(lambda pos: self.switch(self.page_picker.itemData(pos)))
+        self.navigation.addWidget(self.page_picker)
         for index, (group, label) in enumerate(PAGE_TABS):
-            button = QPushButton(self.copy_text(label) if group == "todos" else label)
-            button.setCheckable(True)
+            button = QPushButton(self.copy_text(label) if group == "todos" else label, checkable=True)
             button.clicked.connect(lambda checked=False, index=index: self.switch(index))
-            self.navigation[0].addWidget(button)
+            (sections if index == LIFE_PAGE else self.navigation).addWidget(button)
             self.tabs.append(button)
-        for navigation in self.navigation:
-            navigation.setSpacing(5)
-            navigation.addStretch()
-            layout.addLayout(navigation)
-        tools = QHBoxLayout()
-        for label, activate in (("学期课程一览", self.show_course_catalog), ("时间轴", self.show_timeline),
-                                ("备考作战", self.show_study_plan), ("自适应日程", self.show_adaptive_plan)):
-            button = QPushButton(label)
-            button.clicked.connect(activate)
-            tools.addWidget(button)
-        tools.addStretch()
-        layout.addLayout(tools)
+        self.navigation.addStretch()
+        sections.addStretch()
+        self.timeline_shortcut = QPushButton("时间轴")
+        self.timeline_shortcut.clicked.connect(self.show_timeline)
+        sections.addWidget(self.timeline_shortcut)
+        self.tools_button = QPushButton("工具")
+        tools = QMenu(self.tools_button)
+        for name, activate in (("时间轴", self.show_timeline), ("自适应日程", self.show_adaptive_plan),
+                               ("备考作战", self.show_study_plan), ("学期课程一览", self.show_course_catalog)):
+            tools.addAction(name).triggered.connect(activate)
+        self.tools_button.setMenu(tools)
+        sections.addWidget(self.tools_button)
+        layout.addLayout(sections)
+        layout.addLayout(self.navigation)
 
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
@@ -635,6 +651,8 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.activity_page)
         self.mood_page = MoodPage(self)
         self.pages.addWidget(self.mood_page)
+        self.life_page = LifePage(self)
+        self.pages.addWidget(self.life_page)
         self.widgets.pomodoro.break_started.connect(self.activity_page.on_break)
         self.widgets.pomodoro.break_started.connect(self.nutrition_page.break_reminder)
         footer = QHBoxLayout()
@@ -879,7 +897,14 @@ class CampusWindow(QWidget):
     def switch(self, index):
         if self.pages.currentIndex() != index:
             self.manage_records.setChecked(False)
+        if self.pages.currentIndex() == LIFE_PAGE and index != LIFE_PAGE:
+            self.life_page.clear()
         self.pages.setCurrentIndex(index)
+        if index == LIFE_PAGE:
+            self.life_page.refresh()
+        else:
+            self.last_pages[int(index >= SLEEP_PAGE)] = index
+        self.arrange_tabs()
         self.manage_records.setVisible(index < 2)
         self.copy_button.setVisible(index == 0)
         self.assignment_done.setVisible(index == 1)
@@ -1284,6 +1309,7 @@ class CampusWindow(QWidget):
         QApplication.instance().setPalette(palette)
         self.countdown_overlay.set_theme(colors, self.copy_text, text_tone)
         self.widgets.set_tone(text_tone, dark, colors)
+        self.life_page.recolor()
         r, g, b, _ = QColor(bg).getRgb()
         self.setStyleSheet(f"""
             QFrame#panel {{background: rgba({r}, {g}, {b}, 235); border: 1px solid {border}; border-radius: 17px;}}
@@ -1558,7 +1584,7 @@ class CampusWindow(QWidget):
     def planning_suggestions(self, day):
         return (item for provider in self.planning_suggestion_providers for item in provider(day))
 
-    def show_adaptive_plan(self, day=None, selected=None):
+    def show_adaptive_plan(self, day=None, selected=None, *, report_budget=None):
         if self.adaptive_dialog is not None:
             self.adaptive_dialog.raise_()
             self.adaptive_dialog.activateWindow()
@@ -1570,6 +1596,11 @@ class CampusWindow(QWidget):
         dialog = PlanDialog(self, day if isinstance(day, date) else None, selected)
         self.adaptive_dialog = dialog
         try:
+            if report_budget is not None:
+                if report_budget > 0:
+                    dialog.budget.setValue(min(report_budget, dialog.budget.value()))
+                    dialog.temporary_budget = dialog.budget.value()
+                dialog.generate()
             self.exec_dialog(dialog)
         finally:
             self.adaptive_dialog = None
@@ -2060,16 +2091,25 @@ class CampusWindow(QWidget):
         self.queue_geometry_save()
 
     def arrange_tabs(self):
-        if not hasattr(self, "navigation"):
+        if not hasattr(self, "pages") or len(self.tabs) != len(PAGE_TABS):
             return
-        needed = sum(tab.sizeHint().width() for tab in self.tabs) + 5 * (len(self.tabs) - 1)
-        wrap = needed > self.width() - 34
-        if self.wrapped_tabs != wrap:
-            self.wrapped_tabs = wrap
-            target = self.navigation[int(wrap)]
-            for tab in self.tabs[SLEEP_PAGE:]:
-                self.navigation[int(not wrap)].removeWidget(tab)
-                target.insertWidget(target.count() - 1, tab)
+        index = self.pages.currentIndex()
+        category = int(index >= SLEEP_PAGE) if index != LIFE_PAGE else None
+        for position, button in enumerate(self.sections):
+            button.setChecked(category == position)
+        controls = (*self.sections, self.tabs[LIFE_PAGE], self.tools_button, self.timeline_shortcut)
+        room = self.width() - 34
+        self.timeline_shortcut.setVisible(sum(b.sizeHint().width() for b in controls) + 25 <= room)
+        items = [i for i in range(LIFE_PAGE) if int(i >= SLEEP_PAGE) == category]
+        compact = sum(self.tabs[i].sizeHint().width() + 5 for i in items) > room
+        for i, tab in enumerate(self.tabs[:LIFE_PAGE]):
+            tab.setVisible(i in items and not compact)
+        self.page_picker.setVisible(compact)
+        if compact:
+            self.page_picker.clear()
+            for i in items:
+                self.page_picker.addItem(self.tabs[i].text(), i)
+            self.page_picker.setCurrentIndex(items.index(index))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

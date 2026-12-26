@@ -79,7 +79,10 @@
     "pomodoro.break_done": "茶喝完了？还有一份暖和劲儿，可以留给下一轮。",
     "sleep.schedule_has_classes": "课表的第一行已写好啦，确认读书的地方，便把暖茶喝完睡下吧。",
     "sleep.schedule_no_classes": "没有课来敲门呢。暖和一点，睡到你自己想起来的时候吧。",
-    "routine.wake_greeting": "{time} · 早呀。暖茶可以泡起来了，先看窗外一眼，再把自己从被窝里领出来。"
+    "routine.wake_greeting": "{time} · 早呀。暖茶可以泡起来了，先看窗外一眼，再把自己从被窝里领出来。",
+    "life.day": "今天的雪景，你想从哪扇窗看？",
+    "life.week": "这一周的小事，也请给自己留点念想吧。",
+    "life.period": "季节流转，再看旧日的山路，也别有一番风景。"
   },
   "dialect": {}
 }

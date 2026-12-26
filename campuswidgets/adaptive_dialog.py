@@ -131,6 +131,7 @@ class PlanDialog(QDialog):
         self.focus_minutes = minute_field(self.setting_int("focus", owner.widgets.pomodoro.durations["focus"].value()), 5, 120)
         self.break_minutes = minute_field(self.setting_int("break", owner.widgets.pomodoro.durations["break"].value()), 1, 60)
         self.budget = minute_field(self.setting_int("budget", 240))
+        self.temporary_budget = None
         self.meals = QCheckBox("预留三餐", checked=owner.settings.value("planner/meals", True, type=bool))
         self.recovery = QCheckBox("睡眠不足时提供到课与短睡建议",
                                   checked=owner.settings.value("planner/recovery_advice", True, type=bool))
@@ -429,6 +430,8 @@ class PlanDialog(QDialog):
                            ("wake_time", self.wake_time.time().toString("HH:mm")), ("breakfast_delay", self.breakfast_delay.value()),
                            ("recovery_advice", self.recovery.isChecked()),
                            ("personal", self.personal.value())):
+            if key == "budget" and value == self.temporary_budget:
+                continue
             self.owner.settings.setValue(f"planner/{key}", value)
 
     def commit_preview(self):

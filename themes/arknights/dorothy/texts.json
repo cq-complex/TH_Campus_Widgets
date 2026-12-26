@@ -104,7 +104,10 @@
     "sleep.analysis.irregular": "挑出入睡和起床变化最大的两天，对照它们各自的日程看看。",
     "sleep.analysis.shortfall": "当天已记录的总量低于个人目标。可以先核对有没有遗漏，再挑一个可调整的睡前安排。",
     "sleep.analysis.hrv_within": "这次 HRV 落在个人基线内。可尽量使用同一设备和相近测量条件，留作以后比较。",
-    "sleep.analysis.hrv_low": "这次 HRV 低于个人基线。先看测量条件，再记录几天，同时写下醒后的实际感受。"
+    "sleep.analysis.hrv_low": "这次 HRV 低于个人基线。先看测量条件，再记录几天，同时写下醒后的实际感受。",
+    "life.day": "今天有一件想和我分享的小事吗？",
+    "life.week": "这一周里，哪一天让你感到格外自在？",
+    "life.period": "亲爱的，先看看自己的感受，再决定要改变什么。"
   },
   "dialect": {}
 }

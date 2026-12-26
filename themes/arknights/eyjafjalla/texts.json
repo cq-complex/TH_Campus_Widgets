@@ -80,7 +80,10 @@
     "pomodoro.break_done": "数据还在这里。下一轮要不要从复核那一列开始？",
     "sleep.schedule_has_classes": "前辈，今晚核对这第一项的时间和教室就好，别再多做一轮观测啦。",
     "sleep.schedule_no_classes": "前辈，这天没有课。可以推迟下一次观测，先睡一个完整的觉。",
-    "routine.wake_greeting": "{time} · 前辈，早安。第一组观测可以过会儿再看，先确认自己休息足了吧。"
+    "routine.wake_greeting": "{time} · 前辈，早安。第一组观测可以过会儿再看，先确认自己休息足了吧。",
+    "life.day": "前辈，今天的观察笔记要一起整理吗？",
+    "life.week": "这一周的观察，记得把没测到的地方留空哦。",
+    "life.period": "前辈，两次观测的条件相同吗？我们先核对一下吧。"
   },
   "dialect": {}
 }

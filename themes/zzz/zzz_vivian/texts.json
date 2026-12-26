@@ -79,7 +79,10 @@
     "pomodoro.break_done": "下一幕未必和预见相同。我们从能确认的地方开始。",
     "sleep.schedule_has_classes": "先记好预见中最早那节的教室，代理人，然后让夜幕落下来吧。",
     "sleep.schedule_no_classes": "那一天的课堂尚无安排。代理人，愿你醒来时并不匆忙。",
-    "routine.wake_greeting": "{time} · 代理人，早安。窗帘缝已经透进光了，先让这一刻留给你自己。"
+    "routine.wake_greeting": "{time} · 代理人，早安。窗帘缝已经透进光了，先让这一刻留给你自己。",
+    "life.day": "绳匠大人，今天有什么想珍藏的片刻吗？",
+    "life.week": "这一周的回忆，想和您一起慢慢翻阅。",
+    "life.period": "即使时日相隔，您走过的每一步也各有光彩。"
   },
   "dialect": {}
 }

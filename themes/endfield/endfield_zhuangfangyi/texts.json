@@ -79,7 +79,10 @@
     "pomodoro.break_done": "恢复工作前核对条件，下一段按可执行的范围开工。",
     "sleep.schedule_has_classes": "先检查第一节的开课时间和教室，所需物资就绪后即刻休整。",
     "sleep.schedule_no_classes": "课程清单无作业。按正常节律休息，无须额外备勤。",
-    "routine.wake_greeting": "{time} · 请核对晨间作业安排。补给与准备完成后，再进入第一个工作时段。"
+    "routine.wake_greeting": "{time} · 请核对晨间作业安排。补给与准备完成后，再进入第一个工作时段。",
+    "life.day": "管理员，今日武陵的风景，您可曾留意？",
+    "life.week": "一周的事务理清，也该留些闲暇了。",
+    "life.period": "前后两段时日，各有难处，也各有可取之处。"
   },
   "dialect": {}
 }

@@ -82,7 +82,10 @@
     "pomodoro.break_done": "站回来之前先看看鞋带紧没紧，咱一步一步来。",
     "sleep.schedule_has_classes": "先看第一班在哪间教室，钥匙和书放一块儿。我替你收表。",
     "sleep.schedule_no_classes": "这天没排课班，放下时刻表，先让肩膀也休一会儿。",
-    "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。"
+    "routine.wake_greeting": "{time} · 早班我替你看着呢。先伸伸胳膊，补两口水，再慢慢接岗。",
+    "life.day": "博士，今天的巡逻到这儿，剩下的慢慢聊。",
+    "life.week": "这周值勤辛苦了。下周给自己留班休息日吧。",
+    "life.period": "一路巡过来，哪段路走着最舒服？"
   },
   "dialect": {
     "mood.check": "巡完一轉，今日點呀？",
@@ -181,6 +184,9 @@
     "pomodoro.break_done": "唞夠就返嚟，下一更揀一件做就得。",
     "sleep.schedule_has_classes": "第一堂喺邊間房睇清楚，鎖匙同書擺埋，就可以唞喇。",
     "sleep.schedule_no_classes": "冇堂趕呀，唔使再睇表，瞓個安穩覺先啦。",
-    "routine.wake_greeting": "{time} · 早晨呀，伸吓手腳、飲啖水，瞓醒先慢慢接更啦。"
+    "routine.wake_greeting": "{time} · 早晨呀，伸吓手腳、飲啖水，瞓醒先慢慢接更啦。",
+    "life.day": "博士，今日巡完啦，坐低唞吓先。",
+    "life.week": "呢个礼拜辛苦晒，下个礼拜想点安排呀？",
+    "life.period": "行咗咁多段路，边段最啱你行？"
   }
 }

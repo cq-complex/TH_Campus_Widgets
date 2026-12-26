@@ -86,7 +86,10 @@
     "pomodoro.break_done": "准备开始的话，先说清下一段可验证的结果。",
     "sleep.schedule_has_classes": "把第一节的时间、地点走查一次，准备事项做完就关灯休息。",
     "sleep.schedule_no_classes": "课程计划为空。把可支配的时间先留给睡眠，醒来再排新事项。",
-    "routine.wake_greeting": "{time} · 早上好。先吃早餐，然后定一个今天能交付、能验收的小结果。"
+    "routine.wake_greeting": "{time} · 早上好。先吃早餐，然后定一个今天能交付、能验收的小结果。",
+    "life.day": "今天挑一件事，想想哪里做得挺好。",
+    "life.week": "这周咱们做个小复盘，下一周专心改一件事。",
+    "life.period": "把时间拉长看，哪些好习惯值得继续坚持？"
   },
   "dialect": {}
 }

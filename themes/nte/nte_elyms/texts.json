@@ -79,7 +79,10 @@
     "pomodoro.break_done": "频道恢复。选择下一条输入后开始计时。",
     "sleep.schedule_has_classes": "首堂课程频道已列出。请核对地址，随后结束本日连线。",
     "sleep.schedule_no_classes": "课表未收到课堂呼叫。现可下线，休息结束再恢复连接。",
-    "routine.wake_greeting": "{time} · 晨间频道已恢复。请完成补给后确认今天首条消息。"
+    "routine.wake_greeting": "{time} · 晨间频道已恢复。请完成补给后确认今天首条消息。",
+    "life.day": "今天的光影，想留住哪一幕呢？",
+    "life.week": "本周的风景里，你最喜欢哪一帧？",
+    "life.period": "隔着时光看自己，也许会注意到不同的细节。"
   },
   "dialect": {}
 }

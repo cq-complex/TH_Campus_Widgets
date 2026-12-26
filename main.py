@@ -616,6 +616,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
             verify_sleep_management(app, window)
             verify_nutrition(window)
             verify_mood(window, app)
+            verify_life_report(window, app)
             from campuswidgets.activity_page import ActivityEditor
             exercise = window.activity_page
             editor = ActivityEditor(exercise, {})
@@ -1360,6 +1361,45 @@ def report_error(exc_type, error, traceback):
         QMessageBox.critical(None, "CampusWidgets", "程序发生错误。详情见日志。")
     finally:
         _error_popup_open = False
+
+
+def verify_life_report(window, app):
+    import json
+    from unittest.mock import patch
+    from campuswidgets.life_page import LifeDialog
+    from campuswidgets.window import LIFE_PAGE
+
+    window.switch(LIFE_PAGE)
+    page = window.life_page
+    if page.report is None or any(not b.isHidden() for b in window.tabs[:LIFE_PAGE]):
+        raise RuntimeError("Life overview did not switch to its own section")
+    dialog = LifeDialog(window, "week")
+    dialog.show()
+    try:
+        dialog.tabs.setCurrentIndex(1)
+        for i in range(dialog.mode_chart.count()):
+            dialog.mode_chart.setCurrentIndex(i)
+            app.processEvents()
+            dialog.chart.grab()
+        dialog.tabs.setCurrentIndex(3)
+        dialog.format.setCurrentIndex(1)
+        data = json.loads(dialog.content)
+        if ("mood" in data["groups"] or "private smoke sample" in dialog.content
+                or "daily" in data["current"]):
+            raise RuntimeError("Private data appeared in the default life report")
+        with patch.object(window, "pet_text") as send:
+            dialog.feedback()
+            send.assert_called_once_with("life.week", single=True)
+        dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
+        dialog.end.setDate(dialog.start.date().addDays(-1))
+        if dialog.content or dialog.tabs.isEnabled():
+            raise RuntimeError("Invalid dates retained a previous report")
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        window.switch(0)
+    if page.report is not None:
+        raise RuntimeError("Life dashboard retained data after navigation")
 
 
 def verify_mood(window, app):

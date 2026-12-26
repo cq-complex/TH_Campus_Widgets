@@ -79,7 +79,10 @@
     "pomodoro.break_done": "站稳了再开下一轮，先给我指出你要处理的那处。",
     "sleep.schedule_has_classes": "第一节要在哪报到？确认完就把包放稳，明早才冲得痛快！",
     "sleep.schedule_no_classes": "这天不用冲出门赶课啦。把台灯关了，踏踏实实恢复点劲儿。",
-    "routine.wake_greeting": "{time} · 博士，醒啦！伸个懒腰再开跑，第一项想冲哪儿，先给我指一下。"
+    "routine.wake_greeting": "{time} · 博士，醒啦！伸个懒腰再开跑，第一项想冲哪儿，先给我指一下。",
+    "life.day": "干完今天这趟，可得找个地方好好放松！",
+    "life.week": "这周最痛快的是哪件事？来，说给我听！",
+    "life.period": "回头看看，还有哪些事值得咱们再干一回？"
   },
   "dialect": {}
 }

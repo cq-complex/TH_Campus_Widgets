@@ -173,7 +173,10 @@
     "todo.confirm_item": "删除「{name}」？",
     "todo.show_overlay": "在右下角显示待办清单",
     "todo.hide_overlay": "隐藏待办清单",
-    "todo.empty": "还没有待办任务。"
+    "todo.empty": "还没有待办任务。",
+    "life.day": "今天有哪些时刻想留下来？",
+    "life.week": "回顾这一周，看看哪些安排值得保留。",
+    "life.period": "把这段时间和上一次对照，寻找适合自己的节奏。"
   },
   "dialect": {}
 }

@@ -79,7 +79,10 @@
     "pomodoro.break_done": "补给完毕。下一个落脚点，先在地图上圈出来。",
     "sleep.schedule_has_classes": "管理员，第一节在哪儿我已经标出。把路线记好，就可以扎营。",
     "sleep.schedule_no_classes": "路线图没有课堂落脚点。管理员，留一点空给睡眠吧。",
-    "routine.wake_greeting": "{time} · 早。地图已摊开，醒透以后先圈今天第一个落脚处。"
+    "routine.wake_greeting": "{time} · 早。地图已摊开，醒透以后先圈今天第一个落脚处。",
+    "life.day": "管理员，今天的行踪记好了吗？",
+    "life.week": "这一周的探索，哪一天最顺利？",
+    "life.period": "从高处回看，来路比想象中更清晰。"
   },
   "dialect": {}
 }

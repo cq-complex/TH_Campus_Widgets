@@ -79,7 +79,10 @@
     "pomodoro.break_done": "准备发车的话，先对一下下一张单子的地址。",
     "sleep.schedule_has_classes": "先按出发单对第一节的地址和到达时间，收齐东西再关灯。",
     "sleep.schedule_no_classes": "课表没有待送件，脚架放好，准你睡得踏实一点。",
-    "routine.wake_greeting": "{time} · 晨间发车前，先吃点东西。我帮你把第一站的地址对一下。"
+    "routine.wake_greeting": "{time} · 晨间发车前，先吃点东西。我帮你把第一站的地址对一下。",
+    "life.day": "博士，今天的行程我陪您核对一下吧。",
+    "life.week": "这周的配送路线，哪里还可以从容一点？",
+    "life.period": "前后的清单都在这里，您想先看哪一份？"
   },
   "dialect": {}
 }

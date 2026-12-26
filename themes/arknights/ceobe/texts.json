@@ -79,7 +79,10 @@
     "pomodoro.break_done": "我回来啦，下一件要做什么，让我也看看！",
     "sleep.schedule_has_classes": "第一节最先到！小刻提醒你把用得上的东西塞到包里面噢。",
     "sleep.schedule_no_classes": "课表空空的！睡醒再去找好吃的，先睡才有力气找。",
-    "routine.wake_greeting": "{time} · 博士起床啦！小刻醒来第一件事是找早餐，你也先吃一点吧。"
+    "routine.wake_greeting": "{time} · 博士起床啦！小刻醒来第一件事是找早餐，你也先吃一点吧。",
+    "life.day": "博士！今天最好玩的是哪件事呀？",
+    "life.week": "七天了！能不能讲七个好玩的故事？",
+    "life.period": "这么多页，小刻想从最好吃的那一页看起！"
   },
   "dialect": {}
 }

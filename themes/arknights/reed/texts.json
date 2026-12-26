@@ -81,7 +81,10 @@
     "pomodoro.break_done": "取回那一簇火以前，先想好要照亮哪里。",
     "sleep.schedule_has_classes": "将第一节课要带的东西收在手边，剩下的火光可以放低一些。",
     "sleep.schedule_no_classes": "课程表没有需要赶去的地方。安心把火拨低，让夜色歇稳。",
-    "routine.wake_greeting": "{time} · 晨光已经来了。先把手暖一暖，再从最容易照亮的一步起。"
+    "routine.wake_greeting": "{time} · 晨光已经来了。先把手暖一暖，再从最容易照亮的一步起。",
+    "life.day": "今天也有想悄悄珍藏的片刻吧。",
+    "life.week": "这一周的微光，哪一点让你感到温暖？",
+    "life.period": "曾经走过的地方，也许已有新的草木长出来了。"
   },
   "dialect": {}
 }

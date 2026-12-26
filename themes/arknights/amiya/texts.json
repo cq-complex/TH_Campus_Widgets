@@ -84,7 +84,10 @@
     "pomodoro.break_done": "我们继续吧，先确认您最想完成哪一项。",
     "sleep.schedule_has_classes": "博士，先看看第一节要带什么。准备妥当了，我们就安心休息吧。",
     "sleep.schedule_no_classes": "博士，课表上留出一天空白了。您可以用自己的步调醒来。",
-    "routine.wake_greeting": "{time} · 博士，早上好。我们从一件轻松的小事开始，今天也可以慢慢走稳。"
+    "routine.wake_greeting": "{time} · 博士，早上好。我们从一件轻松的小事开始，今天也可以慢慢走稳。",
+    "life.day": "博士，今天留给自己的时间，也值得记下来呀。",
+    "life.week": "这一周辛苦了。博士，我们一起选一件下周还想做的事吧。",
+    "life.period": "博士，这些日子里，有哪些选择让您觉得安心呢？"
   },
   "dialect": {}
 }

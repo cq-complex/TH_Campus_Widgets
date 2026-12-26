@@ -79,7 +79,10 @@
     "pomodoro.break_done": "休息够了就择一项继续，急事也值得静下来做。",
     "sleep.schedule_has_classes": "你且对照最早一节备好东西，夜里的剩余时间留给自己。",
     "sleep.schedule_no_classes": "课表没有催你早起。就让事情安静片刻，醒了再说。",
-    "routine.wake_greeting": "{time} · 清晨宜从容。把早饭吃完，再把今天要照料的人和事列出来。"
+    "routine.wake_greeting": "{time} · 清晨宜从容。把早饭吃完，再把今天要照料的人和事列出来。",
+    "life.day": "今日的记录整理好了，您请过目。",
+    "life.week": "这一周的安排，哪些可以交给别人分担？",
+    "life.period": "翻看旧档的时候，也请您挑些轻松的事回想。"
   },
   "dialect": {}
 }

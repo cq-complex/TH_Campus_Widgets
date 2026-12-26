@@ -22,6 +22,7 @@
 | 时间轴 | calendar_schedule.schedule_range、event_occurrences、timeline_lanes | window.timeline_schedule / open_timeline_entry、timeline_dialog、浮窗 |
 | 睡眠、梦境与作息 | sleep_store、sleep_analysis、dreams、routine、widgets | sleep_page、dream_page、作息设置与提示 |
 | 饮食、运动、情绪 | nutrition、activity、mood | 同名 *_page 模块、规划输入、统计与导出 |
+| 生活分析 | life_stats 按日读取各业务源，life_goals 记录已生效的目标，life_report 生成脱敏快照 | life_page、life_charts、规划预览与单桌宠回应 |
 | 额度 | quota 处理 ChatGPT，antigravity_quota 处理 Google Antigravity CLI，online_quota 处理在线提供商，credentials 管凭据 | widgets、settings_dialog、countdown、pet_notices |
 | 数据生命周期 | data、retention、profile、data_reset | recycle_dialog、reset_dialog |
 | 主题与轮换 | theme_engine、theme_engine/migration、theme_rotation | theme_dialog、theme_rotation_dialog、interface_copy，见 [主题指南](THEME_GUIDE.md) |
@@ -31,4 +32,4 @@
 
 - 事件缺提醒时，从编辑器输出及 `clean_record` 查起，核对 `Store.events` 中的 due、repeat、提前量与优先级。`delete_due_events` 可推进循环并提供最终通知，`claim_reminders` 做去重。继续检查 `check_pet_notices`、`update_countdowns`、全屏过滤、`notify`。已领取与实际弹窗是两个观察点，禁止为重试而清空真实去重表。
 - 修改计划时，`planning_context.fixed_constraints` 整合固定安排，`PlanTask`、`Constraint` 进入 `build_plan`。预览 `PlanBlock` 和 `Unscheduled`，确认后才存。核对时间轴、锁定块、已完成块、撤销和实际专注记录。备考另由 `calculate_review` 预览、`save_review` 写入待办，保留共用番茄钟。
-- 新增统计时，先看 `sleep_summary`、`daily_sleep_totals`、`dreams.report`、`nutrition.known_totals`、`daily_activity`、`mood.summarize` 以及计划执行记录。按日期口径聚合，过滤禁用模块与隐私内容。未来规划见 [路线图](../ROADMAP.md)，不要据此提前写新功能。
+- 新增统计时，先看 `sleep_summary`、`daily_sleep_totals`、`dreams.report`、`nutrition.known_totals`、`daily_activity`、`mood.summarize` 以及计划执行记录。按日期口径聚合，过滤禁用模块与隐私内容。生活报告只在打开、切换范围或手动刷新时汇总。展示和导出在筛选完成后共用 snapshot。未来规划见 [路线图](../ROADMAP.md)，不要据此提前写新功能。

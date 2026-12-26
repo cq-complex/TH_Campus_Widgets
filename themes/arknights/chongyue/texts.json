@@ -83,7 +83,10 @@
     "pomodoro.break_done": "气息已匀，择下一式重立起手。",
     "sleep.schedule_has_classes": "先明第一节的时辰，整束书具，再安心调息入睡。",
     "sleep.schedule_no_classes": "这一日课表清静。晨起不急练新式，先让心息养足。",
-    "routine.wake_greeting": "{time} · 早安。先舒肩调息，站稳之后再起今日第一式。"
+    "routine.wake_greeting": "{time} · 早安。先舒肩调息，站稳之后再起今日第一式。",
+    "life.day": "今日收势，静下来想一想。",
+    "life.week": "习练七日，哪一步走得最稳？",
+    "life.period": "招式有变，呼吸亦然。回顾一程，再定步子。"
   },
   "dialect": {
     "mood.check": "这哈心里头么样咧？",
@@ -158,6 +161,9 @@
     "pomodoro.break_done": "歇好了就起手，下一式慢慢来，莫慌。",
     "sleep.schedule_has_classes": "先把第一节的时辰看清白，书收好就歇撒。",
     "sleep.schedule_no_classes": "没课咧，莫忙着起个大早，先把觉睡够。",
-    "routine.wake_greeting": "{time} · 起来把肩松一哈撒，先过个早，再起今日第一式。"
+    "routine.wake_greeting": "{time} · 起来把肩松一哈撒，先过个早，再起今日第一式。",
+    "life.day": "今朝练到这里，歇哈子再讲。",
+    "life.week": "这一个星期，哪一步走得最扎实咧？",
+    "life.period": "莫慌，站稳了再看，这一路蛮有些讲究。"
   }
 }

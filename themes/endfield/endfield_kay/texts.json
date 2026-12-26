@@ -79,7 +79,10 @@
     "pomodoro.break_done": "小刻的补给吃完啦。管理员来选新的任务吧！",
     "sleep.schedule_has_classes": "管理员，小刻找到第一站教室啦！把要用的塞进包里就能睡了。",
     "sleep.schedule_no_classes": "管理员，没有课堂任务要先做！小刻可以带你一起去歇着。",
-    "routine.wake_greeting": "{time} · 管理员醒啦！小刻把清晨第一项写成了吃早餐，做完我们再找下一项。"
+    "routine.wake_greeting": "{time} · 管理员醒啦！小刻把清晨第一项写成了吃早餐，做完我们再找下一项。",
+    "life.day": "管理员，今天小刻也想听好玩的事！",
+    "life.week": "这七天里，哪一天最适合出去玩呀？",
+    "life.period": "一起走了这么久，小刻还记得路上的香味！"
   },
   "dialect": {}
 }

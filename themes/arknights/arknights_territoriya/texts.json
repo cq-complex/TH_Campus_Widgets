@@ -79,7 +79,10 @@
     "pomodoro.break_done": "纸页已经整理好，可以从下一条可核实的记录开始。",
     "sleep.schedule_has_classes": "把最早到场的日期和地点记在日历首行，便可封笔。",
     "sleep.schedule_no_classes": "这日的课程栏未见登记。可将它留作一段不必赶时刻的时间。",
-    "routine.wake_greeting": "{time} · 晨间记录开始。日期已对齐，从第一项可以核实的安排起笔。"
+    "routine.wake_greeting": "{time} · 晨间记录开始。日期已对齐，从第一项可以核实的安排起笔。",
+    "life.day": "今日所至，留下一处标记。",
+    "life.week": "一周的疆界，在你的笔下慢慢清晰。",
+    "life.period": "回望两段旅途，哪里是你愿意停留的地方？"
   },
   "dialect": {}
 }

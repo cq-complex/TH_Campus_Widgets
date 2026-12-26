@@ -83,7 +83,10 @@
     "pomodoro.break_done": "歇够就回来，先把下一盘要用的料摆好。",
     "sleep.schedule_has_classes": "第一节几时开锅先看明白，书放齐了就收灶。",
     "sleep.schedule_no_classes": "课表没开单，锅可以先盖上。醒了再想吃点什么。",
-    "routine.wake_greeting": "{time} · 灶还没开呢。先喝口水，再想今天第一锅煮点什么。"
+    "routine.wake_greeting": "{time} · 灶还没开呢。先喝口水，再想今天第一锅煮点什么。",
+    "life.day": "今天这桌菜，哪一味合你心意？",
+    "life.week": "这一周的菜谱翻一翻，下周想换个什么口味？",
+    "life.period": "时令换了，口味也会变。咱再商量个新菜单。"
   },
   "dialect": {
     "mood.check": "今儿个心里头觉着咋样？",
@@ -158,6 +161,9 @@
     "pomodoro.break_done": "歇够就回来，下一盘的料先摆上。",
     "sleep.schedule_has_classes": "头一节几点开张先瞅明白，书拾掇齐就收灶。",
     "sleep.schedule_no_classes": "课表没单子，俺看你先睡个全还觉吧。",
-    "routine.wake_greeting": "{time} · 天亮喽，起来喝口水，俺等您醒明白了再开灶。"
+    "routine.wake_greeting": "{time} · 天亮喽，起来喝口水，俺等您醒明白了再开灶。",
+    "life.day": "今儿个的菜咋样？坐下拉拉呱儿。",
+    "life.week": "这礼拜有啥吃着得劲的，咱记下来。",
+    "life.period": "甭忙活，前后的菜谱咱一块儿瞧瞧。"
   }
 }

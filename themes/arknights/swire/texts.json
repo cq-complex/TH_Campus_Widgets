@@ -79,7 +79,10 @@
     "pomodoro.break_done": "歇够了吗？把下一件摆到最前面，我再开钟。",
     "sleep.schedule_has_classes": "把首单上课时间确认好，书包装齐！这会儿可以打卡下班了。",
     "sleep.schedule_no_classes": "课表没单子，今晚不准给自己偷偷加班，早点睡。",
-    "routine.wake_greeting": "{time} · 早班可以开单啦！不过先吃早餐，这条比后面那些单子都优先。"
+    "routine.wake_greeting": "{time} · 早班可以开单啦！不过先吃早餐，这条比后面那些单子都优先。",
+    "life.day": "今天的账理完了？也给自己算点闲暇！",
+    "life.week": "本周例行盘点，下周想把时间花在哪儿？",
+    "life.period": "两本账都摆好了，这笔时间预算你自己定！"
   },
   "dialect": {
     "mood.check": "喂，今日過成點呀？",
@@ -181,6 +184,9 @@
     "pomodoro.break_done": "返嚟啦！先揀好下一單，我再幫你開鐘。",
     "sleep.schedule_has_classes": "第一堂幾點記好未？執好書包，而家就打卡收工！",
     "sleep.schedule_no_classes": "課表冇單呀！唔使偷偷加班，熄燈瞓覺啦。",
-    "routine.wake_greeting": "{time} · 早晨！早餐要排第一單，食完先幫你開工。"
+    "routine.wake_greeting": "{time} · 早晨！早餐要排第一單，食完先幫你開工。",
+    "life.day": "今日盘数搞掂未？记得留啲时间畀自己呀！",
+    "life.week": "呢个礼拜埋单喇，下星期想点过？",
+    "life.period": "两本簿摆齐晒，啲时间点使由你话事！"
   }
 }

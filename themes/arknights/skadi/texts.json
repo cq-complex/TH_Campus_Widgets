@@ -79,7 +79,10 @@
     "pomodoro.break_done": "潮声小了。下一趟走哪条路，你想好了就起身。",
     "sleep.schedule_has_classes": "先认好最早要走的那段路，把东西收拢，夜里别再来回走。",
     "sleep.schedule_no_classes": "课表没安排上岸的时刻。随潮声歇一阵，再去想下一站。",
-    "routine.wake_greeting": "{time} · 晨潮退了一些。站稳、听清远处，再决定今天上岸后走哪条路。"
+    "routine.wake_greeting": "{time} · 晨潮退了一些。站稳、听清远处，再决定今天上岸后走哪条路。",
+    "life.day": "今天的潮声，你听见了吗？",
+    "life.week": "这周的航程里，有想多停一夜的地方吗？",
+    "life.period": "潮水来过又退去，岸边还有我们走过的痕迹。"
   },
   "dialect": {}
 }

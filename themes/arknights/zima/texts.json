@@ -79,7 +79,10 @@
     "pomodoro.break_done": "铃响了。下一段做什么，由你自己拍板。",
     "sleep.schedule_has_classes": "把最早那节看准了就关灯，别在睡前把整天的事都扛上。",
     "sleep.schedule_no_classes": "没课，那就睡吧。明早几点起，你自己说了算。",
-    "routine.wake_greeting": "{time} · 铃响了，先离开被窝。早饭要吃，别连清单都还没见就急着干活。"
+    "routine.wake_greeting": "{time} · 铃响了，先离开被窝。早饭要吃，别连清单都还没见就急着干活。",
+    "life.day": "今天干了什么，你自己最有数。",
+    "life.week": "这周先到这儿。下周别什么都往身上揽。",
+    "life.period": "旧账放这儿。往后怎么走，你说了算。"
   },
   "dialect": {}
 }

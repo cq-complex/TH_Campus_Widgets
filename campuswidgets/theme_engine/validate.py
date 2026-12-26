@@ -56,6 +56,10 @@ PERSONAL.update(("sleep.schedule_has_classes", "sleep.schedule_no_classes"))
 PERSONAL.add("routine.wake_greeting")
 PERSONAL.add("routine.sleep_shortfall")
 PERSONAL.update(SLEEP_ANALYSIS_KEYS)
+LIFE_KEYS = {"life.day", "life.week", "life.period"}
+FIELDS.update({key: frozenset() for key in LIFE_KEYS})
+REQUIRED.update(LIFE_KEYS)
+PERSONAL.update(LIFE_KEYS)
 MOOD_KEYS = {"mood.saved", "mood.journal", "mood.check", "mood.rest"}
 FIELDS.update({key: frozenset() for key in MOOD_KEYS})
 REQUIRED.update(MOOD_KEYS)

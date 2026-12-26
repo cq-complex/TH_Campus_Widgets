@@ -82,7 +82,10 @@
     "pomodoro.break_done": "下一轮可开始，先复核你准备接手的那一项。",
     "sleep.schedule_has_classes": "核实首个到场时段，材料集中放置，余事留待休息后处理。",
     "sleep.schedule_no_classes": "课程表可以封存一日。休息完成前无须重新排布它。",
-    "routine.wake_greeting": "{time} · 晨间记录开放。请确认身体状态和首项任务，准备好再签收。"
+    "routine.wake_greeting": "{time} · 晨间记录开放。请确认身体状态和首项任务，准备好再签收。",
+    "life.day": "今日的事，愿意挑一件与我谈谈吗？",
+    "life.week": "一周的忙碌过后，给自己一段安静的时间吧。",
+    "life.period": "有些变化值得等待，我们可以多看几页。"
   },
   "dialect": {}
 }

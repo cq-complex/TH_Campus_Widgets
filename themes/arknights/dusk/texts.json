@@ -82,7 +82,10 @@
     "pomodoro.break_done": "墨色定了。倘若还想画，另起一笔。",
     "sleep.schedule_has_classes": "只在第一节旁落一笔作记，别在睡前把整张课表描一遍。",
     "sleep.schedule_no_classes": "这一日留白即可。把笔搁下，醒来再决定要不要添一笔。",
-    "routine.wake_greeting": "{time} · 醒了？先看窗外的光，别急着把一整天空白都填掉。"
+    "routine.wake_greeting": "{time} · 醒了？先看窗外的光，别急着把一整天空白都填掉。",
+    "life.day": "今日这一幅，留些白也好。",
+    "life.week": "七日摊开，浓淡倒是看清了。",
+    "life.period": "卷子长得很，不急着题跋。先看你喜欢的那一笔。"
   },
   "dialect": {
     "mood.check": "倷今朝心情哪能？",
@@ -157,6 +160,9 @@
     "pomodoro.break_done": "墨色定哉，倷想好哉再落下一笔。",
     "sleep.schedule_has_classes": "倷先看清爽头一节个辰光，书放好就歇哉。",
     "sleep.schedule_no_classes": "搿日呒课，画留白，倷好好困一觉。",
-    "routine.wake_greeting": "{time} · 倷醒哉？先看看窗外头，搿张白纸过歇再落笔。"
+    "routine.wake_greeting": "{time} · 倷醒哉？先看看窗外头，搿张白纸过歇再落笔。",
+    "life.day": "今朝搿幅画，留点白蛮好个。",
+    "life.week": "一礼拜个画摊开来，侬自家看看。",
+    "life.period": "搿卷长得交关，慢慢看，勿要急。"
   }
 }

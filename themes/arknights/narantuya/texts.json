@@ -79,7 +79,10 @@
     "pomodoro.break_done": "快慢由你定，下一段先看清地形。",
     "sleep.schedule_has_classes": "看准第一个路标，收好要带的东西。今晚别省那一觉。",
     "sleep.schedule_no_classes": "从课表看不用抢跑。到背风处歇足了，再决定走哪条路。",
-    "routine.wake_greeting": "{time} · 天亮了。别一睁眼就抢跑，先看清今天的第一个路标。"
+    "routine.wake_greeting": "{time} · 天亮了。别一睁眼就抢跑，先看清今天的第一个路标。",
+    "life.day": "今天跑过的地方，还想再去一趟吗？",
+    "life.week": "这周的行程摊开，我来看看哪天适合出游！",
+    "life.period": "走过这么多路，下一段你想怎么走？"
   },
   "dialect": {}
 }

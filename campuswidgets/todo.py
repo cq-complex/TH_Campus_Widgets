@@ -130,8 +130,8 @@ class TodoStore:
                 )
                 self._archive_task(dict(task), [dict(row) for row in children], now or datetime.now())
 
-    def _archive_task(self, task, children, now):
-        self.archive("todo", task["title"], dict(record=task, children=children), now)
+    def _archive_task(self, task, children, now, *, automatic=False):
+        self.archive("todo", task["title"], dict(record=task, children=children, automatic=automatic), now)
         self.db.execute("DELETE FROM todos WHERE id = ?", (task["id"],))
 
     def recycle_completed(self, delay_seconds, now):
@@ -148,12 +148,12 @@ class TodoStore:
             for task in by_parent[None]:
                 children = by_parent[task["id"]]
                 if task["id"] in ready and all(child["id"] in ready for child in children):
-                    self._archive_task(task, children, now)
+                    self._archive_task(task, children, now, automatic=True)
                     archived = True
                 else:
                     for child in children:
                         if child["id"] in ready:
-                            self._archive_task(child, [], now)
+                            self._archive_task(child, [], now, automatic=True)
                             archived = True
             return archived
 

@@ -82,7 +82,10 @@
     "pomodoro.break_done": "风向变了就先看看，再挑下一条路走。",
     "sleep.schedule_has_classes": "认准最早要走的那段路，收好装备。别在夜里多绕一圈。",
     "sleep.schedule_no_classes": "没有课要追，收弓找处背风的地方，好好歇一回。",
-    "routine.wake_greeting": "{time} · 先把眼睛睁实，喝水。今天要走哪边，看看风再定。"
+    "routine.wake_greeting": "{time} · 先把眼睛睁实，喝水。今天要走哪边，看看风再定。",
+    "life.day": "今天的足迹还新。要看看吗？",
+    "life.week": "七天的路，哪些地方适合扎营，你记得吧？",
+    "life.period": "别只看最近那串脚印。退几步，看整条路。"
   },
   "dialect": {}
 }

@@ -104,7 +104,10 @@
     "sleep.analysis.irregular": "主人，作息有变化，看看哪天偏移较多。",
     "sleep.analysis.shortfall": "主人，总时长离目标还有些距离，小睡记全了吗？",
     "sleep.analysis.hrv_within": "主人，HRV 在个人范围内，结合感受一起看。",
-    "sleep.analysis.hrv_low": "主人，HRV 低于个人范围，先多看几晚的变化。"
+    "sleep.analysis.hrv_low": "主人，HRV 低于个人范围，先多看几晚的变化。",
+    "life.day": "今天的笔记收好啦，还有想补充的吗？",
+    "life.week": "这一周的见闻，哪件最想带去茶歇聊聊？",
+    "life.period": "翻开以前的笔记，和这一页对照着看吧。"
   },
   "dialect": {}
 }

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from .dream_page import DreamPage
 from .dreams import report, redact
 from .interface_copy import choose_file, message
+from .life_goals import remember_goal
 from .sleep_analysis import (
     BED_TIME, HRV_BASELINE, LONG, METRICS, RATINGS, SHORT, STAGES, awakening_intervals,
     analysis_single_voice, analysis_trend_voice, daily_sleep_totals, display_duration, duration_seconds, make_record, optional_number,
@@ -729,6 +730,8 @@ class SleepPage(QWidget):
         layout.addLayout(form)
         buttons(dialog, layout)
         if self.owner.exec_dialog(dialog):
+            with self.store.db:
+                remember_goal(self.store.db, "sleep", target.value())
             self.owner.settings.setValue("sleep/goal_minutes", target.value())
             self.owner.settings.setValue("sleep/pet_tips", pet_tips.isChecked())
             self.owner.widgets.configure(replace(options, bedtime=bed.time().toString("HH:mm:ss"),

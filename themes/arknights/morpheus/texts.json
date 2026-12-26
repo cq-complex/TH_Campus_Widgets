@@ -104,7 +104,10 @@
     "sleep.analysis.irregular": "睡下和醒来的路标来回挪了。翻到变动最大的那天看看你在忙什么。",
     "sleep.analysis.shortfall": "睡的总量离你画的线还差一点。白天那场小憩写进去了没？",
     "sleep.analysis.hrv_within": "今天这一页刚好记在你自己的 HRV 范围里。夹进同一叠，再看看接下来的几晚。",
-    "sleep.analysis.hrv_low": "这回的 HRV 落在自家范围下面。先用同一块表再记几晚，急着猜可容易猜错。"
+    "sleep.analysis.hrv_low": "这回的 HRV 落在自家范围下面。先用同一块表再记几晚，急着猜可容易猜错。",
+    "life.day": "今天的片刻，在合眼前轻轻收好吧。",
+    "life.week": "这一周的日子，像梦里的七扇门呢。",
+    "life.period": "回望时，清晰和朦胧的部分都可以留下。"
   },
   "dialect": {}
 }

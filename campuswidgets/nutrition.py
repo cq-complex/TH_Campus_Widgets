@@ -6,6 +6,8 @@ from statistics import correlation
 from uuid import UUID, uuid4
 import json
 
+from .life_goals import remember_goal
+
 MEALS = {"breakfast": "早餐", "lunch": "午餐", "dinner": "晚餐", "snack": "加餐", "other": "其他"}
 KINDS = {"meal": "饮食", "water": "饮用水", "drink": "其他饮品", "caffeine": "咖啡因"}
 NUTRIENTS = {"能量": "kcal", "蛋白质": "g", "碳水化合物": "g", "脂肪": "g", "膳食纤维": "g",
@@ -219,6 +221,7 @@ class NutritionStore:
     def set_config(self, config):
         config = clean_config(config)
         with self.transaction():
+            remember_goal(self.db, "water", config["water_goal"])
             self.db.execute("INSERT OR REPLACE INTO nutrition_config VALUES (1,?)", (json.dumps(config, ensure_ascii=False),))
 
     def export(self):

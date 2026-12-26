@@ -82,7 +82,10 @@
     "pomodoro.break_done": "休整完毕。确认下一项，再开计时。",
     "sleep.schedule_has_classes": "先查清第一节上课时间和教室，准备完毕就按时休息。",
     "sleep.schedule_no_classes": "课表无安排。先休息，醒后再确认其他事项。",
-    "routine.wake_greeting": "{time} · 早。先核对今天第一项安排，时间够就从容准备。"
+    "routine.wake_greeting": "{time} · 早。先核对今天第一项安排，时间够就从容准备。",
+    "life.day": "今日记录收好，余下的事列个先后。",
+    "life.week": "本周例会，先谈哪几项安排需要调整。",
+    "life.period": "把前后两份记录放在一起，细节别漏了。"
   },
   "dialect": {
     "mood.check": "交更之前問句，今日仲好嘛？",
@@ -181,6 +184,9 @@
     "pomodoro.break_done": "休整完喇，對清楚下一項再開鐘。",
     "sleep.schedule_has_classes": "先核對第一堂嘅時間同課室。執好書包就休息。",
     "sleep.schedule_no_classes": "課表冇堂。收埋日程，安心瞓。",
-    "routine.wake_greeting": "{time} · 早晨。飲啖水，對清楚今日第一項，執好先出門。"
+    "routine.wake_greeting": "{time} · 早晨。飲啖水，對清楚今日第一項，執好先出門。",
+    "life.day": "今日份记录齐未？睇清楚就收工。",
+    "life.week": "呢个礼拜有咩要跟进，逐样嚟。",
+    "life.period": "前后两份摆埋一齐睇，唔好漏咗细节。"
   }
 }

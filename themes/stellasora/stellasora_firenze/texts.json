@@ -79,7 +79,10 @@
     "pomodoro.break_done": "现在可以重开账页。先核对下一件事的条件。",
     "sleep.schedule_has_classes": "先核对第一项课堂委托的交付时间和地点，登记之后便停止营业。",
     "sleep.schedule_no_classes": "课表委托栏空白。关好账页，保留一段能真正休息的时间。",
-    "routine.wake_greeting": "{time} · 晨间账页已开。先登记体力补给，再处理第一笔需要交付的事项。"
+    "routine.wake_greeting": "{time} · 晨间账页已开。先登记体力补给，再处理第一笔需要交付的事项。",
+    "life.day": "今日的安排，有让你心满意足的部分吗？",
+    "life.week": "这一周忙完，何不挑个自在的下午？",
+    "life.period": "翻看过往的行程，也给下一程留点从容吧。"
   },
   "dialect": {}
 }

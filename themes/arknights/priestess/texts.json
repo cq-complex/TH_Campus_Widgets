@@ -84,7 +84,10 @@
     "pomodoro.break_done": "可以继续读取了，从最后一条确定的信息开始。",
     "sleep.schedule_has_classes": "将到场的最早时间记在索引上，其余页面不必今夜读完。",
     "sleep.schedule_no_classes": "此日没有课程记载。让这张空白页暂时保持原样。",
-    "routine.wake_greeting": "{time} · 新的日期已写入索引。醒来以后，先给这一天留下一条属于你的记录。"
+    "routine.wake_greeting": "{time} · 新的日期已写入索引。醒来以后，先给这一天留下一条属于你的记录。",
+    "life.day": "今天的片段，你希望我替你留住哪一个？",
+    "life.week": "七天的记忆折在一起，你想先打开哪一页？",
+    "life.period": "那些相隔很远的日子，也会有相似的回声。"
   },
   "dialect": {}
 }

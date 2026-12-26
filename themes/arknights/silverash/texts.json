@@ -83,7 +83,10 @@
     "pomodoro.break_done": "棋盘已备好。下一手先想清收益，再落子。",
     "sleep.schedule_has_classes": "先确定必须动身的时刻。凡能提前备好的，今晚到此为止。",
     "sleep.schedule_no_classes": "此日无需为课程调整起居。空出来的时段，由你支配。",
-    "routine.wake_greeting": "{time} · 新的一局开始了。用早餐的时间想清今天第一手，再坐回棋桌。"
+    "routine.wake_greeting": "{time} · 新的一局开始了。用早餐的时间想清今天第一手，再坐回棋桌。",
+    "life.day": "盟友，今日可有值得再议的安排？",
+    "life.week": "这一周的得失，喝完这杯茶再谈也不迟。",
+    "life.period": "盟友，且看长线。眼下的起伏，未必会一直延续。"
   },
   "dialect": {}
 }

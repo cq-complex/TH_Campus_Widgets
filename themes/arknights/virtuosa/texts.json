@@ -79,7 +79,10 @@
     "pomodoro.break_done": "休止结束。等你选好下一段，再落第一个音。",
     "sleep.schedule_has_classes": "先记住第一节的起拍，余下的音节留到清晨。",
     "sleep.schedule_no_classes": "课表没有奏起一声，正好让夜色拥有完整的休止。",
-    "routine.wake_greeting": "{time} · 清晨有自己的起音。先听听当下的心绪，再决定今天的第一句从哪儿开始。"
+    "routine.wake_greeting": "{time} · 清晨有自己的起音。先听听当下的心绪，再决定今天的第一句从哪儿开始。",
+    "life.day": "今天这一小节，你听见了什么？",
+    "life.week": "一周的旋律，有时也需要休止符。",
+    "life.period": "重听前后的乐章，留意你喜欢的变化。"
   },
   "dialect": {}
 }

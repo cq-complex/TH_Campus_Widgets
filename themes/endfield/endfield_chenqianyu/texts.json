@@ -79,7 +79,10 @@
     "pomodoro.break_done": "准备起手？先松松肩，选一个要改的地方就够了。",
     "sleep.schedule_has_classes": "管理员，确认第一节在哪儿报到！书包整好之后，不许偷偷再加练。",
     "sleep.schedule_no_classes": "这天没有课堂列队。把剑放好，安心睡一觉再来找我吧。",
-    "routine.wake_greeting": "{time} · 管理员早！先松松肩，早餐吃完再练今天的第一个动作。"
+    "routine.wake_greeting": "{time} · 管理员早！先松松肩，早餐吃完再练今天的第一个动作。",
+    "life.day": "管理员，今天练完了，来复盘两招？",
+    "life.week": "这周哪招最顺手？下回咱们接着练！",
+    "life.period": "把开始时的步法再走一遍，看看有啥不同。"
   },
   "dialect": {}
 }

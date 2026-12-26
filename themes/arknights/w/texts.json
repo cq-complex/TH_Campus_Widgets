@@ -86,7 +86,10 @@
     "pomodoro.break_done": "时间到。下一轮先看你留的那张纸。",
     "sleep.schedule_has_classes": "第一节的地点别看错。把东西丢进包里，夜班就此收工。",
     "sleep.schedule_no_classes": "课表空着，正好不用跟闹钟较劲。快去睡，别临时找事。",
-    "routine.wake_greeting": "{time} · 闹钟没白响嘛。先吃点东西，免得第一件事还没做完人就没电了。"
+    "routine.wake_greeting": "{time} · 闹钟没白响嘛。先吃点东西，免得第一件事还没做完人就没电了。",
+    "life.day": "今天有没有什么意料之外的小惊喜？",
+    "life.week": "这周的计划里，哪一项最值得换掉？",
+    "life.period": "把这摞旧计划翻个面，看看自己想走哪边。"
   },
   "dialect": {}
 }

@@ -104,7 +104,10 @@
     "sleep.analysis.irregular": "手记里夹了张便条。作息有变化，看看哪天偏移较多。",
     "sleep.analysis.shortfall": "手记里夹了张便条。总时长离目标还有些距离，小睡记全了吗？",
     "sleep.analysis.hrv_within": "手记里夹了张便条。HRV 在个人范围内，结合感受一起看。",
-    "sleep.analysis.hrv_low": "手记里夹了张便条。HRV 低于个人范围，先多看几晚的变化。"
+    "sleep.analysis.hrv_low": "手记里夹了张便条。HRV 低于个人范围，先多看几晚的变化。",
+    "life.day": "今天的线索都在这里，先挑一条吧。",
+    "life.week": "七天的记录摊在桌上，哪一处最引你注意？",
+    "life.period": "两段经历碰巧相似，还得查明其他可能。"
   },
   "dialect": {}
 }

@@ -18,12 +18,13 @@
 | 睡眠与梦境 | sleep_journal、sleep_daily、dreams.sleep_id、wake_greetings | 按醒来日检查长短睡眠和每日评分。多条梦境与片段可关联同段睡眠。删除与恢复须保持关联 |
 | 饮食与运动 | nutrition_rows、nutrition_config、nutrition_notices、activities、activity_settings、activity_alerts | 保存当时食物数据、营养单位和来源，不用新食品库覆盖历史。估计值与未知值分开 |
 | 情绪 | mood_entries、mood_settings、mood_alerts | Windows 上 seal/unseal 使用当前用户 DPAPI，不能保证原始数据库跨账户可解密。非 Windows 的 JSON 路径不提供同等保护 |
+| 生活分析 | life_goals(kind, day, amount) 记录睡眠及运动分钟、饮用水 mL | 每日最后一次有效设置，同日同类导入冲突回滚。旧数据无历史目标时留空。待办自动回收用 automatic 标识，旧归档不推测来源 |
 | 回收 | recycle_bin、restored_event_deadlines | 检查恢复冲突、原有完成状态、自动回收等待期、已恢复的过期事件和彻底删除确认 |
 
 ## 导入、备份与变更
 
-- `Store.import_json` 接受 v1–4，课程和事件先校验及检查重复 ID，v3 起导入 timetable，v4 加入 countdown_days。可带 sleep、mood、activity 和 nutrition。事务中关联记录失败应整批回滚。检查各子模块专用导入规则。
+- `Store.import_json` 接受 v1–4，课程和事件先校验及检查重复 ID，v3 起导入 timetable，v4 加入 countdown_days。可带 sleep、mood、activity、nutrition 和 life_goals。事务中关联记录失败应整批回滚。检查各子模块专用导入规则。
 - `Store.export_json` 生成 v4 数据，未覆盖所有待办、专注、规划、回收站、INI 或媒体。完整迁移需另行核对这些数据。不要把业务 JSON 当作整机备份。SQLite 有 WAL 时不可只复制主文件，优先在隔离副本使用 SQLite 一致性备份。
 - `SleepStore.export` 包含原始梦境。面向分享的睡眠报告要按选择脱敏，默认不带正文与私人标签。主导出默认不含情绪，显式 include_mood 才含，隐藏项另由 include_hidden 控制。导出可能为明文。不要将梦境、私人情绪、密钥写进气泡、日志或 Git。
 - 修改表时同步检查初始化、旧表增列与默认值、读写校验、导入导出、回收恢复及新版档案保护。`PRAGMA user_version` 在这里还用于旧提醒单位识别，不可随程序版本随意递增。用临时旧库跑两次初始化，验证幂等、关联数、冲突与失败回滚。
-- 统计维持未知、未填写、明确否认、零值的区别。梦境回忆率及噩梦频率标明分母。HRV、评分、运动估算和设备睡眠阶段不作诊断或单独决定任务量。角色语气不能改变计算结果。
+- 生活分析的 HTML 与 JSON 报告仅用于查看，默认排除情绪、实际日期和逐日数据。不能替代备份。统计维持未知、未填写、明确否认、零值的区别。梦境回忆率及噩梦频率标明分母。HRV、评分、运动估算和设备睡眠阶段不作诊断或单独决定任务量。角色语气不能改变计算结果。

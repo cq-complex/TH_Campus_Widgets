@@ -82,7 +82,10 @@
     "pomodoro.break_done": "观众席安静了。下一幕由你决定从哪里开。",
     "sleep.schedule_has_classes": "下一场的开幕时间就在这里，别顺手在睡前给自己加戏。",
     "sleep.schedule_no_classes": "没有课堂排演！空出来的这一幕，可以留给梦里。",
-    "routine.wake_greeting": "{time} · 醒啦？晨场开幕就先看一眼剧本，别连主角要做什么都忘了。"
+    "routine.wake_greeting": "{time} · 醒啦？晨场开幕就先看一眼剧本，别连主角要做什么都忘了。",
+    "life.day": "哈，今天有哪一步出乎你的意料？",
+    "life.week": "整整一周，就没遇到点有意思的事？",
+    "life.period": "再回头看看，你最想打破的是哪条惯例？"
   },
   "dialect": {}
 }

@@ -83,7 +83,10 @@
     "pomodoro.break_done": "回到路线。先确认下一站。",
     "sleep.schedule_has_classes": "先对第一节的时间和教室。包收好，就睡。",
     "sleep.schedule_no_classes": "没课。先休息，其余醒了再排。",
-    "routine.wake_greeting": "{time} · 早。喝水，确认第一站。备齐再出门。"
+    "routine.wake_greeting": "{time} · 早。喝水，确认第一站。备齐再出门。",
+    "life.day": "今天的路线，挑一段回看就行。",
+    "life.week": "这周走了不少路。下周留个空档。",
+    "life.period": "把两条路线放在一起。下一程，你来选。"
   },
   "dialect": {}
 }

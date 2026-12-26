@@ -83,7 +83,10 @@
     "pomodoro.break_done": "可以展开下一卷了。先分清记载和推测。",
     "sleep.schedule_has_classes": "核查最早一份课业档案的时间与地点，再把册子归位。",
     "sleep.schedule_no_classes": "未找到课程条目。暂且封存这页，留待清醒后续写。",
-    "routine.wake_greeting": "{time} · 早安。把昨日的档案先留在架上，今天值得查的线索，从一条开始。"
+    "routine.wake_greeting": "{time} · 早安。把昨日的档案先留在架上，今天值得查的线索，从一条开始。",
+    "life.day": "今天的故事，想从哪一行开始读？",
+    "life.week": "七天的见闻，刚好够开一场小小的讲座。",
+    "life.period": "先把材料放在一起，博士。猜想还得留待验证。"
   },
   "dialect": {}
 }

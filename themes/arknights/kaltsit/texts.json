@@ -185,7 +185,10 @@
     "pomodoro.break_done": "检查状态，下一段只设一个目标。",
     "sleep.schedule_has_classes": "博士，核对第一节的时间和地点。其余准备可以留到醒来之后。",
     "sleep.schedule_no_classes": "课表空出了一天。请把这段空档用于恢复体力。",
-    "routine.wake_greeting": "{time} · 博士，先补充水分，再检查今天的安排。把体力留给真正需要处理的事。"
+    "routine.wake_greeting": "{time} · 博士，先补充水分，再检查今天的安排。把体力留给真正需要处理的事。",
+    "life.day": "博士，只看今天的记录，还不足以下结论。",
+    "life.week": "把这一周的记录按日期排开。空白的部分，仍然是未知。",
+    "life.period": "博士，比较两段生活前，先确认记录条件是否相同。"
   },
   "dialect": {}
 }

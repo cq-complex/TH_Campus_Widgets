@@ -2,6 +2,8 @@
 from collections import Counter
 from datetime import date, datetime, timedelta
 import json
+
+from .life_goals import remember_goal
 from math import isfinite
 from uuid import uuid4
 
@@ -94,6 +96,7 @@ class ActivityStore:
                 or not all(isinstance(x, str) for x in options["presets"])):
             raise ValueError("运动设置格式无效")
         with self.transaction():
+            remember_goal(self.db, "activity", options["goal"])
             self.db.execute("INSERT OR REPLACE INTO activity_settings VALUES(1,?)", (json.dumps(options),))
 
     def rows(self, first=date.min, last=date.max):

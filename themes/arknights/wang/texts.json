@@ -83,7 +83,10 @@
     "pomodoro.break_done": "休整已毕，先看清局面，再启下一手。",
     "sleep.schedule_has_classes": "请先看定头一手的时刻。其余变招，交由清醒时推演。",
     "sleep.schedule_no_classes": "这日没有课堂对局。可收棋安寝，留着心神醒来再用。",
-    "routine.wake_greeting": "{time} · 清晨第一手宜缓。先看一眼局面，再从最清楚的一处落子。"
+    "routine.wake_greeting": "{time} · 清晨第一手宜缓。先看一眼局面，再从最清楚的一处落子。",
+    "life.day": "今日落子已毕，留些工夫观局。",
+    "life.week": "这一周的棋，哪一步你还想再想想？",
+    "life.period": "观前后两局，同处与异处，皆可细看。"
   },
   "dialect": {
     "mood.check": "这阵子心里头安逸啵？",
@@ -158,6 +161,9 @@
     "pomodoro.break_done": "歇完哒，睇清下一步再落子。",
     "sleep.schedule_has_classes": "头一节几点开场，先看清咯一格，收齐就困。",
     "sleep.schedule_no_classes": "咯日冇课哒，棋子盖起，莫霸蛮熬。",
-    "routine.wake_greeting": "{time} · 醒哒？先莫霸蛮赶，早饭吃好再落头一手。"
+    "routine.wake_greeting": "{time} · 醒哒？先莫霸蛮赶，早饭吃好再落头一手。",
+    "life.day": "今朝这步棋落哒，坐下来歇一哈。",
+    "life.week": "这个礼拜有么子好棋？摆出来看咯。",
+    "life.period": "莫急噻，把两盘棋摆拢来，再看下一步。"
   }
 }

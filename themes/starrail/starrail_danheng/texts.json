@@ -79,7 +79,10 @@
     "pomodoro.break_done": "查阅可继续。上次停在标记页，从那里开始。",
     "sleep.schedule_has_classes": "第一节的时间及地点在表首。复核这两项之后，可以关闭智库。",
     "sleep.schedule_no_classes": "智库未列出课堂安排。将此日暂记为空，可按原作息休息。",
-    "routine.wake_greeting": "{time} · 早安。昨日记录已在智库，今天先确认要查的第一项。"
+    "routine.wake_greeting": "{time} · 早安。昨日记录已在智库，今天先确认要查的第一项。",
+    "life.day": "今日的见闻，可以补进智库了。",
+    "life.week": "这周的行程已整理。你想查阅哪一段？",
+    "life.period": "前后两份记录可互相参看。空缺处仍待补录。"
   },
   "dialect": {}
 }

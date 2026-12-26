@@ -79,7 +79,10 @@
     "pomodoro.break_done": "安静够久了呢。准备好时，从你最熟的一拍接上。",
     "sleep.schedule_has_classes": "先对好上第一节的拍点，再把书放到伸手可及的地方。歇息也有自己的节奏呀。",
     "sleep.schedule_no_classes": "课表没有要唱的段落呢。把耳边的声音放轻，给睡眠一拍。",
-    "routine.wake_greeting": "{time} · 早安。先轻轻哼一拍，等呼吸找到节奏，再开始今天的第一段。"
+    "routine.wake_greeting": "{time} · 早安。先轻轻哼一拍，等呼吸找到节奏，再开始今天的第一段。",
+    "life.day": "今天的记录，要和我一起看吗？",
+    "life.week": "一周的忙碌过后，你想把哪一天圈起来？",
+    "life.period": "看看前后的变化，有想重新安排的事吗？"
   },
   "dialect": {}
 }

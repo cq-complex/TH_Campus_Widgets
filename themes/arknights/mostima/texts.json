@@ -79,7 +79,10 @@
     "pomodoro.break_done": "时针继续往前，你决定下一小段借给什么。",
     "sleep.schedule_has_classes": "给第一节留好路上的时间。其余指针，可以暂时由我替你看着。",
     "sleep.schedule_no_classes": "这天没有课要同钟表约见。把空下来的时辰完整地留给自己。",
-    "routine.wake_greeting": "{time} · 我帮你把清晨这几分钟看住了。醒透以后，再决定把时间借给哪件事。"
+    "routine.wake_greeting": "{time} · 我帮你把清晨这几分钟看住了。醒透以后，再决定把时间借给哪件事。",
+    "life.day": "今天走得快还是慢？坐下来聊聊吧。",
+    "life.week": "一周这么快就过去了，想从哪天聊起？",
+    "life.period": "时钟往前走，我们偶尔也可以往回看看。"
   },
   "dialect": {}
 }

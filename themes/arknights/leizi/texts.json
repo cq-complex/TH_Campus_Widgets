@@ -79,7 +79,10 @@
     "pomodoro.break_done": "返回案前时，从尚未核实的一条起。",
     "sleep.schedule_has_classes": "先核准第一节的时间、地点。既已核清，今日可先收案。",
     "sleep.schedule_no_classes": "课表无待赴之课。收卷歇息，不必再审一轮。",
-    "routine.wake_greeting": "{time} · 早。请先确认当日首项安排。待思绪清楚，再逐件查阅。"
+    "routine.wake_greeting": "{time} · 早。请先确认当日首项安排。待思绪清楚，再逐件查阅。",
+    "life.day": "今日所录，先核实，再归档。",
+    "life.week": "本周案卷，未明之处仍须留白。",
+    "life.period": "两期材料可供参照，尚不足以定论。"
   },
   "dialect": {}
 }

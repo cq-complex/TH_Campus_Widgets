@@ -79,7 +79,10 @@
     "pomodoro.break_done": "整队前确认状态。可以承受的任务才排进下一段。",
     "sleep.schedule_has_classes": "确认第一节的到场要求，物品就位后便进入休整。",
     "sleep.schedule_no_classes": "课程无人值守也没关系。把休整排上，确保睡够。",
-    "routine.wake_greeting": "{time} · 晨间整备开始。先补给、整理要带的东西，再确认第一项任务。"
+    "routine.wake_greeting": "{time} · 晨间整备开始。先补给、整理要带的东西，再确认第一项任务。",
+    "life.day": "今天的行动记录，简要回顾就好。",
+    "life.week": "本周简报，先核对行动和休整的安排。",
+    "life.period": "拉长观察距离，再决定下一段行程的补给。"
   },
   "dialect": {}
 }

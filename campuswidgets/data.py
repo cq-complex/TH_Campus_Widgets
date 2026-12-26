@@ -17,6 +17,7 @@ from .todo import TodoStore
 from .sleep_store import SleepStore
 from .activity import ActivityStore
 from .mood import MoodStore
+from .life_goals import import_goals
 from .nutrition import NutritionStore, TYPES as NUTRITION_TYPES
 
 WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -221,6 +222,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS restored_event_deadlines (
                 event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, due TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS life_goals (
+                kind TEXT NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL,
+                PRIMARY KEY (kind, day)
+            );
             CREATE TABLE IF NOT EXISTS pomodoro_daily (
                 day TEXT NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('focus', 'break')),
                 milliseconds INTEGER NOT NULL CHECK (milliseconds >= 0),
@@ -318,6 +323,11 @@ class Store:
     def pomodoro_plan_block(self):
         row = self.db.execute("SELECT block_id FROM adaptive_pause WHERE id=1").fetchone()
         return row["block_id"] if row else None
+
+    def goal_history(self, key, last):
+        return [(date.fromisoformat(row[0]), row[1] / 60 if key == "sleep" else row[1])
+                for row in self.db.execute("SELECT day, amount FROM life_goals WHERE kind=? AND day<=? ORDER BY day DESC",
+                                           (key, last.isoformat()))]
 
     def pomodoro_totals(self, day):
         return dict(self.db.execute("SELECT phase, milliseconds FROM pomodoro_daily WHERE day = ?",
@@ -662,6 +672,8 @@ class Store:
                 self.sleep.import_data(payload["sleep"])
             if "mood" in payload:
                 self.mood.import_data(payload["mood"])
+            if "life_goals" in payload:
+                import_goals(self.db, payload["life_goals"])
             if "activity" in payload:
                 self.activity.import_data(payload["activity"])
             if "nutrition" in payload:
@@ -680,6 +692,9 @@ class Store:
             payload["sleep"] = sleep
         if include_mood:
             payload["mood"] = self.mood.export(private=True, include_hidden=include_hidden)
+        history = [dict(r) for r in self.db.execute("SELECT * FROM life_goals ORDER BY day,kind")]
+        if history:
+            payload["life_goals"] = history
         payload["activity"] = self.activity.export()
         payload["nutrition"] = self.nutrition.export()
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -79,7 +79,10 @@
     "pomodoro.break_done": "血条回来了。下一关想刷什么，挑一个就行。",
     "sleep.schedule_has_classes": "首个课堂任务的坐标已标记。把包配装好，就该离线了。",
     "sleep.schedule_no_classes": "任务栏没刷课程，别再开新副本了，关机睡觉正合适。",
-    "routine.wake_greeting": "{time} · 晨间存档加载完了。先补血条，别起床就开一屏困难任务。"
+    "routine.wake_greeting": "{time} · 晨间存档加载完了。先补血条，别起床就开一屏困难任务。",
+    "life.day": "今日存档，挑个片段回放？",
+    "life.week": "周目回顾来了，哪天的操作最满意？",
+    "life.period": "两个存档并排开，看看你换了什么打法。"
   },
   "dialect": {}
 }

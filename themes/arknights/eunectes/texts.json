@@ -79,7 +79,10 @@
     "pomodoro.break_done": "先听一下空转声，确认之后再挑下一处调试。",
     "sleep.schedule_has_classes": "第一节需要的东西先集中好，别等脚踩到门口才找工具。",
     "sleep.schedule_no_classes": "没有课催机器开工。人也该熄火一会儿，去休息。",
-    "routine.wake_greeting": "{time} · 早上好。机器启动要先听空转，你也喝点水、活动一下再开工。"
+    "routine.wake_greeting": "{time} · 早上好。机器启动要先听空转，你也喝点水、活动一下再开工。",
+    "life.day": "今天机器运转得怎样？你自己呢？",
+    "life.week": "这一周的工况记录，我们一起翻翻。",
+    "life.period": "把前后的图纸铺开，哪一处还要调校？"
   },
   "dialect": {}
 }

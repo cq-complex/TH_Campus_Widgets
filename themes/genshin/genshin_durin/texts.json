@@ -89,7 +89,10 @@
     "pomodoro.break_done": "你回来了吗？下一页我留着，等你选什么时候读。",
     "sleep.schedule_has_classes": "旅行者，第一节课像故事的第一行！看清地点，再夹上书签睡吧。",
     "sleep.schedule_no_classes": "这页没有课堂情节呢。旅行者，留一段给梦来编故事吧。",
-    "routine.wake_greeting": "{time} · 旅行者，天亮啦！新的故事从一小行开始，我们可以先把早餐写进去。"
+    "routine.wake_greeting": "{time} · 旅行者，天亮啦！新的故事从一小行开始，我们可以先把早餐写进去。",
+    "life.day": "今天的故事写到哪儿啦？我想听听。",
+    "life.week": "一周的旅行，有没有适合画进童话的风景？",
+    "life.period": "书页翻了这么多，下一章你想怎么写？"
   },
   "dialect": {}
 }

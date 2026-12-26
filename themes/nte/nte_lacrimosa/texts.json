@@ -79,7 +79,10 @@
     "pomodoro.break_done": "场记准备！下一镜要拍什么，你给我报个数吧。",
     "sleep.schedule_has_classes": "第一镜课堂几点开拍？确认那个地址，然后去睡，番茄酱醒了再找！",
     "sleep.schedule_no_classes": "课表没有开机通知。导演没喊你呢，放心把睡觉排进片酬。",
-    "routine.wake_greeting": "{time} · 早呀！第一镜是吃早餐，导演先别催，场记还在醒神呢。"
+    "routine.wake_greeting": "{time} · 早呀！第一镜是吃早餐，导演先别催，场记还在醒神呢。",
+    "life.day": "今日的尾音，请让它慢慢落下。",
+    "life.week": "七日的乐句里，哪处停顿最令你安心？",
+    "life.period": "再听一遍往日的回响吧，无须为它定调。"
   },
   "dialect": {}
 }

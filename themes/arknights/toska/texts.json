@@ -79,7 +79,10 @@
     "pomodoro.break_done": "暖过手再继续。下一段路，先认准落脚处。",
     "sleep.schedule_has_classes": "把第一节的去处确认好，书放门边，今晚就别再走动了。",
     "sleep.schedule_no_classes": "没有上课的路要走。回暖和的地方，慢慢睡下吧。",
-    "routine.wake_greeting": "{time} · 清晨有些凉，先把手暖过来。等鞋带系好，再去走下一段。"
+    "routine.wake_greeting": "{time} · 清晨有些凉，先把手暖过来。等鞋带系好，再去走下一段。",
+    "life.day": "今天的河面很静。坐一会儿吧。",
+    "life.week": "这周的日记里，有没有想再看的风景？",
+    "life.period": "冰层底下，河水一直在往前流呢。"
   },
   "dialect": {}
 }
