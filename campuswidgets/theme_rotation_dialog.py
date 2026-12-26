@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSpinBox, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .interface_copy import confirm, input_text, message
 from .retention import RETENTION_FIELDS, Retention
 from .theme_dialog import ThemeDialog
@@ -23,7 +24,7 @@ class ThemeRotationDialog(QDialog):
         row_container = QWidget()
         row = QHBoxLayout(row_container)
         row.setContentsMargins(0, 0, 0, 0)
-        self.saved_set = QComboBox()
+        self.saved_set = SearchChoice("随机主题套组")
         self.saved_set.activated.connect(self.load_set)
         row.addWidget(self.saved_set, 1)
         for title, callback in (("新建", self.new_set), ("保存套组", self.store_set), ("删除套组", self.delete_set)):

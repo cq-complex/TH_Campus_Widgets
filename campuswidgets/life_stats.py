@@ -1,11 +1,12 @@
 """Read-only, sparse daily observations. Only numbers and dates leave this module."""
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from calendar import monthrange
 from statistics import mean
 import json
 
+from .calendar_schedule import MAX_DAY_ENTRIES_PER_EVENT, event_occurrences
 from .mood import SCORES
 from .nutrition import TYPES, known_totals
 from .sleep_analysis import sleep_summary
@@ -13,7 +14,8 @@ from .sleep_analysis import sleep_summary
 DAY = timedelta(days=1)
 PERIODS = {"day": "日", "week": "周", "month": "月", "term": "学期", "year": "年", "custom": "自定义"}
 GROUPS = {"sleep": "睡眠与作息", "food": "饮食", "water": "饮水", "caffeine": "咖啡因",
-          "activity": "运动", "mood": "情绪与压力", "focus": "专注", "tasks": "待办", "plan": "日程"}
+          "activity": "运动", "mood": "情绪与压力", "focus": "专注", "tasks": "待办", "plan": "日程",
+          "campus": "校园安排"}
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,11 @@ METRICS = {
     "subtasks": Metric("tasks", "已完成子任务", "项", True),
     "due": Metric("tasks", "到期待办", "项", True),
     "on_time": Metric("tasks", "按时完成待办", "项", True),
+    "lessons": Metric("campus", "计划上课", "次", True),
+    "class_time": Metric("campus", "计划课内时间", "分钟", True),
+    "exams": Metric("campus", "考试与测验", "次", True),
+    "assignments": Metric("campus", "作业截止", "次", True),
+    "events": Metric("campus", "其他事件开始", "次", True),
     "planned": Metric("plan", "已保存安排", "项", True),
     "done": Metric("plan", "已执行安排", "项", True),
     "execution": Metric("plan", "日程执行率", "%"),
@@ -111,6 +118,7 @@ NOTES = {
     "mood": "自评只含可见记录。先按天取各项均值，再按有记录的天数平均。",
     "focus": "仅计已结算的有效番茄钟时长，不含暂停与正在计时的片段。",
     "tasks": "主任务和子任务分别按勾选日计数，到期和按时完成仅统计主任务。包含本版起自动回收且仍在回收站的记录，手动删除、已清空或恢复为未完成的不计。",
+    "campus": "按当前保留的课表与事件还原，非实际出勤。连堂算一次、只加课内分钟，重叠课程分别统计。重复事件按发生日统计，跨日只记开始日。空白不代表没有安排。",
     "plan": "按安排所属日统计，含尚未到点的已保存时段。执行率按完成标记，偏差为完成相对预计结束的分钟数。",
 }
 
@@ -118,7 +126,7 @@ NOTES = {
 def enabled_groups(store, *, focus_enabled=True):
     nutrition = store.nutrition.config()
     mood = store.mood.config()
-    enabled = {"sleep", "tasks", "plan"}
+    enabled = {"sleep", "tasks", "plan", "campus"}
     if focus_enabled:
         enabled.add("focus")
     if store.activity.config()["enabled"]:
@@ -243,26 +251,98 @@ def _tasks(store, report, first):
             report.add(day, key, value)
 
 
-def _plans(store, report, first, last):
+def _campus(store, report, first, last):
+    """Expand the current timetable without a query for each day or course."""
+    terms = {row["id"]: row for row in store.timetable.terms()}
+    ranges = {}
+    counts = defaultdict(lambda: defaultdict(int))
+    for key, term in terms.items():
+        start = date.fromisoformat(term["start_date"])
+        ranges[key] = (start, start + DAY * (term["week_count"]*7 - 1))
+
+    def minutes(slot):
+        a, b = (time.fromisoformat(v) for v in slot)
+        return (b.hour - a.hour)*60 + b.minute - a.minute
+
+    for course in store.timetable.records():
+        key = course["term_id"]
+        start, stop = ranges[key]
+        if stop < first or start > last:
+            continue
+        length = sum(map(minutes, terms[key]["periods"][course["first_period"]-1:course["last_period"]]))
+        for week in course["weeks"]:
+            day = start + DAY * (7*(week-1) + course["weekday"])
+            if first <= day <= last:
+                counts[day]["lessons"] += 1
+                counts[day]["class_time"] += length
+    # Legacy weekly classes only apply outside dated terms, matching the timeline.
+    for course in store.courses():
+        length = minutes((course["start"], course["end"]))
+        for offset in range((course["weekday"] - first.weekday()) % 7, report.period.length, 7):
+            day = first + DAY * offset
+            if not any(a <= day <= b for a, b in ranges.values()):
+                counts[day]["lessons"] += 1
+                counts[day]["class_time"] += length
+
+    start = datetime.combine(first, time.min)
+    end = datetime.combine(last, time.max)
+    dense = False
+    for event in store.events():
+        key = {"exam": "exams", "quiz": "exams", "assignment": "assignments"}.get(event["kind"], "events")
+        # The calendar iterator has a per-call guard. Continue from its sentinel date
+        # so a daily series is never silently truncated at 250 for an annual report.
+        cursor = start
+        seen = defaultdict(int)
+        while cursor < end:
+            for n, item in enumerate(event_occurrences(event, cursor, end, starts_only=True)):
+                day = item.start.date()
+                if seen[day] >= MAX_DAY_ENTRIES_PER_EVENT:
+                    dense = True
+                    cursor = datetime.combine(day, time.max)
+                    break
+                if n >= MAX_DAY_ENTRIES_PER_EVENT:
+                    cursor = item.start
+                    break
+                counts[day][key] += 1
+                seen[day] += 1
+            else:
+                break
+    if dense:
+        report.warnings.append(("campus", "存在高频重复事件，部分日期仅统计前 250 次。"))
+    for day, metrics in counts.items():
+        for key, value in metrics.items():
+            report.add(day, key, value)
+
+
+def daily_execution(store, first, last, *, focus=True, plan=True):
+    """Sparse daily totals shared by nutrition trends and life reports. At most two reads."""
+    result = defaultdict(dict)
+    bounds = (first.isoformat(), last.isoformat())
+    if focus:
+        for row in store.db.execute("SELECT day, phase, milliseconds FROM pomodoro_daily WHERE day BETWEEN ? AND ?",
+                                    bounds):
+            result[date.fromisoformat(row["day"])][row["phase"]] = row["milliseconds"] / 60000
+    if not plan:
+        return dict(result)
     daily = defaultdict(list)
-    for row in store.db.execute("""
-            SELECT b.day, b.kind, b.start, b.end, b.completed_at, SUM(f.milliseconds) AS ms
-            FROM adaptive_blocks b LEFT JOIN adaptive_focus f ON f.block_id=b.id
-            WHERE b.day BETWEEN ? AND ? GROUP BY b.id""", (first.isoformat(), last.isoformat())):
+    linked = ("(SELECT SUM(milliseconds) FROM adaptive_focus WHERE block_id=b.id)" if focus else "NULL")
+    for row in store.db.execute(f"""
+            SELECT b.day, b.kind, b.start, b.end, b.completed_at, {linked} AS ms
+            FROM adaptive_blocks b WHERE b.day BETWEEN ? AND ?""", bounds):
         daily[date.fromisoformat(row["day"])].append(row)
     for day, rows in daily.items():
         study = [r for r in rows if r["kind"] in ("study", "review")]
         delays = [(datetime.fromisoformat(r["completed_at"]) - datetime.fromisoformat(r["end"])).total_seconds()/60
                   for r in rows if r["completed_at"]]
-        report.add(day, "planned", len(rows))
-        report.add(day, "done", len(delays))
-        report.add(day, "execution", len(delays)*100 / len(rows))
-        report.add(day, "study", sum((datetime.fromisoformat(r["end"]) - datetime.fromisoformat(r["start"])).total_seconds()
-                                     for r in study) / 60)
-        if "focus" in report.groups and any(r["ms"] is not None for r in study):
-            report.add(day, "linked", sum(r["ms"] or 0 for r in study) / 60000)
+        point = result[day]
+        point.update(planned=len(rows), done=len(delays), execution=len(delays)*100 / len(rows))
+        point["study"] = sum((datetime.fromisoformat(r["end"]) - datetime.fromisoformat(r["start"])).total_seconds()
+                             for r in study) / 60
+        if any(r["ms"] is not None for r in study):
+            point["linked"] = sum(r["ms"] or 0 for r in study) / 60000
         if delays:
-            report.add(day, "delay", mean(delays))
+            point["delay"] = mean(delays)
+    return dict(result)
 
 
 def collect(store, period, groups=None, *, sleep_goal=480, bedtime=None, wake_time=None, focus_enabled=True):
@@ -272,7 +352,7 @@ def collect(store, period, groups=None, *, sleep_goal=480, bedtime=None, wake_ti
     selected = set(report.groups)
     first, last = period.first, period.last
     if "sleep" in selected:
-        sleep = sleep_summary(store.sleep.records(first=first, last=last), store.sleep.ratings(),
+        sleep = sleep_summary(store.sleep.records(first=first, last=last), store.sleep.ratings(first, last),
                               first, last, sleep_goal*60, bedtime=bedtime, wake_time=wake_time)
         for stamp, row in sleep["daily"].items():
             day = date.fromisoformat(stamp)
@@ -304,14 +384,15 @@ def collect(store, period, groups=None, *, sleep_goal=480, bedtime=None, wake_ti
             for day, row in points.items():
                 for key in SCORES:
                     report.add(day, key, row[key])
-    if "focus" in selected:
-        for row in store.db.execute("SELECT day, phase, milliseconds FROM pomodoro_daily WHERE day BETWEEN ? AND ?",
-                                    (first.isoformat(), last.isoformat())):
-            report.add(date.fromisoformat(row["day"]), row["phase"], row["milliseconds"] / 60000)
+    if "campus" in selected:
+        _campus(store, report, first, last)
     if "tasks" in selected:
         _tasks(store, report, first)
-    if "plan" in selected:
-        _plans(store, report, first, last)
+    if {"focus", "plan"} & selected:
+        execution = daily_execution(store, first, last, focus="focus" in selected, plan="plan" in selected)
+        for day, point in execution.items():
+            for key, value in point.items():
+                report.add(day, key, value)
     for key in GOALS:
         if key not in selected:
             continue

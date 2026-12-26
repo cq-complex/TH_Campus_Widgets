@@ -9,10 +9,11 @@ from time import monotonic
 
 from PySide6.QtCore import QDateTime
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateTimeEdit, QFormLayout, QHBoxLayout,
+    QAbstractItemView, QCheckBox, QDateTimeEdit, QFormLayout, QHBoxLayout,
     QLabel, QProgressBar, QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .activity import FIELDS, METRICS, normalize, span
 from .interface_copy import choose_file, confirm, message
 from .nutrition import TYPES, known_totals
@@ -28,7 +29,8 @@ class ActivityEditor(Editor):
     def __init__(self, page, row):
         super().__init__(page, "运动记录与计划")
         self.row = row
-        self.name = QComboBox(editable=True)
+        self.name = SearchChoice("运动项目")
+        self.name.setEditable(True)
         self.name.addItems(list(dict.fromkeys(SPORTS + page.store.config()["presets"]
                                               + [r["name"] for r in page.records])))
         self.name.setCurrentText(row.get("name", SPORTS[0]))

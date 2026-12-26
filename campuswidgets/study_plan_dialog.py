@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .adaptive_plan import ASSIGNMENT_PREFIX
 from .data import EXAM_KINDS, KINDS, WEEKDAYS
 from .interface_copy import confirm
@@ -39,7 +40,7 @@ class StudyLinkDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("关联专注任务")
         form = QFormLayout(self)
-        self.tasks = QComboBox()
+        self.tasks = SearchChoice("专注任务")
         self.tasks.setMinimumContentsLength(22)
         self.tasks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.tasks.addItem("不关联任务", None)
@@ -50,16 +51,27 @@ class StudyLinkDialog(QDialog):
             label = " · ".join(filter(None, (stamp, names.get(task["parent_id"]), task["title"])))
             self.tasks.addItem(label, task["id"])
             self.tasks.setItemData(self.tasks.count() - 1, label, Qt.ItemDataRole.ToolTipRole)
+        self.parents = {t["parent_id"] for t in rows if t["parent_id"]}
+        self.study_keys = {t["id"] for t in rows if t["starts_at"]}
+        names = {t["id"]: t["title"] for t in rows}
+        for t in rows:
+            if t["completed_at"] or t["starts_at"] or t["study_scope"]:
+                continue
+            title = " › ".join(filter(None, (names.get(t["parent_id"]), t["title"])))
+            day = (t["deadline_at"] or "")[:10]
+            self.tasks.addItem(" · ".join(filter(None, ("待办", title, day))), t["id"])
         for block in assignments:
             label = f"{block['start'][11:16]} · {block['title']}"
             self.tasks.addItem(label, ASSIGNMENT_PREFIX + block["id"])
             self.tasks.setItemData(self.tasks.count() - 1, label, Qt.ItemDataRole.ToolTipRole)
         self.tasks.setCurrentIndex(max(0, self.tasks.findData(selected)))
-        form.addRow("备考待办或今日作业安排", self.tasks)
+        form.addRow("待办或今日作业安排", self.tasks)
         if self.tasks.count() == 1:
-            form.addRow(QLabel("暂无可关联的备考时段或已保存的今日作业安排。"))
+            form.addRow(QLabel("暂无可关联的待办或已保存的今日作业安排。"))
         self.auto_complete = QCheckBox("专注自然结束后自动勾选此待办", checked=auto_complete if selected else True)
         self.update_auto_complete()
+        if selected and self.auto_complete.isEnabled():
+            self.auto_complete.setChecked(auto_complete)
         self.tasks.currentIndexChanged.connect(self.update_auto_complete)
         form.addRow(self.auto_complete)
         actions = QHBoxLayout()
@@ -74,7 +86,10 @@ class StudyLinkDialog(QDialog):
 
     def update_auto_complete(self):
         key = self.tasks.currentData()
-        self.auto_complete.setEnabled(bool(key and not key.startswith(ASSIGNMENT_PREFIX)))
+        single = bool(key and key not in self.parents and not key.startswith(ASSIGNMENT_PREFIX))
+        self.auto_complete.setEnabled(single)
+        self.auto_complete.setChecked(single and key in self.study_keys)
+        self.auto_complete.setToolTip("含子任务的父项需要手动确认完成。" if key in self.parents else "")
 
 
 class StudyPlanDialog(QDialog):
@@ -102,7 +117,7 @@ class StudyPlanDialog(QDialog):
         layout = QVBoxLayout(page)
         form = QFormLayout()
         layout.addLayout(form)
-        self.exam = QComboBox()
+        self.exam = SearchChoice("考试与课程测验")
         self.exam.setMinimumContentsLength(20)
         self.exam.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         catalog = self.store.timetable.catalog
@@ -232,7 +247,7 @@ class StudyPlanDialog(QDialog):
         page = QWidget()
         self.tabs.addTab(page, "已保存")
         layout = QVBoxLayout(page)
-        self.saved = QComboBox()
+        self.saved = SearchChoice("备考计划")
         self.saved.setAccessibleName("已保存的备考计划")
         self.saved.currentIndexChanged.connect(self.show_sessions)
         layout.addWidget(self.saved)
@@ -309,19 +324,38 @@ class StudyFocusDialog(QDialog):
     def __init__(self, owner, task, parent):
         super().__init__(parent)
         self.owner, self.task = owner, task
-        self.setWindowTitle("备考番茄钟预览")
+        self.setWindowTitle("备考番茄钟预览" if task["starts_at"] else "待办番茄钟预览")
         form = QFormLayout(self)
         label = QLabel(task["title"], textFormat=Qt.TextFormat.PlainText, wordWrap=True)
         form.addRow("待办", label)
-        planned_start = datetime.fromisoformat(task["starts_at"])
-        planned_end = datetime.fromisoformat(task["due_at"])
-        form.addRow("原计划", QLabel(f"{planned_start:%m-%d %H:%M} – {planned_end:%H:%M}"))
-        minutes = int((planned_end - planned_start).total_seconds() // 60)
+        if task["starts_at"]:
+            planned_start = datetime.fromisoformat(task["starts_at"])
+            planned_end = datetime.fromisoformat(task["due_at"])
+            form.addRow("原计划", QLabel(f"{planned_start:%m-%d %H:%M} – {planned_end:%H:%M}"))
+            minutes = int((planned_end - planned_start).total_seconds() // 60)
+        else:
+            minutes = owner.widgets.pomodoro.durations["focus"].value()
+            focused = owner.store.adaptive.task_focus_minutes().get(task["id"], 0)
+            estimate = task["estimate_minutes"]
+            if estimate:
+                form.addRow("已专注 / 预计", QLabel(f"{focused} / {estimate} 分钟"))
+                if focused < estimate:
+                    minutes = min(minutes, estimate - focused)
+                else:
+                    form.addRow(QLabel("已达到预计时长，可以继续专注或手动完成。"))
+            elif focused:
+                form.addRow("已专注", QLabel(f"{focused} 分钟"))
+            if task["deadline_at"]:
+                form.addRow("截止时间", QLabel(task["deadline_at"].replace("T", " ")))
         self.minutes = QSpinBox(minimum=1, maximum=180, value=minutes, suffix=" 分钟")
         form.addRow("本次专注", self.minutes)
         self.ends = QLabel()
         form.addRow("现在开始预计结束", self.ends)
-        self.auto_complete = QCheckBox("专注自然结束后自动勾选此待办", checked=True)
+        single = owner.store.todos.single_open_task(task["id"])
+        self.auto_complete = QCheckBox("专注自然结束后自动勾选此待办", checked=bool(single and task["starts_at"]))
+        self.auto_complete.setEnabled(single)
+        if not single and not task["completed_at"]:
+            form.addRow(QLabel("含子任务的父项需要手动确认完成。"))
         form.addRow(self.auto_complete)
         actions = QHBoxLayout()
         self.start = QPushButton("开始专注", autoDefault=False)

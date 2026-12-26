@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QTimeEdit, QToolTip, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .dream_page import DreamPage
 from .dreams import report, redact
 from .interface_copy import choose_file, message
@@ -396,7 +397,7 @@ class SleepPage(QWidget):
             filters.addWidget(widget)
         body.addLayout(filters)
         choices = QHBoxLayout()
-        self.trend_metric = QComboBox()
+        self.trend_metric = SearchChoice("睡眠趋势指标")
         for key, label in TREND:
             self.trend_metric.addItem(label, key)
         choices.addWidget(self.trend_metric, 1)

@@ -36,6 +36,21 @@ class LifeTests(unittest.TestCase):
     def food(self, kind, **extra):
         return self.store.nutrition.save(TYPES[0], dict(name="私人餐名", at=self.at.isoformat(), kind=kind, **extra))
 
+    def test_unsaved_edits_do_not_leak_between_stores(self):
+        from campuswidgets.nutrition import clean_config
+        other = self.new_db("other")
+        draft = self.store.nutrition.config()
+        copy = clean_config(draft)
+        draft["windows"]["breakfast"] = ("08:00", "09:00", 45)
+        draft["quick_water"].append(77)
+        draft["targets"]["能量"] = [None, 1]
+        self.store.activity.config()["presets"].append("临时项目")
+        for db in (self.store, other):
+            self.assertEqual(copy, db.nutrition.config())
+            self.assertNotIn("临时项目", db.activity.config()["presets"])
+        self.assertNotIn(77, copy["quick_water"])
+        self.assertNotEqual(copy["windows"], draft["windows"])
+
     def test_ranges(self):
         self.assertEqual(period_for("day", self.day).length, 1)
         self.assertEqual(period_for("month", self.day).length, 29)
@@ -94,7 +109,7 @@ class LifeTests(unittest.TestCase):
               patch.object(self.store.nutrition, "rows", side_effect=AssertionError),
               patch.object(self.store.mood, "summary", side_effect=AssertionError)):
             report = collect(self.store, self.span, focus_enabled=False)
-        self.assertEqual(set(report.groups), {"sleep", "tasks", "plan"})
+        self.assertEqual(set(report.groups), {"sleep", "tasks", "plan", "campus"})
         self.assertEqual(report.daily, {})
         self.store.nutrition.set_config(dict(enabled=False, water=True, caffeine=False))
         self.food("meal", caffeine=25)

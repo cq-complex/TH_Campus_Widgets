@@ -28,6 +28,7 @@ class AdaptiveStore:
                 block_id TEXT REFERENCES adaptive_blocks(id) ON DELETE CASCADE,
                 start TEXT NOT NULL, end TEXT NOT NULL, milliseconds INTEGER NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS adaptive_focus_block ON adaptive_focus(block_id);
             CREATE TABLE IF NOT EXISTS adaptive_pause (
                 id INTEGER PRIMARY KEY CHECK(id=1) REFERENCES pomodoro_pause(id) ON DELETE CASCADE,
                 block_id TEXT REFERENCES adaptive_blocks(id) ON DELETE CASCADE
@@ -171,8 +172,12 @@ class AdaptiveStore:
 
     def task_focus_minutes(self):
         return {key: ms // 60_000 for key, ms in self.db.execute("""
-            SELECT task_id, SUM(milliseconds) FROM adaptive_focus JOIN adaptive_blocks
-              ON adaptive_blocks.id = adaptive_focus.block_id WHERE task_id IS NOT NULL GROUP BY task_id
+            SELECT task_id, SUM(ms) FROM (
+                SELECT b.task_id, f.milliseconds AS ms FROM adaptive_focus f JOIN adaptive_blocks b
+                  ON b.id=f.block_id WHERE b.task_id IS NOT NULL
+                UNION ALL
+                SELECT id, manual_focus_ms FROM todos WHERE manual_focus_ms>0
+            ) GROUP BY task_id
         """)}
 
     def other_assignment_reservations(self, day, now):

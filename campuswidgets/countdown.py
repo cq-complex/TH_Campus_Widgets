@@ -372,6 +372,7 @@ class CountdownCard(QFrame):
     def set_colors(self, colors):
         self.colors = colors
         self.quota_rings.set_colors(colors)
+        self.quota_countdown.set_colors(colors)
         if self.pomodoro_controls is not None:
             self.pomodoro_progress.set_colors(colors)
             self.pomodoro_totals.set_colors(colors)
@@ -425,7 +426,8 @@ class CountdownCard(QFrame):
             self.balance_display.display(event.get("balance_display"))
             self.note.setText(event["quota_text"])
             self.note.show()
-            self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"])
+            self.quota_countdown.update_rows(event["quota_countdown"], event["quota_green"],
+                                             event.get("quota_periods", ()))
             self.quota_rings.update_values(event["quota_remaining"] if event.get("show_rings", True) else {})
             return
         self.quota_countdown.hide()
@@ -672,6 +674,34 @@ class BalanceDisplay(QWidget):
         self.progress.update_time(state["remaining"], state["total"], color if state["show_clock"] else "")
 
 
+class QuotaCycleBar(QProgressBar):
+    """A constant-scale clock. The green warning has its own, much shorter scale."""
+
+    def __init__(self, colors):
+        super().__init__(textVisible=False)
+        self.setFixedHeight(5)
+        self.set_colors(colors)
+        self.hide()
+
+    def set_colors(self, colors):
+        self.setStyleSheet(
+            "QProgressBar {background: " + colors["border"] + "; border: 0; border-radius: 2px;}"
+            "QProgressBar::chunk {background: " + colors["accent"] + "; border-radius: 2px;}"
+        )
+
+    def display(self, label, remaining, period, status):
+        # Unknown length, stale reset or a clock beyond the advertised cycle.
+        if not 0 <= remaining <= period <= 2_147_483_647 or not period or status == "等待刷新":
+            self.hide()
+            return
+        self.setRange(0, period)
+        self.setValue(remaining)
+        detail = status or f"剩余 {duration_text(remaining)}（{quota_percent(100 * remaining / period)}）"
+        self.setToolTip(f"{label}完整重置周期 {duration_text(period)} · {detail}")
+        self.setAccessibleName(self.toolTip())
+        self.show()
+
+
 class QuotaCountdownDisplay(QWidget):
     def __init__(self):
         super().__init__()
@@ -680,7 +710,14 @@ class QuotaCountdownDisplay(QWidget):
         layout.setContentsMargins(0, 1, 0, 1)
         layout.setSpacing(2)
 
-    def update_rows(self, clocks, green):
+        self.colors = theme_colors("blue", False)
+
+    def set_colors(self, colors):
+        self.colors = colors
+        for _, _, _, cycle in self.rows:
+            cycle.set_colors(colors)
+
+    def update_rows(self, clocks, green, periods=()):
         while len(self.rows) > len(clocks):
             for label in self.rows.pop():
                 self.layout().removeWidget(label)
@@ -693,11 +730,14 @@ class QuotaCountdownDisplay(QWidget):
             for label in (heading, digits):
                 label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
             progress = DeadlineProgress()
-            self.rows.append((heading, digits, progress))
+            cycle = QuotaCycleBar(self.colors)
+            self.rows.append((heading, digits, progress, cycle))
             self.layout().addWidget(heading)
             self.layout().addWidget(digits)
+            self.layout().addWidget(cycle)
             self.layout().addWidget(progress)
-        for (heading, digits, progress), (label, remaining, total, reset_status) in zip(self.rows, clocks):
+        for i, (label, remaining, total, reset_status) in enumerate(clocks):
+            heading, digits, progress, cycle = self.rows[i]
             color = green if 0 < remaining <= total else ""
             status = QUOTA_NOT_STARTED if reset_status == QUOTA_NOT_STARTED else "等待刷新" if reset_status else ""
             heading.setText(f"{label}重置倒计时" + (f" · {status}" if status else ""))
@@ -705,6 +745,7 @@ class QuotaCountdownDisplay(QWidget):
             style = f"color: {color};" if color else ""
             if style != digits.styleSheet():
                 digits.setStyleSheet(style)
+            cycle.display(label, remaining, periods[i] if i < len(periods) else 0, status)
             progress.update_time(remaining, total, color)
         self.setVisible(bool(clocks))
 

@@ -40,6 +40,7 @@ class WidgetOptions:
     deepseek_fun: bool = False
     deepseek_progress: bool = True
     deepseek_lead: int = 600
+    quota_cycle_progress: bool = True
     quota_pace_enabled: bool = True
     quota_pace_percent: int = 75
     quota_provider: str = DEFAULT_QUOTA_PROVIDER
@@ -226,7 +227,7 @@ class QuotaPanel(QGroupBox):
         level = max(quota_level(window.remaining) for window in reader.windows)
         leads = self.options.quota_leads()
         near = [window.label for window in reader.windows
-                if window.nearing_reset(now, leads.get(window.label, 0)) and window.remaining > 0]
+                if window.nearing_reset(now, leads.get(window.window_key, 0)) and window.remaining > 0]
         reset_note = ""
         if near and not reader.restricted:
             note = text(self.tone, "quota_reset")
@@ -234,7 +235,7 @@ class QuotaPanel(QGroupBox):
         pace = ""
         if self.options.quota_provider in ("codex", "antigravity") and self.options.quota_pace_enabled and not reader.restricted:
             slow = [w.label for w in reader.windows
-                    if w.ahead_of_pace(now, leads.get(w.label, 0), self.options.quota_pace_percent)]
+                    if w.ahead_of_pace(now, leads.get(w.window_key, 0), self.options.quota_pace_percent)]
             if slow:
                 pace = "、".join(slow) + "额度消耗偏快 · " + text(self.tone, "quota.pace")
         messages = tuple(text(self.tone, f"quota.{i}") for i in range(5))
@@ -253,10 +254,17 @@ class QuotaPanel(QGroupBox):
         leads = self.options.quota_leads()
         for window in self.reader.windows:
             if window.reset is not None:
-                rows.append((window.label, seconds_left(now, window.reset), leads.get(window.label, 0), now >= window.reset))
-            elif window.not_started and window.label in QUOTA_WINDOW_SECONDS:
-                rows.append((window.label, QUOTA_WINDOW_SECONDS[window.label], 0, QUOTA_NOT_STARTED))
+                rows.append((window.label, seconds_left(now, window.reset), leads.get(window.window_key, 0), now >= window.reset))
+            elif window.not_started and window.cycle_seconds:
+                rows.append((window.label, window.cycle_seconds, 0, QUOTA_NOT_STARTED))
         return rows
+
+    def quota_periods(self):
+        if not self.options.quota_cycle_progress:
+            return ()
+        # Same order as the clock rows, even if two API windows share a label.
+        return tuple(w.cycle_seconds for w in self.reader.windows
+                     if w.reset is not None or (w.not_started and w.cycle_seconds))
 
     def quota_remaining(self):
         return {window.label: window.remaining for window in self.reader.windows}
@@ -282,12 +290,13 @@ class QuotaPanel(QGroupBox):
         self.balance_display.display(self.balance_state(now))
         self.quota_rings.update_values({} if isinstance(self.reader, BalanceReader) else self.quota_remaining())
         self.quota_status.setText(self.quota_text(now, compact=True))
-        self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green)
+        self.quota_countdowns.update_rows(self.quota_countdown_rows(now), self.quota_green, self.quota_periods())
 
     def set_tone(self, tone, dark, colors):
         self.dark = dark
         self.tone = tone
         self.quota_rings.set_colors(colors)
+        self.quota_countdowns.set_colors(colors)
         self.quota_green = ACCENTS["green"].dark if dark else ACCENTS["green"].light
 
     def tick(self, now):
@@ -309,7 +318,8 @@ class QuotaPanel(QGroupBox):
         return dict(id=self.card_id, name=self.quota_title(), due="", quota_provider=self.options.quota_provider,
                     balance_display=self.balance_state(now), sort_due=self.sort_due(now),
                     quota_text=self.quota_text(now, compact=True), quota_green=self.quota_green,
-                    quota_countdown=self.quota_countdown_rows(now), quota_remaining=self.quota_remaining(),
+                    quota_countdown=self.quota_countdown_rows(now), quota_periods=self.quota_periods(),
+                    quota_remaining=self.quota_remaining(),
                     show_rings=not isinstance(self.reader, BalanceReader), quota_pending=self.reader.pending)
 
 

@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QWidget, QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QLineEdit, QComboBox,
     QPushButton, QCheckBox, QPlainTextEdit, QListWidget, QDialogButtonBox, QScrollArea,
 )
+from .search_choice import SearchChoice
 from .dreams import FIELDS, RECALL, TYPES, ANSWER, tokens
 
 
@@ -60,7 +61,7 @@ class DreamEditor(QDialog):
         self.body = QPlainTextEdit()
         self.body.setPlainText(self.parts[0])
         self.body.setMinimumHeight(145)
-        self.selector = QComboBox()
+        self.selector = SearchChoice("梦境片段")
         self.selector.currentIndexChanged.connect(self.switch)
         self.reload(0)
         form.addRow("正文 / 片段", self.selector)

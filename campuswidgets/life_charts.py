@@ -4,7 +4,7 @@ from datetime import timedelta
 from math import ceil
 from statistics import mean
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QToolTip, QWidget
 
@@ -31,11 +31,14 @@ def histogram(values):
 
 
 class LifeChart(QWidget):
+    day_selected = Signal(object)
+
     def __init__(self, owner):
         super().__init__()
         self.owner = owner
         self.report = None
         self.hits = []
+        self.dates = []
         self.setMouseTracking(True)
         self.setMinimumHeight(216)
         self.setAccessibleName("综合生活分析图")
@@ -44,22 +47,44 @@ class LifeChart(QWidget):
         self.report, self.reference = report, reference
         self.mode, self.key, self.other, self.lag = mode, key, other, lag
         self.hits.clear()
+        self.dates.clear()
         self.setMinimumHeight(max(216, self.fontMetrics().height()*11))
         self.update()
 
+    def nearby(self, pos):
+        return sorted(((pos-area.center()).manhattanLength(), -i) for i, (area, _) in enumerate(self.hits)
+                      if area.contains(pos))
+
     def mouseMoveEvent(self, event):
-        pos = event.position()
-        for area, tip in reversed(self.hits):
-            if area.contains(pos):
-                QToolTip.showText(event.globalPosition().toPoint(), tip, self)
-                return
-        QToolTip.hideText()
+        hits = self.nearby(event.position())
+        if hits:
+            tips = [self.hits[-idx][1] for _, idx in hits[:5]]
+            if len(hits) > 5:
+                tips.append(f"另外 {len(hits)-5} 项")
+            if self.dates and self.dates[-hits[0][1]]:
+                tips.append("双击打开最近数据点的当日回顾")
+            QToolTip.showText(event.globalPosition().toPoint(), "\n".join(tips), self)
+        else:
+            QToolTip.hideText()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.dates:
+            hits = self.nearby(event.position())
+            if hits:
+                day = self.dates[-hits[0][1]]
+                if day:
+                    QToolTip.hideText()
+                    self.day_selected.emit(day)
+                    event.accept()
+                    return
+        super().mouseDoubleClickEvent(event)
 
     def leaveEvent(self, event):
         QToolTip.hideText()
 
     def paintEvent(self, event):
         self.hits.clear()
+        self.dates.clear()
         colors = self.owner.colors
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -117,7 +142,8 @@ class LifeChart(QWidget):
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, number(low+(high-low)*i/2))
         return lambda v: area.bottom() - area.height()*(v-low)/(high-low)
 
-    def dot(self, p, point, title, color):
+    def dot(self, p, point, title, color, day):
+        self.dates.append(day)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(color)
         p.drawEllipse(point, 3.8, 3.8)
@@ -140,7 +166,7 @@ class LifeChart(QWidget):
                         pen.setStyle(Qt.PenStyle.DashLine)
                     p.setPen(pen)
                     p.drawLine(prev, pt)
-                self.dot(p, pt, f"{title} {day}　{number(v)} {METRICS[self.key].unit}", color)
+                self.dot(p, pt, f"{title} {day}　{number(v)} {METRICS[self.key].unit}", color, day)
                 prev, prev_day = pt, day
         if self.reference:
             self.captions(p, area, "第 1 天", f"第 {days} 天" if days > 1 else "")
@@ -192,6 +218,7 @@ class LifeChart(QWidget):
                 p.setBrush(QColor(blend(self.owner.colors["field"], self.primary.name(), .22+.78*shade)))
                 p.drawRoundedRect(cell, 2, 2)
                 dates = str(values[0][0]) if len(values) == 1 else f"{values[0][0]} 至 {values[-1][0]} · {len(values)} 日均值"
+                self.dates.append(values[0][0] if len(values) == 1 else None)
                 self.hits.append((cell, f"{dates}　{number(v)} {METRICS[self.key].unit}"))
         self.captions(p, area, f"每列 {stride} 周", "浅 → 深　空框缺测")
 
@@ -202,5 +229,5 @@ class LifeChart(QWidget):
         for day, x, y in points:
             f = (x-lo)/(hi-lo) if hi > lo else .5
             tip = f"{day}　{METRICS[self.key].title} {number(x)}\n{day + timedelta(days=self.lag)}　{METRICS[self.other].title} {number(y)}"
-            self.dot(p, QPointF(area.left() + area.width()*f, scale(y)), tip, self.primary)
+            self.dot(p, QPointF(area.left() + area.width()*f, scale(y)), tip, self.primary, day)
         self.captions(p, area, number(lo), number(hi))

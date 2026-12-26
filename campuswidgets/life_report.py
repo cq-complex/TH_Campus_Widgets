@@ -10,7 +10,8 @@ from .nutrition import associations
 LIMITS = ("仅统计有记录的日期，空白不按零计算。设备、估算方法与记录完整度可能不同。"
           "相关性不代表因果，不作诊断或学习能力评价。")
 PAIRS = (("caffeine", "night", 1), ("activity", "night", 1), ("sleep", "energy", 0),
-         ("stress", "study", 0), ("stress", "focus", 0), ("focus", "execution", 0))
+         ("class_time", "focus", 0), ("class_time", "sleep", 1),
+         ("activity", "fatigue", 0), ("water", "focus", 0), ("stress", "study", 0), ("stress", "focus", 0), ("focus", "execution", 0))
 
 
 def number(value):

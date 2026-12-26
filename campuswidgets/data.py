@@ -296,6 +296,11 @@ class Store:
                     self.db.execute("""INSERT INTO adaptive_focus (block_id, start, end, milliseconds)
                                        SELECT id, ?, ?, ? FROM adaptive_blocks WHERE id = ?""",
                                     (start, end, sum(portions.values()), key))
+                elif segment_phase == "focus" and len(link) > 1 and link[1]:
+                    # A scheduled block already contributes via adaptive_focus. Attribute
+                    # standalone time to the task at segment end, not the timer's next link.
+                    self.db.execute("UPDATE todos SET manual_focus_ms=manual_focus_ms+? WHERE id=?",
+                                    (sum(portions.values()), link[1]))
             if paused:
                 self.db.execute("INSERT OR REPLACE INTO pomodoro_pause VALUES (1, ?, ?)", (phase, paused))
                 if phase == "focus":

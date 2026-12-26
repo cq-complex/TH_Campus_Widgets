@@ -58,10 +58,11 @@ if ($p.ExitCode -ne 0) { throw "冒烟失败 $($p.ExitCode)" }
 | 课程与时间轴 | timetable、html_timetable、markdown_timetable、study_views | 跨周、午夜、当前节、短区间、重叠与跳转 |
 | 事件和计划 | data、event_options、adaptive、planning | 到期去重、提前关闭重复实例、跨日、无解、锁定与撤销 |
 | 待办与番茄钟 | todo、todo_clicks、study_views、planning、recycle | 父子快速连点、双窗口同步、暂停重启、跨日实际秒数 |
+| 跨模块联动 | integration、源码与打包冒烟 | 课程筛选与预填、课程分类变更、截止点、年度重复、当日回顾、长列表 ID、暂停换任务与回收恢复、年度查询次数 |
 | 生活分析 | life、源码及打包冒烟 | 空样本、跨日、目标迁移、任务回收、计划执行、关联配对、隐藏记录与预览脱敏、四种图表和无效范围 |
 | 健康 | sleep、dreams、nutrition、activity、mood | 同日多段、缺失与零值、隐私、旧数据导入、删除恢复 |
 | 显示及系统 | display、appearance、adaptive、profile、startup、data_reset | 小字号、深浅切换、不同 DPI 多屏、全屏恢复、普通权限、临时档案 |
-| 额度 | widgets、online_quota、antigravity_quota、multi_quota | 离线检查重试、并发、重置、原始满额与时间容差、小数和隐藏后停查。冒烟测试覆盖浮窗复选框联动及主界面和浮窗的单双环切换与居中 |
+| 额度 | widgets、online_quota、antigravity_quota、multi_quota | 离线检查整期与临近重置进度、多模型窗口、重试、并发、重置、原始满额与时间容差、小数和隐藏后停查。冒烟测试覆盖浮窗复选框联动及主界面和浮窗的单双环切换与居中 |
 | 主题与桌宠 | theme_engine、theme_rotation、pets、pet_store、pet_package | 空库、同名回退、损坏资源、安装回滚、不可再生缓存、微调、拖放与多实例 |
 
 ## 只改文档或维护脚本时

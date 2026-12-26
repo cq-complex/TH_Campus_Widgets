@@ -788,6 +788,20 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                     raise RuntimeError("Smoke test could not show both quota rings and reset progress bars")
                 if abs(first.x() - (rings.width() - last.x() - last.width())) > 1:
                     raise RuntimeError("Smoke test could not center the quota rings")
+                if [(row[3].value(), row[3].maximum(), row[3].isHidden()) for row in clocks.rows] != [
+                        (180, 18000, False), (7380, 604800, False)]:
+                    raise RuntimeError("The warning interval changed the full quota cycle scale")
+                early = quota_reset - timedelta(seconds=9000)
+                clocks.update_rows(codex.quota_countdown_rows(early), codex.quota_green, codex.quota_periods())
+                if (not clocks.rows[0][2].isHidden() or clocks.rows[0][3].value() != 9000
+                        or "50%" not in clocks.rows[0][3].toolTip()):
+                    raise RuntimeError("The full cycle did not show time remaining before the warning")
+                clocks.update_rows(codex.quota_countdown_rows(quota_urgent), codex.quota_green, ())
+                if not clocks.rows[0][3].isHidden() or clocks.rows[0][2].isHidden():
+                    raise RuntimeError("Disabling full cycle progress also disabled the warning")
+                clocks.update_rows(codex.quota_countdown_rows(quota_reset), codex.quota_green, codex.quota_periods())
+                if not clocks.rows[0][3].isHidden() or not clocks.rows[0][2].isHidden():
+                    raise RuntimeError("Stale progress remained after reset")
             both_windows = codex.reader.windows
             weekly_only = [QuotaWindow("每周", 99.99, quota_reset)]
             for windows in (weekly_only, [], both_windows[:1], both_windows):
@@ -1252,6 +1266,7 @@ def run_profile(app, folder, smoke=False, at_login=False, native_display=False, 
                 raise RuntimeError("Smoke test could not complete the interval using its end countdown")
             verify_planning_tools(app, window, store)
             verify_adaptive_planner(app, window, store)
+            verify_workflow_links(app, window, store)
             exit_now = datetime.now().replace(microsecond=0)
             store.save("events", dict(name="Exit smoke test", kind="personal",
                                       due=(exit_now + timedelta(minutes=5)).isoformat(timespec="seconds"),
@@ -2571,6 +2586,54 @@ def verify_adaptive_planner(app, window, store):
         store.todos.delete(task)
 
 
+def verify_workflow_links(app, window, store):
+    from PySide6.QtWidgets import QDialog
+    from unittest.mock import patch
+    from campuswidgets.search_choice import ChoiceDialog, SearchChoice
+    box = SearchChoice("搜索测试")
+    box.setParent(window)
+    for i in range(15):
+        box.addItem(f"项目 {i} / 分组 {i % 3}", i)
+    activated = []
+    box.activated.connect(activated.append)
+
+    def choose():
+        dialog = app.activeModalWidget()
+        if isinstance(dialog, ChoiceDialog):
+            dialog.search.setText("分组 14")
+            if dialog.ok.isEnabled():
+                dialog.ok.click()
+            else:
+                dialog.reject()
+        elif isinstance(dialog, QDialog):
+            dialog.reject()
+
+    QTimer.singleShot(0, choose)
+    box.showPopup()
+    if box.currentData() != 14 or activated != [14]:
+        raise RuntimeError("Search selection did not preserve the matching item's original ID")
+    box.deleteLater()
+    panel = window.widgets.pomodoro
+    panel.reset()
+    a, b = store.todos.add("First focus"), store.todos.add("Second focus")
+    with patch("campuswidgets.pomodoro.monotonic", return_value=100) as clock, patch(
+            "campuswidgets.pomodoro.wall_clock", return_value=datetime.now().timestamp()) as wall:
+        if not panel.start_focus(15, task=store.todos.get(a)):
+            raise RuntimeError("Direct task focus did not start")
+        clock.return_value += 60
+        wall.return_value += 60
+        if not panel.set_study_link(b, False):
+            raise RuntimeError("Could not relink an active session")
+        clock.return_value += 30
+        wall.return_value += 30
+        panel.toggle()
+        clock.return_value += 90
+        wall.return_value += 90
+        panel.reset()
+    if [store.todos.get(k)["manual_focus_ms"] for k in (a, b)] != [60000, 30000]:
+        raise RuntimeError("Task focus time included a pause or was charged to the wrong task")
+
+
 def verify_planning_tools(app, window, store):
     from PySide6.QtTest import QTest
     from campuswidgets.countdown_days import CountdownDayEditor
@@ -2611,8 +2674,32 @@ def verify_planning_tools(app, window, store):
     if (overview.category.currentData() != category["id"]
             or overview.table.rowCount() != 1 or overview.table.item(0, 1).text() != "习题课"):
         raise RuntimeError("Course overview did not display the current term's course classification")
+    from unittest.mock import patch
+    from campuswidgets.day_review import DayReview
+    overview.search.setText("absent keyword")
+    if overview.current() is not None:
+        raise RuntimeError("Filtered course is still selected")
+    overview.reset()
+    overview.week.setCurrentIndex(2)
+    overview.search.setText("Planning B A")
+    selected = overview.current()["id"]
+    prefilled = []
+
+    def inspect_assignment(dialog):
+        prefilled.append((dialog.submission.currentData(), dialog.location.text(), dialog.due.date().toPython()))
+        return False
+
+    with patch.object(window, "exec_dialog", side_effect=inspect_assignment):
+        overview.add_event("assignment")
+    overview.jump(0)
+    if prefilled != [(selected, "A", day + timedelta(days=7))] or overview.picked != (term, day + timedelta(days=7), selected):
+        raise RuntimeError("Course navigation and assignment prefill disagree")
     overview.close()
     overview.deleteLater()
+    review = DayReview(window, day, ["campus"])
+    if not review.metrics.rowCount() or not any(e.kind == "course" for e in review.entries):
+        raise RuntimeError("Day review did not connect class time and the course timeline")
+    review.deleteLater()
     sleep_now = datetime.combine(day, QTime(0, 0).toPython()) - timedelta(hours=1)
     _heading, _note, lessons = window.widgets.sleep_schedule(sleep_now, window.current_term())
     sleep_table = SleepCourseTable()

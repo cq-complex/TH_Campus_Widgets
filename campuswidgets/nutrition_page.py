@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .life_stats import daily_execution
+from .search_choice import SearchChoice
 from .interface_copy import choose_file, confirm, message
 from .nutrition import (BEVERAGES, FOOD_TYPES, KINDS, MEALS, NUTRIENTS, SOURCES, TYPES, associations, clean_food, intake,
                         known_totals, optional_number)
@@ -34,7 +36,7 @@ def button(layout, label, callback):
 
 
 def choice(values, current=None):
-    combo = QComboBox()
+    combo = SearchChoice("选择项目") if len(values) > 10 else QComboBox()
     for key, title in values.items():
         combo.addItem(title, key)
     combo.setCurrentIndex(max(0, combo.findData(current)))
@@ -575,6 +577,7 @@ class NutritionPage(QWidget):
             beginning, ending = time.fromisoformat(opens), time.fromisoformat(closes)
             meal_midpoints[meal] = (beginning.hour * 60 + beginning.minute + ending.hour * 60 + ending.minute) / 2
         plan_completed = plan_total = focus_minutes = 0
+        execution = daily_execution(self.owner.store, first, last, focus=self.owner.widgets.options.pomodoro_enabled)
         metric = self.metric_choice.currentData()
         meal_times = defaultdict(list)
         for offset in range((last - first).days + 1):
@@ -603,13 +606,13 @@ class NutritionPage(QWidget):
                     if "fatigue" in night:
                         timing_fatigue_pairs.append((gap, night["fatigue"]))
             values["睡眠"] = totals[key] / 3600 if key in totals else None
-            values["专注"] = self.owner.store.pomodoro_totals(day).get("focus", 0) / 60_000
-            plans = self.owner.store.adaptive.rows(day)
-            values["完成"] = sum(bool(row["completed_at"]) for row in plans) if plans else None
-            plan_completed += values["完成"] or 0
-            plan_total += len(plans)
-            focus_minutes += values["专注"]
-            points.append((key, values[metric], values["睡眠"], values["专注"], values["完成"], len(plans)))
+            point = execution.get(day, {})
+            values["专注"] = point.get("focus")
+            values["完成"] = point.get("done")
+            plan_completed += point.get("done", 0)
+            plan_total += point.get("planned", 0)
+            focus_minutes += point.get("focus", 0)
+            points.append((key, values[metric], values["睡眠"], values["专注"], values["完成"], point.get("planned")))
         self.chart.clearContents()
         self.chart.setRowCount(len(points))
         maximum = max((point[1] for point in points if point[1] is not None), default=0)
@@ -617,7 +620,7 @@ class NutritionPage(QWidget):
             self.chart.setItem(index, 0, QTableWidgetItem(day))
             self.chart.setItem(index, 1, QTableWidgetItem("无记录" if value is None else f"{value:.4g}"))
             self.chart.setItem(index, 2, QTableWidgetItem("—" if slept is None else f"{slept:.2f}"))
-            self.chart.setItem(index, 3, QTableWidgetItem(f"{focused:.1f}"))
+            self.chart.setItem(index, 3, QTableWidgetItem(f"{focused:.1f}" if focused is not None else "—"))
             self.chart.setItem(index, 4, QTableWidgetItem("—" if done is None else f"{done}/{planned}"))
             if value is not None:
                 bar = QProgressBar(maximum=100, value=round(value * 100 / maximum) if maximum else 0,
@@ -657,6 +660,8 @@ class NutritionPage(QWidget):
                 total = values[key]
                 relation = "低于" if lower is not None and total < lower else "高于" if upper is not None and total > upper else "处于"
                 summary.append(f"{name}已记录量{relation}个人参考范围。")
+        focus_text = f"{focus_minutes:.1f} 分钟" if any("focus" in p for p in execution.values()) else "无记录"
+        plan_text = f"{plan_completed}/{plan_total}" if plan_total else "无记录"
         summary.extend(("", "历史关联（仅用已记录的配对数据，相关性不能说明因果）",
                         "咖啡因已知量 / 当晚主睡眠：" + associations(caffeine_pairs),
                         "咖啡因已知量 / 醒后疲劳：" + associations(fatigue_pairs),
@@ -664,7 +669,7 @@ class NutritionPage(QWidget):
                         "末餐至主睡眠间隔 / 醒后疲劳：" + associations(timing_fatigue_pairs),
                         "三餐时间偏离窗口中点 / 当晚主睡眠：" + associations(regularity_pairs),
                         f"同期已记录睡眠 {display_duration(sum(totals.get(point[0], 0) for point in points))} · "
-                        f"番茄钟专注 {focus_minutes:.1f} 分钟 · 日程完成 {plan_completed}/{plan_total}",
+                        f"番茄钟专注 {focus_text} · 日程完成 {plan_text}",
                         "参考建议：观察多日规律，保持食物多样和日常饮水。可按自己的作息调整记录目标。"))
         if self.config["caffeine"]:
             summary.append(self.caffeine_guidance(datetime.now()))

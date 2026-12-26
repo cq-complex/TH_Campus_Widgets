@@ -13,7 +13,7 @@
 | 课表 | terms → term_courses.term_id，course_categories、term_course_metadata、term_attendance_weeks | 课程分类 ID 与具体课程 ID 分离。保留跨节、班次、周次与历史 courses。分类合并确认考试、待办及课程关联 |
 | 事件 | events、event_options.details、event_locations、event_auto_delete | 检查 due / end 和关联的 quiz_course_id。固定小测可用 dates 序列，不能展开成大量独立事件 |
 | 提醒与倒数日 | dispatched、event_countdowns、countdown_snapshots、event_completions、countdown_days | 循环实例用 id 和 due 区分。秒与旧分钟迁移见 _upgrade_reminder_units。日期倒数与事件闹钟是不同功能 |
-| 待办 | todos.id、parent_id、completed_at、course_id、exam_id | 父子级联删除前归档整个结构。保留排序、starts_at、due_at、deadline_at、预计分钟和可拆分性 |
+| 待办 | todos.id、parent_id、completed_at、course_id、exam_id、manual_focus_ms | 父子级联删除前归档整个结构。保留排序、starts_at、due_at、deadline_at、预计分钟和可拆分性 |
 | 规划与专注 | adaptive_blocks、adaptive_undo、adaptive_focus、adaptive_pause、adaptive_notices、pomodoro_daily、pomodoro_pause* | Store.planning_task 通过作业 ID 和到期时间核实归属。跨日分摊，暂停不计时，避免重复结算 |
 | 睡眠与梦境 | sleep_journal、sleep_daily、dreams.sleep_id、wake_greetings | 按醒来日检查长短睡眠和每日评分。多条梦境与片段可关联同段睡眠。删除与恢复须保持关联 |
 | 饮食与运动 | nutrition_rows、nutrition_config、nutrition_notices、activities、activity_settings、activity_alerts | 保存当时食物数据、营养单位和来源，不用新食品库覆盖历史。估计值与未知值分开 |
@@ -24,6 +24,8 @@
 ## 导入、备份与变更
 
 - `Store.import_json` 接受 v1–4，课程和事件先校验及检查重复 ID，v3 起导入 timetable，v4 加入 countdown_days。可带 sleep、mood、activity、nutrition 和 life_goals。事务中关联记录失败应整批回滚。检查各子模块专用导入规则。
+- 待办 manual_focus_ms 只累计直接关联的番茄钟专注毫秒，旧记录从 0 起算，不补造历史关联。规划安排内的专注仍以 adaptive_focus 为准。规划估算合并两路时间，日统计只读番茄钟记录，切换任务时按实际分段结算。回收恢复保留直接关联累计。
+- 校园安排只按计划课节与事件发生日计数，课间不计入课时。跨日区间按日期显示在时间轴，事件统计仅在开始日记一次。手动归档和自动回收不混计。
 - `Store.export_json` 生成 v4 数据，未覆盖所有待办、专注、规划、回收站、INI 或媒体。完整迁移需另行核对这些数据。不要把业务 JSON 当作整机备份。SQLite 有 WAL 时不可只复制主文件，优先在隔离副本使用 SQLite 一致性备份。
 - `SleepStore.export` 包含原始梦境。面向分享的睡眠报告要按选择脱敏，默认不带正文与私人标签。主导出默认不含情绪，显式 include_mood 才含，隐藏项另由 include_hidden 控制。导出可能为明文。不要将梦境、私人情绪、密钥写进气泡、日志或 Git。
 - 修改表时同步检查初始化、旧表增列与默认值、读写校验、导入导出、回收恢复及新版档案保护。`PRAGMA user_version` 在这里还用于旧提醒单位识别，不可随程序版本随意递增。用临时旧库跑两次初始化，验证幂等、关联数、冲突与失败回滚。

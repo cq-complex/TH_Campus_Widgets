@@ -20,6 +20,43 @@ QUOTA_VOICES = {key: tuple(text(key, f"quota.{i}") for i in range(5)) for key in
 QUOTA_RESET_VOICES = {key: text(key, "quota_reset") for key in TONES}
 
 class WidgetTests(unittest.TestCase):
+    def test_quota_cycle_order_and_unknown_windows(self):
+        from types import SimpleNamespace
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
+        now = datetime(2030, 1, 8, 9, 30)
+        reset = now + timedelta(minutes=12)
+        windows = parse_quota({"rateLimits": {
+            "primary": dict(usedPercent=60, windowDurationMins=90, resetsAt=reset.timestamp()),
+            "secondary": dict(usedPercent=30, resetsAt=reset.timestamp())}}, now)
+        windows.extend((QuotaWindow("每日", 30, reset), QuotaWindow("5 小时", 33, None),
+                        QuotaWindow("每周", 33, reset, provider="ZCode")))
+        panel = SimpleNamespace(reader=SimpleNamespace(windows=windows), options=WidgetOptions())
+        self.assertEqual(QuotaPanel.quota_periods(panel), (5400, 0, 86400, 604800))
+        self.assertEqual([r[1] for r in QuotaPanel.quota_countdown_rows(panel, now)], [720] * 4)
+        panel.options = WidgetOptions(quota_cycle_progress=False)
+        self.assertFalse(QuotaPanel.quota_periods(panel))
+
+    def test_antigravity_prefixed_cycles_and_unstarted(self):
+        from types import SimpleNamespace
+        from campuswidgets.widgets import WidgetOptions, QuotaPanel
+        from campuswidgets.quota import QUOTA_NOT_STARTED
+        now = datetime(2030, 1, 8, 9, 30)
+        reset = now + timedelta(minutes=2)
+        windows = [QuotaWindow("Claude · 每周", 100, None, True, "Antigravity"),
+                   QuotaWindow("Claude · 5 小时", 30, reset, provider="Antigravity")]
+        panel = SimpleNamespace(reader=SimpleNamespace(windows=windows), options=WidgetOptions(quota_color_short=150))
+        self.assertEqual(QuotaPanel.quota_periods(panel), (604800, 18000))
+        self.assertEqual(QuotaPanel.quota_countdown_rows(panel, now), [
+            ("Claude · 每周", 604800, 0, QUOTA_NOT_STARTED), ("Claude · 5 小时", 120, 150, False)])
+
+    def test_quota_cycle_setting_persists(self):
+        from campuswidgets.widgets import WidgetOptions
+        with TemporaryDirectory() as folder:
+            settings = QSettings(str(Path(folder, "prefs.ini")), QSettings.Format.IniFormat)
+            self.assertTrue(WidgetOptions.load(settings).quota_cycle_progress)
+            settings.setValue("widgets/quota_cycle_progress", False)
+            self.assertFalse(WidgetOptions.load(settings).quota_cycle_progress)
+
     def test_quota_pace(self):
         from types import SimpleNamespace
         from campuswidgets.widgets import WidgetOptions, QuotaPanel

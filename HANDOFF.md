@@ -16,13 +16,13 @@ git log -3 --oneline
 
 | 项目 | 最近确认的事实 |
 |---|---|
-| 主程序 | 0.26.0，生活有迹系列。参与开发的 Agent 为 Codex，本地 Verified，提交见 `latest_source_commit` |
-| 前一版 | 0.25.5 `d6b7c03`。0.25.2 至今仅本地交付。上次正式发行 v0.25.1，检查时本地 origin/main 为 `d224157` |
+| 主程序 | 0.26.1，生活有迹系列。参与开发的 Agent 为 Codex，本地 Verified，提交见 `latest_source_commit` |
+| 前一版 | 0.26.0 `d88cd62`。0.25.2 至今仅本地交付。上次正式发行 v0.25.1，检查时本地 origin/main 为 `d224157` |
 | 配套资源 | Pets 0.1.1 `16c10d4`，仍可安装 0.1.0。生日增量沿用 0.25.2 |
-| 构建记录 | `dist/0.26.0/CampusWidgets.exe`，67,579,364 B。SHA-256 为 `73a10e7da08ae69fc72ab47a7ea4a52d079f0a70cb7b96fe843b61db276b1e41` |
-| 功能版本验证 | 282 项主程序测试、8 项交接工具测试、主题校验、源码与 EXE 冒烟（offscreen）通过。包内 CHANGELOG 与源码一致，无桌宠媒体。配套资源未改动。 |
+| 构建记录 | `dist/0.26.1/CampusWidgets.exe`，67,625,167 B。SHA-256 为 `2af25509d48c21be01cf817d5f5614f9e48d6ca3098320729e754d7caaec30a0` |
+| 功能版本验证 | 294 项主程序测试、8 项交接工具测试、主题校验、源码与 EXE 冒烟（offscreen）通过。包内 CHANGELOG 与源码一致，无桌宠媒体。配套资源未改动。 |
 
-[近期更新](CHANGELOG.md) 新增生活分析、对照图表、目标历史、隐私报告和分组导航。用隔离样例核验聚合、导出、主题及界面，未使用个人健康记录。多屏及高 DPI 的视觉体验仍需实机观察。
+[近期更新](CHANGELOG.md) 可从课程关联事项、待办专注、图表与时间轴回顾当天。增加整期额度进度和长列表检索。历史待办不补算直接关联专注时长。测试使用隔离资料，未在真实用户档案和多屏环境验收。
 
 当前没有待续写的功能任务。后续按用户指令选择任务。实际桌面仍需观察溶溶月校准、高抛体验及 Antigravity 实机查询效果，禁止把自动测试等同于人工验收。下次若要求发行，先按 [发行手册](docs/RELEASE.md) 重新确认上次发行和本次范围。
 
@@ -54,12 +54,12 @@ git log -3 --oneline
 
 ~~~json
 {
-  "app_version": "0.26.0",
+  "app_version": "0.26.1",
   "registered_themes": 105,
   "dialect_themes": 11,
   "latest_pets": "0.1.1",
   "pets_sha256": "6c2d3d7da9a71f1101fd8cc7ad788835bd6ac72b37f900a3e7c1887137bb0483",
   "birthday_text_version": "0.25.2",
-  "index_sha256": "81080ae6e14a7fdaad0004cf1f5e695bba616437a54e83502f0982a750cd4ae1"
+  "index_sha256": "f8d2236beb9d8eb2d52b26dd28814b046bcc74e651589c3102fba6f215c12807"
 }
 ~~~

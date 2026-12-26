@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QTableWidgetItem, QTimeEdit, QToolTip, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .activity_page import table
 from .interface_copy import choose_file, confirm, exec_window_dialog, message
 from .mood import CUES, LINKS, SCORES, TAGS, link_choices, normalize, summarize
@@ -76,7 +77,7 @@ class MoodEditor(Editor):
         self.note.setMaximumHeight(90)
         self.form.addRow("私人备注", self.note)
         self.kind = choice(LINKS)
-        self.target = QComboBox()
+        self.target = SearchChoice("情绪关联项")
         self.target.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.target.setMinimumContentsLength(10)
         self.target.setEditable(True)

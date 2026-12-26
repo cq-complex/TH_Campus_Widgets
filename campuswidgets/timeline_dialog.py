@@ -225,7 +225,7 @@ class TimelineDialog(QDialog):
     def __init__(self, owner, day=None):
         super().__init__(owner)
         self.owner = owner
-        self.picked = None
+        self.picked = self.review_day = None
         self.setWindowTitle("时间轴")
         self.resize(730, 560)
         layout = QVBoxLayout(self)
@@ -250,7 +250,12 @@ class TimelineDialog(QDialog):
         toolbar.addWidget(reset)
         layout.addLayout(toolbar)
         self.hint = QLabel("双击课程或事件可在主窗口打开对应记录。", wordWrap=True)
-        layout.addWidget(self.hint)
+        extra = QHBoxLayout()
+        extra.addWidget(self.hint, 1)
+        review = QPushButton("当日回顾", autoDefault=False)
+        review.clicked.connect(self.review)
+        extra.addWidget(review)
+        layout.addLayout(extra)
         self.canvas = TimelineView()
         self.canvas.set_now_position(owner.timeline_now_position)
         self.now_position.currentIndexChanged.connect(
@@ -273,6 +278,10 @@ class TimelineDialog(QDialog):
             self.day.setDate(self.day.date().addDays(delta))
         else:
             self.restore_now()
+
+    def review(self):
+        self.review_day = self.day.date().toPython()
+        self.accept()
 
     def restore_now(self):
         self.day.setDate(QDate.currentDate())

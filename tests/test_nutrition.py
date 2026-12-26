@@ -50,6 +50,20 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(self.journal.import_data(payload), 2)
         self.assertEqual(self.journal.rows(TYPES[1]), rows)
 
+    def test_cross_kind_conflict_does_not_overwrite_or_partially_import(self):
+        key = self.journal.save(TYPES[1], {"name": "原食品"})
+        entry = dict(id=key, name="重号记录", at=self.now.isoformat(), kind="water")
+        with self.assertRaisesRegex(ValueError, "另一类"):
+            self.journal.save(TYPES[0], entry)
+        with self.assertRaisesRegex(ValueError, "另一类"):
+            self.journal.import_data({"version": 1, TYPES[0]: [
+                dict(entry, id="276e77a1-7427-4914-a972-55b45c55019a"), entry]})
+        self.assertEqual(self.journal.rows(TYPES[0]), [])
+        self.assertEqual(self.journal.rows(TYPES[1])[0]["name"], "原食品")
+        self.assertEqual(self.journal.import_data({
+            "version": 1, TYPES[1]: [dict(id=key, name="备份旧名称")]}), 0)
+        self.assertEqual(self.journal.rows(TYPES[1])[0]["name"], "原食品")
+
     def test_full_backup_recycle_and_repeated_import(self):
         key = self.journal.save(TYPES[0], dict(name="茶", kind="drink", beverage="tea", ml=200, source="用户估算",
                                                caffeine=25, at=self.now.isoformat()))

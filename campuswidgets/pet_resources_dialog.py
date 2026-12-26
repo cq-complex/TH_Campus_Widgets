@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QApplication,
 )
 
+from .search_choice import SearchChoice
 from .interface_copy import exec_window_dialog
 from .pet_assets import ACTIONS, ACTION_OFFSET, ACTION_SCALE, BUBBLE_GAP_DEFAULT, BUBBLE_GAP_RANGE, pet_skins, promotion_fallbacks
 from .pet_store import redirected
@@ -346,7 +347,7 @@ class PetResourcesDialog(QDialog):
         form = QFormLayout(dialog)
         name = QLineEdit(record.outfit)
         character_name = QLineEdit(record.form_name)
-        association = QComboBox()
+        association = SearchChoice("关联角色")
         automatic = associated_character(record.game, record.character)
         association.addItem(f"自动识别 · {automatic}" if automatic else "自动识别", "")
         association.addItem("不关联", None)
@@ -686,7 +687,7 @@ class PetResourcesDialog(QDialog):
     def build_tuning(self):
         page = QWidget()
         layout = QGridLayout(page)
-        self.skin_choice = QComboBox()
+        self.skin_choice = SearchChoice("选择微调素材")
         self.skin_choice.currentIndexChanged.connect(self.load_tuning_form)
         layout.addWidget(QLabel("桌宠"), 0, 0)
         layout.addWidget(self.skin_choice, 0, 1, 1, 2)

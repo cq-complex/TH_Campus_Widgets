@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES
 from .theme_engine import DEFAULT_DAY_THRESHOLD
@@ -364,6 +365,10 @@ class SettingsDialog(QDialog):
         form.addRow("自动查询间隔", self.quota_interval)
         form.addRow("配置提供商", self.quota_provider)
         self.quota_provider.setToolTip("仅切换下方配置。实际查询的提供商由上方勾选项决定。")
+        self.quota_cycle = QCheckBox("显示完整重置周期进度条")
+        self.quota_cycle.setChecked(options.quota_cycle_progress)
+        self.quota_cycle.setToolTip("主窗口和浮窗同步显示剩余时间占整个周期的比例。临近重置的绿色进度另计。")
+        form.addRow(self.quota_cycle)
         self.quota_pace = QCheckBox("动态额度提醒")
         self.quota_pace.setChecked(options.quota_pace_enabled)
         self.pace_percent = QSpinBox()
@@ -439,6 +444,7 @@ class SettingsDialog(QDialog):
                           "deepseek": "配置 DeepSeek 密钥，查询同一账户的 API 余额。",
                           "zcode": "配置智谱密钥，使用中国站 Coding Plan 密钥。"}.get(provider, ""))
             hint.setVisible(provider != "codex")
+            form.setRowVisible(self.quota_cycle, provider != "deepseek")
             form.setRowVisible(self.quota_pace, provider in ("codex", "antigravity"))
             form.setRowVisible(self.pace_percent, provider in ("codex", "antigravity"))
             form.setRowVisible(executable, provider == "codex")
@@ -448,7 +454,7 @@ class SettingsDialog(QDialog):
 
         self.quota_provider.currentIndexChanged.connect(provider_changed)
         provider_changed()
-        for widget in (*self.deepseek_fields[:-1], self.quota_pace, self.quota_provider, self.quota_overlay, self.quota_interval,
+        for widget in (*self.deepseek_fields[:-1], self.quota_cycle, self.quota_pace, self.quota_provider, self.quota_overlay, self.quota_interval,
                        *(editor for editor, _ in self.quota_threshold_inputs.values())):
             widget.setEnabled(options.quota_enabled)
             self.quota_enabled.toggled.connect(widget.setEnabled)
@@ -467,7 +473,7 @@ class SettingsDialog(QDialog):
         self.choice(form, "气泡接收", {"main":"仅主桌宠", "random":"随机一个桌宠", "all":"全部桌宠"},
                     self.window_owner.settings.value("pet/delivery", "main"),
                     lambda mode: self.window_owner.settings.setValue("pet/delivery", mode))
-        self.pet_skin = QComboBox()
+        self.pet_skin = SearchChoice("桌宠形态与服装")
         self.pet_skin.setIconSize(QSize(44, 44))
         previews = self.fill_pet_skins(pet, options.skin_id)
         form.addRow("角色与服装", self.pet_skin)
@@ -668,6 +674,7 @@ class SettingsDialog(QDialog):
             deepseek_fun=self.deepseek_fun.isChecked(),
             deepseek_progress=self.deepseek_progress.isChecked(),
             deepseek_lead=self.deepseek_lead.seconds(),
+            quota_cycle_progress=self.quota_cycle.isChecked(),
             quota_pace_enabled=self.quota_pace.isChecked(),
             quota_pace_percent=self.pace_percent.value(),
             quota_provider=primary,
@@ -865,7 +872,7 @@ class SettingsDialog(QDialog):
 
     @staticmethod
     def choice(form, label, entries, current, callback):
-        box = QComboBox()
+        box = SearchChoice(label)
         box.setProperty("tone_options", True)
         for key, name in entries.items():
             box.addItem(name, key)

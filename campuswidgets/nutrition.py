@@ -1,5 +1,6 @@
 """Local food snapshots and statistics with explicit missing values."""
 from collections import defaultdict
+from copy import deepcopy
 from datetime import datetime, time, timedelta
 from math import isfinite
 from statistics import correlation
@@ -137,13 +138,15 @@ def meal_slots(config):
 
 
 def clean_config(raw):
-    result = dict(DEFAULTS)
+    if not isinstance(raw, dict):
+        raise ValueError('饮食设置格式无效。')
+    result = deepcopy(DEFAULTS)
     for key, value in raw.items():
         if key not in DEFAULTS:
             continue
         if isinstance(DEFAULTS[key], bool) and type(value) is not bool:
             raise ValueError("功能开关必须为布尔值。")
-        result[key] = value
+        result[key] = deepcopy(value)
     for key, minimum, maximum in (("water_goal", 0, 10000), ("water_interval", 15, 600), ("caffeine_hours", 0, 24)):
         n = result[key]
         if type(n) is not int or not minimum <= n <= maximum:
@@ -188,8 +191,13 @@ class NutritionStore:
             (kind, first.isoformat() if first else "", last.isoformat() + "T23:59:59" if last else "\uffff"))]
 
     def _write(self, kind, row):
-        self.db.execute("INSERT OR REPLACE INTO nutrition_rows VALUES (?,?,?,?)",
-                        (kind, row["id"], row.get("at", ""), json.dumps(row, ensure_ascii=False)))
+        result = self.db.execute("""
+            INSERT INTO nutrition_rows(kind,id,at,payload) VALUES (?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET at=excluded.at, payload=excluded.payload
+            WHERE nutrition_rows.kind=excluded.kind""",
+            (kind, row["id"], row.get("at", ""), json.dumps(row, ensure_ascii=False)))
+        if not result.rowcount:
+            raise ValueError("此标识已用于另一类饮食数据，已取消写入。")
 
     def save(self, kind, row):
         row = clean_row(kind, row)
@@ -216,7 +224,7 @@ class NutritionStore:
 
     def config(self):
         row = self.db.execute("SELECT payload FROM nutrition_config WHERE id=1").fetchone()
-        return clean_config(json.loads(row[0])) if row else dict(DEFAULTS)
+        return clean_config(json.loads(row[0])) if row else deepcopy(DEFAULTS)
 
     def set_config(self, config):
         config = clean_config(config)
@@ -239,7 +247,9 @@ class NutritionStore:
                         raise ValueError("导入记录须包含有效标识。")
                     for raw in records:
                         row = clean_row(kind, raw)
-                        existing = self.db.execute("SELECT 1 FROM nutrition_rows WHERE id=?", (row["id"],)).fetchone()
+                        existing = self.db.execute("SELECT kind FROM nutrition_rows WHERE id=?", (row["id"],)).fetchone()
+                        if existing and existing[0] != kind:
+                            raise ValueError("导入标识已用于另一类饮食数据，已取消本次导入。")
                         if not existing:
                             self._write(kind, row)
                             added += 1

@@ -102,8 +102,10 @@ class SleepStore:
                                (end.isoformat(), start.isoformat()))
         return {row["id"]: json.loads(row["payload"]) for row in rows}
 
-    def ratings(self):
-        return {row["day"]: json.loads(row["payload"]) for row in self.db.execute("SELECT * FROM sleep_daily ORDER BY day")}
+    def ratings(self, first=None, last=None):
+        return {row["day"]: json.loads(row["payload"]) for row in self.db.execute(
+            "SELECT * FROM sleep_daily WHERE day BETWEEN ? AND ? ORDER BY day",
+            (first.isoformat() if first else "", last.isoformat() if last else "9999-12-31"))}
 
     def _put(self, key, record):
         self.db.execute("INSERT INTO sleep_journal VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE "

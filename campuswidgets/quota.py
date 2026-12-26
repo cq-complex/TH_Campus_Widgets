@@ -57,6 +57,16 @@ class QuotaWindow:
     reset: datetime | None
     not_started: bool = False
     provider: str = "Codex"
+    # Optional API duration for nonstandard windows. Never infer it from time left.
+    period_seconds: int = 0
+
+    @property
+    def window_key(self):
+        return self.label.rsplit(" · ", 1)[-1] if self.provider == "Antigravity" else self.label
+
+    @property
+    def cycle_seconds(self):
+        return self.period_seconds or QUOTA_WINDOW_SECONDS.get(self.window_key, 86400 if self.window_key == "每日" else 0)
 
     @property
     def status_label(self):
@@ -71,10 +81,10 @@ class QuotaWindow:
 
     @property
     def reset_lead(self):
-        return QUOTA_RESET_LEADS.get(self.label, 0)
+        return QUOTA_RESET_LEADS.get(self.window_key, 0)
 
     def ahead_of_pace(self, now, lead, percent):
-        duration = QUOTA_WINDOW_SECONDS.get(self.label)
+        duration = QUOTA_WINDOW_SECONDS.get(self.window_key)
         if not duration or not self.reset or self.not_started or self.remaining <= 0:
             return False
         seconds = (self.reset - now).total_seconds()
@@ -166,7 +176,9 @@ def parse_quota(result, now=None):
                 pass
         remaining = value if key == "individualLimit" else 100 - value
         not_started = quota_not_started(label, reset, now, full_balance=key != "individualLimit" and value == 0)
-        windows.append(QuotaWindow(label, remaining, None if not_started else reset, not_started))
+        duration = minutes * 60 if type(minutes) is int and 0 < minutes <= 2_147_483_647 // 60 else 0
+        windows.append(QuotaWindow(label, remaining, None if not_started else reset, not_started,
+                                   period_seconds=duration))
     return windows
 
 

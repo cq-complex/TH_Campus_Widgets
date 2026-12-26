@@ -24,7 +24,8 @@ class TodoStore:
         """)
         with transaction():
             columns = {row["name"] for row in db.execute("PRAGMA table_info(todos)")}
-            additions = {"starts_at": "TEXT", "study_scope": "TEXT", "deadline_at": "TEXT",
+            additions = {"manual_focus_ms": "INTEGER NOT NULL DEFAULT 0",
+                         "starts_at": "TEXT", "study_scope": "TEXT", "deadline_at": "TEXT",
                          "priority": "INTEGER NOT NULL DEFAULT 1", "estimate_minutes": "INTEGER NOT NULL DEFAULT 25",
                          "splittable": "INTEGER NOT NULL DEFAULT 1", "allow_replan": "INTEGER NOT NULL DEFAULT 1"}
             for column, definition in additions.items():
@@ -59,9 +60,22 @@ class TodoStore:
             lines.extend((child["id"], child["title"], bool(child["completed_at"]), task["id"], "") for child in shown)
         return tuple(lines)
 
-    def add(self, title, parent_id=None):
+    def add(self, title, parent_id=None, *, course_id=None):
         with self.db:
-            return self._insert(title, parent_id)
+            if course_id and not self.db.execute(
+                "SELECT 1 FROM course_categories WHERE active=1 AND id=?", (course_id,)
+            ).fetchone():
+                raise ValueError("关联课程已变更，请重新选择。")
+            if parent_id:
+                parent = self.get(parent_id)
+                course_id = parent["course_id"] if parent else None
+            return self._insert(title, parent_id, course_id=course_id)
+
+    def single_open_task(self, key):
+        return bool(self.db.execute("""
+            SELECT 1 FROM todos t WHERE t.id=? AND t.completed_at IS NULL
+              AND t.study_scope IS NULL AND NOT EXISTS(SELECT 1 FROM todos c WHERE c.parent_id=t.id)
+        """, (key,)).fetchone())
 
     def _insert(self, title, parent_id, *, due_at=None, course_id=None, exam_id=None, starts_at=None, study_scope=None):
         title = self._title(title)
@@ -166,11 +180,11 @@ class TodoStore:
         rows = (dict(task, parent_id=parent), *children)
         self.db.executemany("""
             INSERT INTO todos (id, parent_id, title, position, due_at, course_id, exam_id, starts_at, study_scope,
-                               deadline_at, priority, estimate_minutes, splittable, allow_replan)
+                               deadline_at, priority, estimate_minutes, splittable, allow_replan, manual_focus_ms)
             VALUES (:id, :parent_id, :title, :position, :due_at, :course_id, :exam_id, :starts_at, :study_scope,
-                    :deadline_at, :priority, :estimate_minutes, :splittable, :allow_replan)
+                    :deadline_at, :priority, :estimate_minutes, :splittable, :allow_replan, :manual_focus_ms)
         """, ({"starts_at": None, "study_scope": None, "deadline_at": None, "priority": 1,
-                "estimate_minutes": 25, "splittable": 1, "allow_replan": 1} | row for row in rows))
+                "estimate_minutes": 25, "splittable": 1, "allow_replan": 1, "manual_focus_ms": 0} | row for row in rows))
 
     def move(self, key, offset):
         with self.db:

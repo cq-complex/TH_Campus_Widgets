@@ -69,13 +69,16 @@ def quota_entries(windows, start, end):
 
 
 def schedule_range(store, start, end, *, terms=None, events=None, include_study=False, sleep_plan=None,
-                   quota_windows=(), include_departures=False):
+                   quota_windows=(), include_departures=False, include_campus=True):
     """Read the exact visible interval, including courses on either side of midnight."""
-    terms = store.timetable.terms() if terms is None else terms
-    events = store.events() if events is None else events
+    if include_campus:
+        terms = store.timetable.terms() if terms is None else terms
+        events = store.events() if events is None else events
+    else:
+        events = ()
     entries = list(quota_entries(quota_windows, start, end))
     day = start.date()
-    while datetime.combine(day, time.min) < end:
+    while include_campus and datetime.combine(day, time.min) < end:
         entries.extend(entry for entry in course_entries(store, day, terms)
                        if entry.start < end and entry.end > start)
         day += timedelta(days=1)
@@ -117,6 +120,11 @@ def schedule_range(store, start, end, *, terms=None, events=None, include_study=
                 if task_start < end and task_end > start:
                     detail = "已完成" if task["completed_at"] else "备考复习"
                     entries.append(ScheduleEntry(task["id"], task["title"], "todo", task_start, task_end, detail))
+            elif task["deadline_at"] and not task["study_scope"]:
+                due = datetime.fromisoformat(task["deadline_at"])
+                if start <= due < end:
+                    detail = "已完成" if task["completed_at"] else "待办截止"
+                    entries.append(ScheduleEntry(task["id"], "待办 · " + task["title"], "todo", due, None, detail))
     if sleep_plan is not None:
         entries.extend(sleep_entries(store, start, end, *sleep_plan))
     return sorted(entries, key=lambda entry: (entry.start, entry.end or entry.start, entry.id)), dense

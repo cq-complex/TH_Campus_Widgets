@@ -3,12 +3,13 @@ from datetime import date, timedelta
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QIODevice, QSaveFile, QSignalBlocker, Qt
+from PySide6.QtCore import QDate, QIODevice, QSaveFile, QSignalBlocker, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from .interface_copy import choose_file, message
 from .life_charts import CHARTS, LifeChart
 from .life_report import LIMITS, PAIRS, Privacy, association, html_report, number, render, snapshot, suggestions
@@ -93,6 +94,21 @@ def save_report(filename, kind, content):
     return path
 
 
+def dashboard_keys(report):
+    """Prefer measured values and distinct dimensions, even for a single enabled group."""
+    available = report.keys()
+    defaults = ("sleep", "activity", "focus", "done", "class_time", "tasks", "meals", "water", "caffeine")
+    candidates = list(dict.fromkeys([k for k in defaults if k in available] + available))
+    picked = []
+    for key in candidates:
+        if not any(METRICS[k].group == METRICS[key].group for k in picked):
+            picked.append(key)
+    picked.extend(k for k in candidates if k not in picked)
+    if not picked:
+        picked = [k for k in defaults if METRICS[k].group in report.groups]
+    return picked[:4]
+
+
 class LifePage(QScrollArea):
     """Small dashboard; full controls live in a resizable report window."""
 
@@ -118,16 +134,28 @@ class LifePage(QScrollArea):
             self.tiles[k] = tile
             grid.addWidget(tile, i//2, i%2)
         layout.addLayout(grid)
-        self.metric_box = QComboBox()
+        self.metric_box = SearchChoice("生活趋势指标")
         self.metric_box.currentIndexChanged.connect(self.plot)
         layout.addLayout(row(QLabel("趋势"), self.metric_box, None))
         self.chart = LifeChart(owner)
+        self.chart.day_selected.connect(self.review_day)
         layout.addWidget(self.chart, 1)
+        self.day = LifeDialog.date_field(date.today())
+        self.day.setAccessibleName("回顾日期")
+        layout.addLayout(row(self.day, button("当日回顾", lambda: self.review_day(self.day.date().toPython())),
+                             None, button("时间轴", lambda: owner.show_timeline(self.day.date().toPython()))))
         self.note = label()
         layout.addWidget(self.note)
         self.report = None
+        self.reload_timer = QTimer(self, singleShot=True, interval=200)
+        self.reload_timer.timeout.connect(self.refresh)
+
+    def request_refresh(self):
+        if self.report is not None:
+            self.reload_timer.start()
 
     def refresh(self):
+        self.reload_timer.stop()
         try:
             period = period_for(self.mode.currentData(), date.today())
             groups = self.owner.settings.value("life/groups", list(GROUPS), type=list)
@@ -142,6 +170,7 @@ class LifePage(QScrollArea):
         self.recolor()
 
     def clear(self):
+        self.reload_timer.stop()
         self.report = None
         self.chart.display(None, None, "line", None)
         self.metric_box.clear()
@@ -154,11 +183,18 @@ class LifePage(QScrollArea):
         if not self.report:
             return
         colors = self.owner.colors
-        for k, tile in self.tiles.items():
-            tile.setVisible(METRICS[k].group in self.report.groups)
+        keys = dashboard_keys(self.report)
+        for i, tile in enumerate(self.tiles.values()):
+            tile.setVisible(i < len(keys))
+            if i >= len(keys):
+                tile.clear()
+                continue
+            k = keys[i]
             s = self.report.summary(k)
-            suffix = " · 日均" if k == "sleep" else " · 合计"
-            value = number(s["average" if k == "sleep" else "total"]) + " " + METRICS[k].unit if s else "暂无记录"
+            total = METRICS[k].additive and k != "sleep"
+            suffix = " · 合计" if total else " · 日均"
+            value = number(s["total" if total else "average"]) + " " + METRICS[k].unit if s else "暂无记录"
+            tile.setToolTip(f"按有记录的 {s['days']} 天统计" if s else "没有记录的日期不按零计算")
             tile.setTextFormat(Qt.TextFormat.RichText)
             tile.setText(f"{METRICS[k].title}{suffix}<br><b style='font-size:120%'>{value}</b>")
             tile.setStyleSheet("QLabel { padding: 8px; border-radius: 8px; background: " +
@@ -169,15 +205,23 @@ class LifePage(QScrollArea):
     def plot(self):
         self.chart.display(self.report, None, "line", self.metric_box.currentData())
 
+    def review_day(self, day):
+        self.day.setDate(QDate(day))
+        self.owner.show_day_review(day, self.report.groups if self.report else None)
+
     def open_report(self):
         dialog = LifeDialog(self.owner, self.mode.currentData())
         try:
             self.owner.exec_dialog(dialog)
-            budget = dialog.plan_budget
+            budget, review = dialog.plan_budget, dialog.picked_day
         finally:
             dialog.deleteLater()
         self.refresh()
-        if budget is not None:
+        if review:
+            day, groups = review
+            self.day.setDate(QDate(day))
+            self.owner.show_day_review(day, groups)
+        elif budget is not None:
             self.owner.show_adaptive_plan(report_budget=budget)
 
 
@@ -185,7 +229,7 @@ class LifeDialog(QDialog):
     def __init__(self, owner, mode="week"):
         super().__init__(owner)
         self.owner = owner
-        self.plan_budget = None
+        self.plan_budget = self.picked_day = None
         self.report = self.reference = None
         self.setWindowTitle("生活有迹 · 综合生活分析")
         screen = owner.screen().availableGeometry()
@@ -198,7 +242,7 @@ class LifeDialog(QDialog):
         layout = QVBoxLayout(panel)
         self.mode = combo(PERIODS)
         self.mode.setCurrentIndex(self.mode.findData(mode))
-        self.term = QComboBox()
+        self.term = SearchChoice("分析学期")
         for term in owner.store.timetable.terms():
             self.term.addItem(term["name"], term)
             if owner.current_term() == term:
@@ -231,7 +275,7 @@ class LifeDialog(QDialog):
             choices.addWidget(box, i//5, i%5)
             self.checks[k] = box
             box.toggled.connect(self.refresh)
-        choices.addWidget(button("记住维度", self.remember), 1, 4)
+        save_groups = button("记住维度", self.remember)
         layout.addLayout(choices)
         self.tabs = QTabWidget()
         self.tabs.setMinimumSize(610, 350)
@@ -244,7 +288,7 @@ class LifeDialog(QDialog):
         self.status = label(muted=True)
         self.pet = button("桌宠回应", self.feedback)
         self.pet.setToolTip("向一个启用气泡的桌宠请求一句回顾文案，不包含任何个人数据")
-        footer = row(self.status, self.pet, button("关闭", self.accept))
+        footer = row(self.status, save_groups, self.pet, button("关闭", self.accept))
         footer.setStretch(0, 1)
         root.addLayout(footer)
         for box in (self.mode, self.term, self.compare):
@@ -278,9 +322,9 @@ class LifeDialog(QDialog):
         self.tabs.addTab(page, "图表与关联")
         layout = QVBoxLayout(page)
         self.mode_chart = combo(CHARTS)
-        self.x, self.y = QComboBox(), QComboBox()
+        self.x, self.y = SearchChoice("横轴指标"), SearchChoice("纵轴指标")
         self.lag = combo({0: "同日", 1: "次日"})
-        self.presets = QComboBox()
+        self.presets = SearchChoice("常用配对")
         self.presets.addItem("常用配对", None)
         for x, y, lag in PAIRS:
             self.presets.addItem(f"{METRICS[x].title} × {'次日' if lag else ''}{METRICS[y].title}", (x, y, lag))
@@ -289,11 +333,17 @@ class LifeDialog(QDialog):
         self.presets.activated.connect(self.use_pair)
         layout.addLayout(row(self.mode_chart, self.x, self.lag, self.y, None, self.presets))
         self.chart = LifeChart(self.owner)
+        self.chart.day_selected.connect(self.pick_day)
         layout.addWidget(self.chart, 1)
         self.detail = label()
         layout.addWidget(self.detail)
         for box in (self.mode_chart, self.x, self.y, self.lag):
             box.currentIndexChanged.connect(self.plot)
+
+    def pick_day(self, day):
+        if self.report:
+            self.picked_day = (day, self.report.groups)
+            self.accept()
 
     def setup_goals(self):
         page = QWidget()
@@ -457,13 +507,17 @@ class LifeDialog(QDialog):
         for item in (self.y, self.lag):
             item.setVisible(mode == "scatter")
         lag = self.lag.currentData()
+        if mode == "scatter" and x and x == y and not lag:
+            self.chart.display(None, None, mode, None)
+            self.detail.setText("同日关联请选择两项不同指标。要观察同一指标的变化，可改为次日。")
+            return
         self.chart.display(self.report, self.reference, mode, x, y, lag)
         if not self.report or not x:
             self.detail.clear()
         elif mode == "scatter" and y:
             self.detail.setText(association(self.report, x, y, lag) + "\n横轴为左侧指标，纵轴为右侧指标。仅供观察，关联不代表因果。")
         elif mode == "line":
-            self.detail.setText("实线为本期，虚线为对照，均按首日对齐。缺失日期断开。" if self.reference else "缺失日期断开，悬停可查看数值。")
+            self.detail.setText("实线为本期，虚线为对照，均按首日对齐。缺失日期断开。" if self.reference else "缺失日期断开，悬停查看数值，双击数据点打开当日回顾。")
         elif mode == "bars":
             self.detail.setText("柱高表示本期落在对应区间的记录天数，悬停查看边界。")
         else:

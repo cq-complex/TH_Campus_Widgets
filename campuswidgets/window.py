@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QTextBrowser, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from .search_choice import SearchChoice
 from . import __version__
 from .theme_engine import ACCENTS, PRESETS, TONES, blend, course_attendance_text, event_reminder_text, interface_text, phrasing, theme_colors
 from .window_order import WindowsWindowOrder
@@ -54,6 +55,7 @@ from .sleep_page import SleepPage
 from .activity_page import ActivityPage
 from .mood_page import MoodPage
 from .life_page import LifePage
+from .day_review import DayReview
 from .nutrition_page import NutritionPage
 from .nutrition import MEALS, KINDS as KINDS_NUTRITION, TYPES as NUTRITION_TYPES
 from .todo_panel import TodoPanel
@@ -229,7 +231,7 @@ class RecordDialog(QDialog):
                 self.kind.addItem(label, key)
             self.kind.setCurrentIndex(self.kind.findData(self.record.get("kind", "assignment")))
             form.addRow("类型", self.kind)
-            self.category = QComboBox()
+            self.category = SearchChoice("关联课程")
             self.category.addItem("其他（不指定课程）", None)
             catalog = store.timetable.catalog
             for entry in catalog.categories():
@@ -284,7 +286,7 @@ class RecordDialog(QDialog):
                 form.setRowVisible(self.workload, self.kind.currentData() == "assignment")
             self.kind.currentIndexChanged.connect(show_estimates)
             show_estimates()
-            self.submission = QComboBox()
+            self.submission = SearchChoice("上课时提交作业")
             form.addRow("课堂交作业", self.submission)
             self.load_submission_courses(self.record.get("submission_course_id"))
             self.due.dateChanged.connect(lambda: self.load_submission_courses(self.submission.currentData()))
@@ -541,9 +543,9 @@ class CampusWindow(QWidget):
             page_layout.setContentsMargins(0, 0, 0, 0)
             if group == "courses":
                 term_controls = QHBoxLayout()
-                self.term_selector = QComboBox()
+                self.term_selector = SearchChoice("学期")
                 self.term_selector.setAccessibleName("学期")
-                self.week_selector = QComboBox()
+                self.week_selector = SearchChoice("教学周", minimum=5)
                 self.week_selector.setAccessibleName("周次")
                 term_controls.addWidget(self.term_selector, 1)
                 self.term_json = QPushButton("课表 JSON")
@@ -605,7 +607,7 @@ class CampusWindow(QWidget):
         self.countdown_days.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
         self.pages.addWidget(self.countdown_days)
         self.todo = TodoPanel(store.todos, self.copy_text, self)
-        self.todo.changed.connect(lambda: self.update_countdowns(datetime.now(), force=True))
+        self.todo.changed.connect(self.adaptive_changed)
         self.todo.study_requested.connect(self.open_study_preview, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.todo_checked.connect(self.todo.set_completion, Qt.ConnectionType.QueuedConnection)
         self.countdown_overlay.todo_activated.connect(self.open_overlay_todo, Qt.ConnectionType.QueuedConnection)
@@ -629,7 +631,7 @@ class CampusWindow(QWidget):
         self.countdown_overlay.pomodoro_link_requested.connect(
             self.edit_pomodoro_study_link, Qt.ConnectionType.QueuedConnection)
         self.pomodoro_link_dialog = None
-        self.widgets.pomodoro.study_completed.connect(lambda key: self.todo.set_completion(key, True))
+        self.widgets.pomodoro.study_completed.connect(self.finish_focus_task)
         self.widgets.pomodoro.completed.connect(lambda title, body: self.notify(title, body, page=WIDGETS_PAGE))
         self.countdown_overlay.pomodoro_action.connect(self.widgets.pomodoro.overlay_action)
         self.countdown_overlay.refresh_quota.connect(self.widgets.refresh_provider)
@@ -653,6 +655,7 @@ class CampusWindow(QWidget):
         self.pages.addWidget(self.mood_page)
         self.life_page = LifePage(self)
         self.pages.addWidget(self.life_page)
+        self.widgets.pomodoro.changed.connect(self.life_page.request_refresh)
         self.widgets.pomodoro.break_started.connect(self.activity_page.on_break)
         self.widgets.pomodoro.break_started.connect(self.nutrition_page.break_reminder)
         footer = QHBoxLayout()
@@ -1532,14 +1535,58 @@ class CampusWindow(QWidget):
 
     def show_course_catalog(self):
         dialog = CourseCatalogDialog(self)
-        if self.exec_dialog(dialog) and dialog.picked:
+        accepted = self.exec_dialog(dialog)
+        dialog.deleteLater()
+        if not accepted:
+            return
+        if dialog.picked:
             term_id, target, course_id = dialog.picked
             self.load_terms(preferred=term_id)
             self.jump_to_schedule_day(target, course_id)
-        dialog.deleteLater()
+        elif dialog.destination:
+            kind, key = dialog.destination
+            if kind == "todo":
+                self.open_todo(key)
+            elif kind == "study":
+                self.show_study_plan(exam_id=key)
+            else:
+                self.select_event(key)
+
+    def show_day_review(self, day=None, groups=None):
+        review = DayReview(self, day or date.today(), groups)
+        try:
+            if not self.exec_dialog(review) or not review.destination:
+                return
+            action, selected, item = review.destination
+        finally:
+            review.deleteLater()
+        # Return to the Qt event loop between windows. Walking back and forth
+        # between the timeline and review must not stack modal dialog calls.
+        QTimer.singleShot(0, self, lambda: self.open_day_item(action, selected, item))
+
+    def open_day_item(self, action, day, item):
+        if self.exiting:
+            return
+        if action == "entry":
+            self.open_timeline_entry(item)
+        elif action == "focus":
+            if item.kind == "todo":
+                self.open_study_preview(item.id)
+            else:
+                self.start_adaptive_focus(item.id)
+        elif action == "focus_stats":
+            self.switch(WIDGETS_PAGE)
+            self.widgets.pomodoro.stats_date.setDate(QDate(day))
+            self.widgets_scroll.ensureWidgetVisible(self.widgets.pomodoro.stats_date)
+        elif action == "plan":
+            self.show_adaptive_plan(day)
+        elif action == "timeline":
+            self.show_timeline(day)
 
     def show_timeline(self, day=None):
         if self.timeline_dialog is not None:
+            if isinstance(day, date):
+                self.timeline_dialog.day.setDate(QDate(day))
             self.timeline_dialog.raise_()
             self.timeline_dialog.activateWindow()
             return
@@ -1554,18 +1601,31 @@ class CampusWindow(QWidget):
             dialog.deleteLater()
         if picked:
             self.open_timeline_entry(picked)
+        elif dialog.review_day:
+            day = dialog.review_day
+            QTimer.singleShot(0, self, lambda: self.show_day_review(day))
 
-    def timeline_schedule(self, start, end):
-        entries, dense = schedule_range(self.store, start, end, include_study=True, sleep_plan=self.sleep_plan(),
-                                        quota_windows=self.quota_windows(), include_departures=True)
-        entries.extend(self.store.activity.timeline(start, end))
-        entries.extend(self.store.adaptive.timeline(start, end))
+    def timeline_schedule(self, start, end, *, groups=None):
+        campus = groups is None or "campus" in groups
+        tasks = groups is None or "tasks" in groups
+        sleep = self.sleep_plan() if groups is None or "sleep" in groups else None
+        entries, dense = schedule_range(self.store, start, end, include_study=tasks, sleep_plan=sleep,
+                                        quota_windows=self.quota_windows() if groups is None else (),
+                                        include_departures=campus, include_campus=campus)
+        if groups is None or "activity" in groups:
+            entries.extend(self.store.activity.timeline(start, end))
+        if groups is None or "plan" in groups:
+            entries.extend(e for e in self.store.adaptive.timeline(start, end)
+                           if groups is None or "focus" in groups or e.kind != "plan_actual")
         config = self.nutrition_page.config
         active = {"meal"} if config["enabled"] else set()
         if config["water"]:
             active.update(("water", "drink"))
         if config["caffeine"]:
             active.add("caffeine")
+        if groups is not None:
+            mapping = {"meal": "food", "drink": "water"}
+            active = {k for k in active if mapping.get(k, k) in groups}
         if active:
             for row in self.store.nutrition.rows(NUTRITION_TYPES[0], start.date(), end.date()):
                 moment = datetime.fromisoformat(row["at"])
@@ -1588,9 +1648,9 @@ class CampusWindow(QWidget):
         if self.adaptive_dialog is not None:
             self.adaptive_dialog.raise_()
             self.adaptive_dialog.activateWindow()
+            if isinstance(day, date) and self.adaptive_dialog.day() != day:
+                self.adaptive_dialog.date.setDate(QDate(day))
             if selected:
-                if isinstance(day, date) and self.adaptive_dialog.day() != day:
-                    self.adaptive_dialog.date.setDate(QDate(day.year, day.month, day.day))
                 self.adaptive_dialog.select_key(selected)
             return
         dialog = PlanDialog(self, day if isinstance(day, date) else None, selected)
@@ -1607,6 +1667,7 @@ class CampusWindow(QWidget):
             dialog.deleteLater()
 
     def adaptive_changed(self):
+        self.life_page.request_refresh()
         self.update_countdowns(datetime.now(), force=True)
         if self.timeline_dialog is not None:
             self.timeline_dialog.refresh_schedule()
@@ -1722,17 +1783,29 @@ class CampusWindow(QWidget):
             else:
                 self.sleep_page.tab.setCurrentIndex(1)
         else:
-            self.switch(1)
-            self.refresh()
-            for index, event in enumerate(self.rows["events"]):
-                if event["id"] == entry.id:
-                    table = self.tables["events"]
-                    table.selectRow(index)
-                    table.scrollToItem(table.item(index, 0))
-                    break
+            self.select_event(entry.id)
 
-    def show_study_plan(self):
+    def select_event(self, key):
+        self.switch(1)
+        self.refresh()
+        table = self.tables["events"]
+        table.clearSelection()
+        for index, event in enumerate(self.rows["events"]):
+            if event["id"] == key:
+                table.selectRow(index)
+                table.scrollToItem(table.item(index, 0))
+                return
+        message(self, "information", "事件", "这条事件已变更或移除。")
+
+    def show_study_plan(self, *, exam_id=None):
         dialog = StudyPlanDialog(self)
+        if exam_id:
+            index = next((i for i in range(dialog.exam.count()) if dialog.exam.itemData(i)["id"] == exam_id), -1)
+            if index < 0:
+                dialog.deleteLater()
+                message(self, "information", "备考作战", "关联考试已变更或移除。")
+                return
+            dialog.exam.setCurrentIndex(index)
         if self.exec_dialog(dialog) and dialog.jump_task:
             self.switch(TODO_PAGE)
             self.todo.refresh(dialog.jump_task)
@@ -1750,6 +1823,11 @@ class CampusWindow(QWidget):
         elif task:
             self.open_todo(key)
 
+    def finish_focus_task(self, key):
+        # A user can add subtasks, archive or finish the task while the timer runs.
+        if self.store.todos.single_open_task(key):
+            self.todo.set_completion(key, True)
+
     def open_study_preview(self, key, *, parent=None):
         parent = parent or self
         task = self.store.todos.get(key)
@@ -1759,7 +1837,7 @@ class CampusWindow(QWidget):
             task = min(pending, key=lambda row: row["starts_at"], default=None)
             if task is None:
                 message(parent, "information", "备考番茄钟", "这项计划没有待复习的时段。")
-        if not task or not task["starts_at"]:
+        if not task:
             return False
         self.reveal()
         dialog = StudyFocusDialog(self, task, parent)
@@ -1772,9 +1850,10 @@ class CampusWindow(QWidget):
             message(dialog, "information", "番茄钟", "请先在「设置 → 小部件」启用番茄钟。")
             return False
         task = self.store.todos.get(key)
-        if not task or not task["starts_at"] or task["completed_at"]:
-            message(dialog, "information", "番茄钟", "此备考待办已完成或不在待办清单中。")
+        if not task or task["study_scope"] or task["completed_at"]:
+            message(dialog, "information", "番茄钟", "此待办已完成或不在待办清单中。")
             return False
+        auto_complete = auto_complete and self.store.todos.single_open_task(key)
         if not self.widgets.pomodoro.start_focus(minutes, task=task, auto_complete=auto_complete):
             message(dialog, "information", "番茄钟", "当前番茄钟正在运行或暂停，请先结束该段计时。")
             return False
@@ -1945,7 +2024,7 @@ class CampusWindow(QWidget):
         previous.clicked.connect(lambda: picker.setDate(picker.date().addDays(-7)))
         following.clicked.connect(lambda: picker.setDate(picker.date().addDays(7)))
         controls.addWidget(previous)
-        selector = QComboBox()
+        selector = SearchChoice("教学周", minimum=5)
         if term:
             selector.setAccessibleName("选择学期周次")
             selector.addItem("学期外", None)
@@ -2367,6 +2446,8 @@ class CampusWindow(QWidget):
             self.last_event_expiry = second
         if recycled_todos:
             self.todo.refresh()
+        if expired or recycled_todos or (self.last_view and self.last_view.date() != now.date()):
+            self.life_page.request_refresh()
         if expired or self.last_view != now.replace(second=0, microsecond=0):
             self.refresh(now)
         reminders = []

@@ -1,5 +1,6 @@
 """Local activity journal. Durations are minutes, dates use local wall time."""
 from collections import Counter
+from copy import deepcopy
 from datetime import date, datetime, timedelta
 import json
 
@@ -85,7 +86,7 @@ class ActivityStore:
 
     def config(self):
         data = self.db.execute("SELECT payload FROM activity_settings WHERE id=1").fetchone()
-        return {**DEFAULTS, **(json.loads(data[0]) if data else {})}
+        return {**deepcopy(DEFAULTS), **(json.loads(data[0]) if data else {})}
 
     def configure(self, config):
         if not isinstance(config, dict):

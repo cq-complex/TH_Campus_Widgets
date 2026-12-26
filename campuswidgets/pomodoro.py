@@ -209,7 +209,7 @@ class PomodoroPanel(QGroupBox):
         timing.addWidget(self.end_clock, 1)
         form.addRow(timing)
         self.study_label = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True, objectName="muted")
-        self.study_button = QPushButton("查看备考待办", autoDefault=False)
+        self.study_button = QPushButton("查看待办", autoDefault=False)
         self.study_button.clicked.connect(lambda: self.study_requested.emit(self.study_task_id) if self.study_task_id else None)
         self.study_link_button = QPushButton("关联任务…", autoDefault=False)
         self.study_link_button.clicked.connect(self.study_link_requested)
@@ -290,13 +290,16 @@ class PomodoroPanel(QGroupBox):
         self.complete_study_task = bool(task and auto_complete)
 
     def set_study_link(self, key, auto_complete):
-        if self.update_clock() or self.session.phase != "focus":
+        now = monotonic()
+        if self.update_clock(now) or self.session.phase != "focus" or self.plan_block_id:
             return False
         task = self.store.todos.get(key) if key else None
-        if key and (not task or not task["starts_at"] or task["completed_at"]):
+        if key and (not task or task["study_scope"] or task["completed_at"]):
             return False
-        self.bind_study_task(task, auto_complete)
-        if self.session.paused is not None:
+        if key != self.study_task_id:
+            self.split_link(now)
+        self.bind_study_task(task, auto_complete and bool(key) and self.store.todos.single_open_task(key))
+        if self.session.paused is not None or self.pending:
             self.save_progress()
         self.update_clock()
         self.changed.emit()
@@ -320,10 +323,7 @@ class PomodoroPanel(QGroupBox):
         if not any(block["id"] == key for block in self.store.adaptive.pending_assignment_blocks(
                 datetime.fromtimestamp(wall_clock()).date())):
             return False
-        if self.segment is not None:
-            segment_start, wall_start = self.segment
-            self.finish_segment(now)
-            self.segment = now, wall_start + (now - segment_start)
+        self.split_link(now)
         self.plan_block_id = key
         self.store.adaptive.active_focus_id = key
         self.bind_study_task()
@@ -395,6 +395,12 @@ class PomodoroPanel(QGroupBox):
                 self.session.toggle(now, self.duration())
         self.save_progress()
 
+    def split_link(self, now):
+        if self.segment is not None:
+            segment_start, wall_start = self.segment
+            self.finish_segment(now)
+            self.segment = now, wall_start + (now - segment_start)
+
     def finish_segment(self, now):
         if self.segment is not None:
             portions = self.live_portions(now)
@@ -404,7 +410,8 @@ class PomodoroPanel(QGroupBox):
                 wall_end = wall_start + sum(portions.values()) / 1000
                 link = (self.plan_block_id, datetime.fromtimestamp(wall_start).isoformat(),
                         datetime.fromtimestamp(wall_end).isoformat())
-            self.pending.append((self.session.phase, portions, link))
+            task_id = self.study_task_id if self.session.phase == "focus" and not self.plan_block_id else None
+            self.pending.append((self.session.phase, portions, link, task_id))
             self.segment = None
 
     def save_progress(self):
@@ -446,7 +453,7 @@ class PomodoroPanel(QGroupBox):
         except sqlite3.Error:
             logging.exception("Could not read Pomodoro totals")
             return None
-        for phase, portions, _ in self.pending:
+        for phase, portions, *_ in self.pending:
             totals[phase] = totals.get(phase, 0) + portions.get(day, 0)
         phase = self.session.phase
         totals[phase] = totals.get(phase, 0) + self.live_portions(now).get(day, 0)

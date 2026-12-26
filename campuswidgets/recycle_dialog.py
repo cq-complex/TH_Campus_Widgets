@@ -5,10 +5,11 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
+    QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from .search_choice import SearchChoice
 from .interface_copy import message
 
 
@@ -20,7 +21,7 @@ class RecycleDialog(QDialog):
         self.resize(690, 355)
         layout = QVBoxLayout(self)
         filters = QFormLayout()
-        self.category = QComboBox()
+        self.category = SearchChoice("回收站分类")
         for label, kinds in (("全部", None), ("学期", ("term",)), ("事件", ("event", "legacy")), ("待办", ("todo",)),
                              ("睡眠", ("sleep", "sleep_daily")), ("梦境", ("dream",)),
                              ("情绪与压力", ("mood",)), ("运动健康", ("activity",)), ("饮食健康", ("nutrition_entry", "nutrition_food", "nutrition_combo"))):

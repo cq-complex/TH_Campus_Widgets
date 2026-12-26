@@ -5,11 +5,12 @@ from datetime import datetime
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout, QHeaderView, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QHBoxLayout, QHeaderView, QLineEdit, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
 )
 
 from .adaptive_dialog import edit_task_planning
+from .search_choice import matches
 from .interface_copy import exec_window_dialog, input_text, message
 
 
@@ -90,6 +91,15 @@ class TodoPanel(QWidget):
         self.copy_text = copy_text
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        header = QHBoxLayout()
+        self.search = QLineEdit(placeholderText="搜索待办和子任务")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter_tasks)
+        header.addWidget(self.search, 1)
+        self.focus_button = QPushButton("专注…")
+        self.focus_button.clicked.connect(self.start_focus)
+        header.addWidget(self.focus_button)
+        layout.addLayout(header)
         self.tree = TodoTree()
         self.tree.setColumnCount(3)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -109,7 +119,7 @@ class TodoPanel(QWidget):
             button.setProperty("tone_dynamic", True)
             button.clicked.connect(action)
             self.buttons[key] = button
-            controls.addWidget(button)
+            (header if key == "planning" else controls).addWidget(button)
         controls.addStretch()
         self.apply_copy()
         self.refresh()
@@ -121,6 +131,7 @@ class TodoPanel(QWidget):
             button.setText("规划属性…" if key == "planning" else self.copy_text(f"todo.{key}"))
 
     def refresh(self, selected=None):
+        requested = selected is not None
         current = self.tree.currentItem()
         if selected is None and current is not None:
             selected = current.data(0, Qt.ItemDataRole.UserRole)
@@ -149,6 +160,33 @@ class TodoPanel(QWidget):
                         self.tree.setCurrentItem(item)
                 root.setExpanded(expanded.get(task["id"], True) or
                                  any(child["id"] == selected for child in children))
+        if requested and self.search.text() and self.tree.currentItem():
+            self.search.clear()
+        self.filter_tasks()
+
+    def start_focus(self):
+        item = self.tree.currentItem()
+        if item:
+            self.study_requested.emit(item.data(0, Qt.ItemDataRole.UserRole))
+
+    def filter_tasks(self):
+        query = self.search.text().strip()
+        visible = []
+        with QSignalBlocker(self.tree):
+            for i in range(self.tree.topLevelItemCount()):
+                root = self.tree.topLevelItem(i)
+                show = matches(query, root.text(0))
+                for j in range(root.childCount()):
+                    child = root.child(j)
+                    child.setHidden(not matches(query, root.text(0) + " " + child.text(0)))
+                    show |= not child.isHidden()
+                root.setHidden(not show)
+                if show:
+                    visible.append(root)
+                    if query:
+                        root.setExpanded(True)
+            if self.tree.currentItem() and self.tree.currentItem().isHidden():
+                self.tree.setCurrentItem(visible[0] if visible else None)
         self.sync_actions()
 
     @staticmethod
@@ -157,7 +195,14 @@ class TodoPanel(QWidget):
         row.setData(0, Qt.ItemDataRole.UserRole, task["id"])
         study = bool(task.get("study_scope") or task.get("starts_at"))
         row.setData(0, Qt.ItemDataRole.UserRole + 1, study)
-        row.setToolTip(0, task["title"] + ("\n双击预览备考番茄钟" if study else ""))
+        hint = [task["title"]]
+        if task.get("deadline_at"):
+            hint.append("截止 " + task["deadline_at"].replace("T", " "))
+        if task.get("estimate_minutes"):
+            hint.append(f'预计 {task["estimate_minutes"]} 分钟')
+        if study:
+            hint.append("双击预览备考番茄钟")
+        row.setToolTip(0, "\n".join(hint))
         TodoPanel.show_completion(row, task["completed_at"])
         return row
 
@@ -176,13 +221,15 @@ class TodoPanel(QWidget):
 
     def sync_actions(self):
         current = self.tree.currentItem()
+        self.focus_button.setEnabled(bool(current and not current.isHidden()
+                                          and current.checkState(0) != Qt.CheckState.Checked))
         for key in ("child", "edit", "delete", "up", "down", "planning"):
             self.buttons[key].setEnabled(current is not None)
         if current:
             parent = current.parent() or self.tree.invisibleRootItem()
             index = parent.indexOfChild(current)
-            self.buttons["up"].setEnabled(index > 0)
-            self.buttons["down"].setEnabled(index + 1 < parent.childCount())
+            self.buttons["up"].setEnabled(index > 0 and not self.search.text().strip())
+            self.buttons["down"].setEnabled(index + 1 < parent.childCount() and not self.search.text().strip())
 
     def perform(self, operation, selected=None):
         try:
@@ -270,6 +317,7 @@ class TodoPanel(QWidget):
                 if children:
                     count = sum(row.checkState(0) == Qt.CheckState.Checked for row in children)
                     parent.setText(1, f"{count}/{len(children)}")
+        self.sync_actions()
         self.changed.emit()
 
     def restore_after_error(self):
